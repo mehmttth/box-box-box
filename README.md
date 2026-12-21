@@ -44,19 +44,48 @@ git lfs pull
 | R | Antrenmanı baştan başlat |
 | Esc | Duraklat veya devam et |
 
-## Oyunu nereye götürmek istiyoruz?
+## Bir yarış nasıl geçecek?
 
-Hedefimiz 5–8 dakikalık yarışlar. Pilot botlarla yarışırken ekip bir sonraki pit stopu hazırlayacak. Pilot pit girişini kaçırabilecek, erken durabilecek ve isterse pit sırasında bir mekanikerle yer değiştirebilecek. Mühendis monitörlerden yarışı izleyecek ve telsizle pilotu yönlendirecek.
+**Hedefimiz 4–6 arkadaşın tek bir takımı yönettiği, 5–8 dakikalık yarışlar.** Takımın sonucu pilotun finiş sırası olacak. Hızlı bir pit stop pozisyon kazandırabilir. Gereksiz bir lastik değişimi ise rakiplerin öne geçmesine yetecek kadar zaman kaybettirebilir.
 
-| Aşama | Neyi deneyeceğiz? | Oyun testinde neye bakacağız? |
+| Rol | Araç pistteyken | Araç pitteyken |
 | --- | --- | --- |
-| 1. Pit hissi | El animasyonları, kriko hizalama, kanat taşıma ve alet geri bildirimi | İlk kez oynayan biri yardım almadan iki aracı gönderebiliyor mu? |
-| 2. Fizik ve iş bölümü | Bijon tabancasının ısınması, lastik dengesi, havada yakalama ve yağda kayma | Bir hata olduğunda ekip arkadaşının yardımı işe yarıyor mu? |
-| 3. Birlikte oynama | Ortak garaj, eşya devri, düşen arkadaşını kaldırma ve sesli iletişim | İki oyuncu aynı parçaya uzandığında ikisi de aynı sonucu görüyor mu? |
-| 4. Yarış | Kokpitten sürüş, botlar, mühendis ekranı, telsiz ve manuel pit girişi | Araç pistteyken pit ekibinin de karar vereceği işler var mı? |
-| 5. Garaj düzeni | Lastik ısıtıcılarını, rafları ve aletleri yarıştan önce yerleştirme | Farklı ekipler kendi çalışma düzenlerini kurabiliyor mu? |
+| 1 pilot | Kokpitten botlara karşı yarışır. Motor sıcaklığını, lastikleri ve hasarı takip eder. | Pit yoluna kendisi girer ve fren yapar. Çizgiyi kaçırırsa ekiple konuşarak konumunu düzeltir. |
+| 1 mühendis | Koltuğundan pist haritasını, araç verilerini ve hava durumunu izler. Etrafına bakabilir. Pilotla telsizden konuşur. | Öncelikli işleri ekibe bildirir, rakiplerin konumunu izler ve pilota çıkış için bilgi verir. |
+| 2–4 mekaniker | Jantlı lastikleri seçip ısıtır, aletleri dağıtır, yedek parçaları hazırlar. Garajdan çıkıp yaklaşan araçları görebilir. | Krikoları, bijon tabancalarını, yakıtı ve kanat değişimini paylaşır. İşi biten, geciken arkadaşına yardım eder. |
 
-Bu aşamalar oyun testlerine göre değişebilir. Çok oyunculu mod ve pilot sürüşü henüz oynanabilir sürümde yer almıyor.
+### Örnek yarış
+
+1. **Starttan önce** ekip rafları, ısıtıcıları ve aletleri yerleştirir. İki mekaniker varsa aynı tabancayı paylaşmak için ortada bırakabilirler. Dört mekaniker varsa iki tarafa ayrı istasyon kurabilirler.
+2. **Pilot ilk turlarda** lastikleri beklenenden hızlı aşındırır. Mühendis telsizden bir tur sonra pite girmeyi önerir. Mekanikerler lastikleri hazırlamaya başlar.
+3. **Son virajda** pilot bariyere sürtüp ön kanadı kırar. Ekipten biri lastikleri bırakıp yedek kanada koşar. Pilot erken durunca hazırlanan parçaları birkaç metre daha taşımak gerekir.
+4. **Servis sırasında** ekip bir karar verir. Sağlam ve sıkılmış eski lastikle devam edilebilir. Eksik tekerlek, gevşek bijon veya eksik kanat varsa araç bekler. Krikolar çekilir ve çıkış yolu açılır.
+5. **Yarış devam ederken** eski parçalar kaldırılır, aletler toparlanır ve bir sonraki servis için görevler değişir. Finişte takım sırasıyla birlikte pitte kaybedilen süreyi de görmek istiyoruz.
+
+**Pilot değişimi isteğe bağlı.** Sürmek isteyen mekaniker pitten önce pilota haber verir. İkisi anlaşırsa araç durduğunda yer değiştirirler. Eski pilot mekaniker olur. Mühendis onayı veya zorunlu sıra yok.
+
+### Oynanışta koruyacağımız kararlar
+
+- Her rol birinci şahıs bakış açısında oynanacak. Sürüşü öğrenmek kolay olacak, iyi bir tur için viraj çizgisi ve frenleme önem taşıyacak. Pilotun ekranı sade kalacak.
+- Tek lastik fırlatılabilecek ve havada yakalanabilecek. Birden fazlası taşınırken fırlatma kapanacak. Dengeyi öncelikle lastik sayısı belirleyecek. Hareket hızının etkisini ilk testte yaklaşık %20 olarak deneyeceğiz.
+- Komik anları oyuncular yaratacak. Yağda kayan arkadaşını kaldırmak, elindeki lastiği yakalamak veya ısınan tabancayı başka bir işle uğraşırken soğutmak mümkün olacak. Oyuncu hatasının nedenini görebilmeli ve kısa sürede toparlanabilmeli.
+- Pilot ile mühendis arasında telsiz olacak. Garajdaki yakınlık bazlı sesli sohbeti ekip testlerinden sonra değerlendireceğiz.
+- Büyük kasklı, stilize düşük poligonlu karakterler ve kolay ayırt edilen aletler kullanacağız. Bir parçanın takılı mı, gevşek mi olduğunu hareketinden ve sesinden de anlayabilmeliyiz.
+
+## Geliştirme sırası
+
+Aşağıdaki liste ekip için çalışma planımız. Bir aşamayı tamamlamadan önce sağ sütundaki durumu oyunda deneyeceğiz.
+
+| Sıra | Yapılacak iş | Tamamlanma ölçütü |
+| --- | --- | --- |
+| 1 · Şimdiki odak | İki pitlik antrenmanda el animasyonları, kriko hizalama, bijon geri bildirimi ve kanat taşıma | Yeni bir oyuncu dışarıdan yardım almadan iki aracı da gönderir. İkinci pitte yakıt ve kanat işlerini iki sırayla da tamamlayabilir. |
+| 2 · Fizik | Tabanca ısınması, istif dengesi ve yağ sızıntısını tek tek dene | Her denemede pit süresini ve oyuncunun boşta kaldığı zamanı kaydet. Hata sonrası oyuncunun nasıl toparlandığını gözle. |
+| 3 · Ortak garaj | İki mekanikerle ağ üzerinden aynı araca servis ver. Sonra eşya paslaşma ve yardımlaşmayı ekle. | İki kişi aynı aleti aldığında tek kişide kalır. Tekerin, bijonun ve krikonun durumu iki ekranda da aynıdır. |
+| 4 · Tam yarış | Kokpit sürüşü, botlar, mühendis ekranı, telsiz, manuel pit girişi ve pilot değişimini bağla | Dört kişi starttan finişe bir yarış tamamlar. Pit çizgisini kaçırmak veya pilot değiştirmek yarışı kilitlemez. |
+| 5 · Garaj ve tekrar oynanabilirlik | Garaj yerleşimini ve farklı servis ihtiyaçlarını 4 ve 6 kişilik ekiplerle dene | İki farklı yerleşimi aynı yarışta karşılaştır. Araç pistteyken her rolün ne yaptığına ve ne kadar beklediğine bak. |
+
+İlk hedef Windows PC. Steam dağıtımını, garaj yatırımlarını ve kalıcı ilerlemeyi temel yarış döngüsünü ekiple oynadıktan sonra ele alacağız. Bu bölüm planladığımız oyunu anlatıyor. Bugün denenebilen kısmı yukarıdaki iki araçlık antrenmanla sınırlı.
+
 
 ## Depo düzeni
 
