@@ -76,14 +76,7 @@ git lfs pull
 
 **Şu an Faz 1 ve 2’yi oyun içinde test ediyoruz.** İki araçlık antrenman oynanabiliyor. İlk iki fazı kapatmak için yeni bir oyuncunun iki aracı da yardım almadan gönderebilmesini ve ikinci pitte yakıt ile kanat işlerini her iki sırayla da tamamlayabilmesini bekliyoruz.
 
-### Sıradaki işler
-
-- [ ] Birden fazla lastik taşırken bozulan el ve kol animasyonlarını düzelt.
-- [ ] Yakıt bidonunu Q ile fırlatmayı ekle ve dar alanlarda dene.
-- [ ] Eşyaları dolap, duvar ve araç yanında bırakırken modelin içine girmediklerini doğrula.
-- [ ] Her eşya için tuş ipuçlarını kontrol et. İşlem değiştiğinde eski uyarıları temizle.
-- [ ] Bir, iki ve üç lastikle aynı parkuru dene. Dengeyi önce lastik sayısına göre ayarla, ardından hareket hızının etkisini ölç.
-- [ ] Bijon tabancasının ısınma uyarısını ve soğuma süresini dört tekerlik serviste dene.
+**Sıradaki işler** çoklu lastik taşıma animasyonu ve bidon fırlatma. Ardından lastik dengesi ile bijon tabancasının ısınmasını deneyeceğiz.
 
 ### Fazlar ve tamamlanma ölçütleri
 
@@ -100,6 +93,135 @@ git lfs pull
 **Görsel tarz için** Faz 3 sırasında aynı pit sahnesinde üç yaklaşımı deneyeceğiz. İlkinde canlı takım renkleri ve net gölgeler, ikincisinde ince konturlar ve kademeli gölgelendirme, üçüncüsünde güçlü pist ışıkları ve parlak kaporta kullanacağız. Seçim yaparken eldivenlerin, bijonun, hasarlı kanadın ve yakıt girişinin ne kadar kolay ayırt edildiğine bakacağız.
 
 **İlk hedef Windows PC.** Steam dağıtımını, garaj yatırımlarını ve kalıcı ilerlemeyi temel yarış döngüsünü ekiple oynadıktan sonra değerlendireceğiz.
+
+### Fazlara göre görevler
+
+İşaretli maddeler uygulandı. Her fazın sonunda oynanış testini ayrıca takip ediyoruz.
+
+<details>
+<summary><strong>Faz 1 — Karakter ve animasyonlar</strong></summary>
+
+- [ ] Birden fazla lastik taşırken bozulan el ve kol animasyonlarını düzelt.
+- [x] Kolların anormal uzamasını ve bileklerin bozulmasını gider.
+- [x] Nesneye uzanma, parmak kavrama ve destek eli pozlarını iyileştir.
+- [x] Yerden eşya alırken hafif eğilme ekle.
+- [x] Eşyayı bırakırken ellerin parçayı takip etmesini sağla.
+- [x] Ön ve arka kanadı sökerken çekme, takarken iki elle itme hareketini düzenle.
+- [x] Yakıt bidonunun tutuşunu ve depo girişine oturma hareketini düzelt.
+- [x] Lastiği çekerken ve yuvasına iterken iki elin temasını koru.
+- [x] Animasyon geçişlerini ve yarıda kesilen işlemlerden dönüşü yumuşat.
+- [x] Kamera geçişlerini iyileştir. Bijondan kalkarken ve kriko pompalarken sarsıntıyı kontrol et.
+
+**Kapanış testi**
+
+- [ ] İki piti tamamla. Eller tutuş sırasında parçadan kopmuyor, karakter sıçramıyor ve kamera doğal konumuna dönüyor.
+- [ ] Ekip Faz 1 oynanış testini tamamladı ve sonucu onayladı.
+
+</details>
+
+<details>
+<summary><strong>Faz 2 — Pit mekanikleri ve oyun hissi</strong></summary>
+
+- [ ] Yakıt bidonunu Q ile fırlatmayı ekle ve dar alanlarda dene.
+- [x] Bijon tabancasına çalışma titreşimi ve işlem sonunda kısa geri tepme ekle.
+- [x] Sökme ile sıkmayı hareket ve sesle ayırt edilebilir hâle getir.
+- [x] Krikonun ağırlığını ve hidrolik tepkisini iyileştir. Yönlendirme yardımını koru.
+- [x] Araç yere otururken süspansiyon tepkisini düzenle.
+- [x] Lastik yerine oturduğunda ses ve hareketle geri bildirim ver.
+- [ ] Eşyaların duvar, dolap veya araç içine bırakılmasını engelle.
+- [x] Eşya ağırlıklarını ve yere düşme tepkilerini ayarla.
+- [ ] E, sol tık, sağ tık ve Q davranışlarını tüm eşyalarda karşılaştır. Tuş ipuçlarını gerçek davranışla eşleştir.
+- [x] Kriko, lastik, kanat ve yakıt seslerini geliştir.
+- [ ] Yeni etkileşim başlayınca eski HUD uyarılarını temizle. Göstergelerin okunabilirliğini kontrol et.
+
+**Kapanış testi**
+
+- [ ] Oyuncu işlemin tamamlandığını hareketten ve sesten anlayabiliyor.
+- [x] İki kriko da indirildikten sonra geri çekilebiliyor. Parça değiştirmeden çıkış hâlâ mümkün.
+- [ ] Gevşek bijon, eksik tekerlek veya eksik kanat çıkışı engelliyor.
+- [x] İkinci pitte önce yakıt, sonra kanat sırasını ve tersini dene. Dolum kesilince ilerleme korunuyor.
+- [ ] Dört lastiği elle değiştir ve iki piti baştan sona oyna. Otomatik testte doğrudan yerleştirilen parçaları ayrıca dene.
+- [ ] Ekip Faz 2 oynanış testini tamamladı ve sonucu onayladı.
+
+</details>
+
+<details>
+<summary><strong>Faz 3 — Eğlenceli fizik mekanikleri</strong></summary>
+
+- [ ] Bijon tabancasının ısınmasını, uyarısını ve soğumasını dene.
+- [ ] Bir, iki ve üç lastikle dengeyi karşılaştır. İlk denemede hareket hızının katkısını yaklaşık %20 tut.
+- [ ] Yağda kayma ve kısa sürede toparlanma ekle.
+- [ ] Tek lastik fırlatma ve havada yakalamayı geliştir. Çoklu istifte fırlatmayı kapalı tut.
+- [ ] Yangın tüpünü, köpüğü ve geri tepmeyi dene.
+- [ ] Basınçlı havayla hafif nesneleri itme denemesi yap.
+- [ ] Çarpışmalara kısa karakter tepkileri ekle.
+- [ ] Erişilemeyen alana kaçan eşyaları geri getirecek bir çözüm ekle.
+- [ ] **Kapanış** — Mekanikleri tek tek dene. Oyuncu hatanın nedenini anlıyor ve turu sıfırlamadan toparlanabiliyor.
+
+</details>
+
+<details>
+<summary><strong>Faz 4 — Garaj ve oyun döngüsü</strong></summary>
+
+- [ ] Jantlı lastik ısıtma istasyonunu çalıştır.
+- [ ] Lastik basıncı kontrolünü dene.
+- [ ] Kullanılmış lastik ve hasarlı parçalar için alan ayır.
+- [ ] Aletlere belirgin park yerleri oluştur.
+- [ ] Garaj monitörlerini çalıştır.
+- [ ] Pit giriş uyarı ışıklarını ekle.
+- [ ] Farklı hasar kombinasyonları hazırla.
+- [ ] Rastgele servis ihtiyaçlarını dene.
+- [ ] Sonsuz pit antrenmanı ekle.
+- [ ] Servis süresini ve tamamlanan işleri sonuç ekranında göster.
+- [ ] **Kapanış** — Art arda farklı araçlara servis ver. Gerekli ekipmanlar erişilebilir kalıyor ve sıradaki iş anlaşılabiliyor.
+
+</details>
+
+<details>
+<summary><strong>Faz 5 — Multiplayer altyapısı</strong></summary>
+
+- [ ] Lobi oluşturma ve katılmayı hazırla.
+- [ ] İki mekanikerle bağlantıyı test et.
+- [ ] Karakter hareketlerini ve animasyonlarını eşitle.
+- [ ] Ortak eşya fiziğini eşitle.
+- [ ] İki kişi aynı nesneyi almaya çalıştığında tek kişide kaldığını doğrula.
+- [ ] Oyuncuların birbirini itmesini dene.
+- [ ] Düşen arkadaşı kaldırma ekle.
+- [ ] Yakınlık bazlı sesli sohbeti dene.
+- [ ] Dört ve altı oyuncuyla performansı ölç.
+- [ ] **Kapanış** — İki oyuncu aynı araca servis verebiliyor. Tekerlek, bijon, kriko ve yakıt durumu herkes için aynı.
+
+</details>
+
+<details>
+<summary><strong>Faz 6 — Yarış ve roller</strong></summary>
+
+- [ ] Birinci şahıs kokpit sürüşünü hazırla.
+- [ ] Arcade araç fiziğini ayarla.
+- [ ] Bot rakipler ekle.
+- [ ] Motor sıcaklığı, lastik aşınması ve hasarı sürüşe bağla.
+- [ ] Manuel pit girişi ve parkı dene. Pilot çizgiyi kaçırabilsin.
+- [ ] Mühendis istasyonuna pist haritası, araç verileri ve oturarak serbest bakış ekle.
+- [ ] Pilot ve mühendis arasında telsizi kur.
+- [ ] Gönüllü pilot değişimini dene. Mekaniker ve pilot önceden anlaşır, araç durduğunda yer değiştirir.
+- [ ] 5–8 dakikalık yarış döngüsünü kur.
+- [ ] **Kapanış** — Dört oyuncu starttan finişe yarışı tamamlıyor. Pilot pistteyken ekibin boşta kaldığı süreyi ölç.
+
+</details>
+
+<details>
+<summary><strong>Faz 7 — İlerleme ve özelleştirme</strong></summary>
+
+- [ ] Yarış öncesi garaj yerleşimini düzenlenebilir hâle getir.
+- [ ] Ekipman geliştirmelerini dene.
+- [ ] Takım renkleri ve kıyafet seçeneklerini ekle.
+- [ ] Farklı pistler hazırla.
+- [ ] Hava koşullarını yarışa bağla.
+- [ ] Ekonomi ve yatırım sistemini değerlendir.
+- [ ] Steam entegrasyonunu planla ve test et.
+- [ ] **Kapanış** — Farklı ekip düzenlerini aynı yarışta karşılaştır. Hangi kararların tekrar oynama isteğini artırdığını kaydet.
+
+</details>
 
 ## Depo düzeni
 
