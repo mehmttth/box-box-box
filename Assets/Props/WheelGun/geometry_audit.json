@@ -1,0 +1,92 @@
+{
+  "BBB_WheelGun.blend": {
+    "counts": {
+      "objects": 31,
+      "triangles": 3868,
+      "verts": 1996,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0
+    },
+    "dimensions_mm": [
+      118.0,
+      384.0,
+      282.0
+    ],
+    "materials": [
+      "WG_Aluminium",
+      "WG_BlackOxide",
+      "WG_Graphite",
+      "WG_Grip",
+      "WG_Navy",
+      "WG_Recess",
+      "WG_SafetyOrange",
+      "WG_ToolSteel"
+    ],
+    "review": []
+  },
+  "BBB_WheelGun.glb": {
+    "counts": {
+      "objects": 3,
+      "triangles": 3868,
+      "verts": 6830,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0
+    },
+    "dimensions_mm": [
+      118.0,
+      384.0,
+      282.0
+    ],
+    "materials": [
+      "WG_Aluminium",
+      "WG_BlackOxide",
+      "WG_Graphite",
+      "WG_Grip",
+      "WG_Navy",
+      "WG_Recess",
+      "WG_SafetyOrange",
+      "WG_ToolSteel"
+    ],
+    "review": []
+  },
+  "BBB_WheelGun.fbx": {
+    "counts": {
+      "objects": 3,
+      "triangles": 3868,
+      "verts": 1996,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0
+    },
+    "dimensions_mm": [
+      118.0,
+      384.0,
+      282.0
+    ],
+    "materials": [
+      "WG_Aluminium",
+      "WG_BlackOxide",
+      "WG_Graphite",
+      "WG_Grip",
+      "WG_Navy",
+      "WG_Recess",
+      "WG_SafetyOrange",
+      "WG_ToolSteel"
+    ],
+    "review": []
+  }
+}

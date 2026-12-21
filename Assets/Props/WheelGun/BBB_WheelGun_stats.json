@@ -1,0 +1,50 @@
+{
+  "Body": {
+    "vertices": 1736,
+    "triangles": 3356,
+    "faces": 1522,
+    "materials": [
+      "WG_Graphite",
+      "WG_BlackOxide",
+      "WG_Recess",
+      "WG_Navy",
+      "WG_ToolSteel",
+      "WG_Aluminium",
+      "WG_Grip"
+    ],
+    "pivot_mm": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "Socket": {
+    "vertices": 204,
+    "triangles": 404,
+    "faces": 194,
+    "materials": [
+      "WG_Graphite",
+      "WG_ToolSteel",
+      "WG_BlackOxide",
+      "WG_Recess"
+    ],
+    "pivot_mm": [
+      0.0,
+      208.0,
+      118.0
+    ]
+  },
+  "Trigger": {
+    "vertices": 56,
+    "triangles": 108,
+    "faces": 50,
+    "materials": [
+      "WG_SafetyOrange"
+    ],
+    "pivot_mm": [
+      0.0,
+      43.0,
+      55.0
+    ]
+  }
+}

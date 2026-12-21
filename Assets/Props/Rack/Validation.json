@@ -1,0 +1,270 @@
+{
+  "Rack.blend": {
+    "counts": {
+      "objects": 82,
+      "triangles": 4216,
+      "verts": 2272,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      2090.0,
+      778.0,
+      1540.0
+    ],
+    "materials": [
+      "RACK_DarkNavy",
+      "RACK_Graphite",
+      "RACK_Navy",
+      "RACK_SafetyOrange",
+      "RACK_ToolSteel"
+    ],
+    "pivots_mm": {
+      "Rack": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Slot_01": [
+        -696.0,
+        0.0,
+        535.0
+      ],
+      "Slot_02": [
+        -348.0,
+        0.0,
+        535.0
+      ],
+      "Slot_03": [
+        0.0,
+        0.0,
+        535.0
+      ],
+      "Slot_04": [
+        348.0,
+        0.0,
+        535.0
+      ],
+      "Slot_05": [
+        696.0,
+        0.0,
+        535.0
+      ],
+      "Slot_06": [
+        -696.0,
+        0.0,
+        1275.0
+      ],
+      "Slot_07": [
+        -348.0,
+        0.0,
+        1275.0
+      ],
+      "Slot_08": [
+        0.0,
+        0.0,
+        1275.0
+      ],
+      "Slot_09": [
+        348.0,
+        0.0,
+        1275.0
+      ],
+      "Slot_10": [
+        696.0,
+        0.0,
+        1275.0
+      ]
+    },
+    "review": []
+  },
+  "Rack.glb": {
+    "counts": {
+      "objects": 1,
+      "triangles": 4216,
+      "verts": 7792,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      2090.0,
+      778.0,
+      1540.0
+    ],
+    "materials": [
+      "RACK_DarkNavy",
+      "RACK_Graphite",
+      "RACK_Navy",
+      "RACK_SafetyOrange",
+      "RACK_ToolSteel"
+    ],
+    "pivots_mm": {
+      "Rack": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Slot_01": [
+        -696.0,
+        0.0,
+        535.0
+      ],
+      "Slot_02": [
+        -348.0,
+        0.0,
+        535.0
+      ],
+      "Slot_03": [
+        0.0,
+        0.0,
+        535.0
+      ],
+      "Slot_04": [
+        348.0,
+        0.0,
+        535.0
+      ],
+      "Slot_05": [
+        696.0,
+        0.0,
+        535.0
+      ],
+      "Slot_06": [
+        -696.0,
+        0.0,
+        1275.0
+      ],
+      "Slot_07": [
+        -348.0,
+        0.0,
+        1275.0
+      ],
+      "Slot_08": [
+        0.0,
+        0.0,
+        1275.0
+      ],
+      "Slot_09": [
+        348.0,
+        0.0,
+        1275.0
+      ],
+      "Slot_10": [
+        696.0,
+        0.0,
+        1275.0
+      ],
+      "Frame": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "review": []
+  },
+  "Rack.fbx": {
+    "counts": {
+      "objects": 1,
+      "triangles": 4216,
+      "verts": 2272,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      2090.0,
+      778.0,
+      1540.0
+    ],
+    "materials": [
+      "RACK_DarkNavy",
+      "RACK_Graphite",
+      "RACK_Navy",
+      "RACK_SafetyOrange",
+      "RACK_ToolSteel"
+    ],
+    "pivots_mm": {
+      "Slot_01": [
+        -696.0,
+        0.0,
+        535.0
+      ],
+      "Slot_02": [
+        -348.0,
+        0.0,
+        535.0
+      ],
+      "Slot_03": [
+        0.0,
+        0.0,
+        535.0
+      ],
+      "Slot_04": [
+        348.0,
+        0.0,
+        535.0
+      ],
+      "Slot_05": [
+        696.0,
+        0.0,
+        535.0
+      ],
+      "Slot_06": [
+        -696.0,
+        0.0,
+        1275.0
+      ],
+      "Slot_07": [
+        -348.0,
+        0.0,
+        1275.0
+      ],
+      "Slot_08": [
+        0.0,
+        0.0,
+        1275.0
+      ],
+      "Slot_09": [
+        348.0,
+        0.0,
+        1275.0
+      ],
+      "Slot_10": [
+        696.0,
+        0.0,
+        1275.0
+      ],
+      "Rack": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Frame": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "review": []
+  }
+}

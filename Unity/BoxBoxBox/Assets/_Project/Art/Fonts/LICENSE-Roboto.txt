@@ -1,0 +1,3 @@
+Roboto fonts (Bold, Black, Medium) - Copyright Google, Apache License 2.0.
+https://www.apache.org/licenses/LICENSE-2.0
+Copied from the com.unity.searcher package.

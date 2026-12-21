@@ -1,0 +1,7 @@
+const fs=require('fs'),es=require('esbuild')
+const m={id:'PitGarage',title:'Pit garajı',group:'BOX BOX BOX!  /  10 × 6 m',dir:[-.18,.36,1],links:['PitGarage.fbx','PitGarage.glb','PitGarage.blend'],bin:fs.readFileSync('PitGarage/PitGarage.glb').toString('base64')}
+const js=es.buildSync({entryPoints:['garageview.js'],nodePaths:[process.env.NODE_PATH],bundle:true,write:false,minify:true,legalComments:'inline'}).outputFiles[0].text
+fs.writeFileSync('PitGarage/Garaj.html',fs.readFileSync('garage.html','utf8').replace('/*APP*/',()=>('window.hiding='+fs.readFileSync('PitGarage/roof.json','utf8')+';window.library='+JSON.stringify([m])+';'+js).replaceAll('</script','<\\/script')))
+const {chromium}=require('playwright'),{pathToFileURL}=require('url')
+;(async()=>{let b=await chromium.launch({channel:'msedge',headless:true})
+try{let p=await b.newPage({viewport:{width:1100,height:760}});p.on('pageerror',e=>console.log(e.message));await p.goto(pathToFileURL('PitGarage/Garaj.html').href);await p.waitForFunction(()=>document.querySelector('h2').textContent==='Pit garajı',null,{timeout:9000});await p.waitForTimeout(300);await p.screenshot({path:'garagepage.png'});await p.locator('#vehicle').click();await p.getByText('Üst',{exact:true}).click();await p.waitForTimeout(300);await p.screenshot({path:'garageplan.png'});await p.mouse.move(540,374);await p.mouse.down();await p.mouse.move(745,520);await p.mouse.up();await p.waitForTimeout(400);await p.screenshot({path:'garagemove.png'})}finally{await b.close()}})()

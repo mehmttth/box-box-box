@@ -1,0 +1,209 @@
+{
+  "BBB_WheelGun.blend": {
+    "counts": {
+      "objects": 31,
+      "triangles": 3868,
+      "verts": 1996,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      118.0,
+      384.0,
+      282.0
+    ],
+    "materials": [
+      "WG_Aluminium",
+      "WG_BlackOxide",
+      "WG_Graphite",
+      "WG_Grip",
+      "WG_Navy",
+      "WG_Recess",
+      "WG_SafetyOrange",
+      "WG_ToolSteel"
+    ],
+    "pivots_mm": {
+      "BBB_WheelGun": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Grip_R": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Grip_L": [
+        0.0,
+        144.0,
+        86.0
+      ],
+      "Socket_Tip": [
+        0.0,
+        303.0,
+        118.0
+      ],
+      "Air_Hose": [
+        0.0,
+        -14.0,
+        -105.0
+      ]
+    },
+    "review": []
+  },
+  "BBB_WheelGun.glb": {
+    "counts": {
+      "objects": 3,
+      "triangles": 3868,
+      "verts": 6830,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      118.0,
+      384.0,
+      282.0
+    ],
+    "materials": [
+      "WG_Aluminium",
+      "WG_BlackOxide",
+      "WG_Graphite",
+      "WG_Grip",
+      "WG_Navy",
+      "WG_Recess",
+      "WG_SafetyOrange",
+      "WG_ToolSteel"
+    ],
+    "pivots_mm": {
+      "BBB_WheelGun": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Air_Hose": [
+        0.0,
+        -14.0,
+        -105.0
+      ],
+      "Grip_L": [
+        0.0,
+        144.0,
+        86.0
+      ],
+      "Grip_R": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Socket_Tip": [
+        0.0,
+        303.0,
+        118.0
+      ],
+      "Body": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Socket": [
+        0.0,
+        208.0,
+        118.0
+      ],
+      "Trigger": [
+        0.0,
+        43.0,
+        55.0
+      ]
+    },
+    "review": []
+  },
+  "BBB_WheelGun.fbx": {
+    "counts": {
+      "objects": 3,
+      "triangles": 3868,
+      "verts": 1996,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      118.0,
+      384.0,
+      282.0
+    ],
+    "materials": [
+      "WG_Aluminium",
+      "WG_BlackOxide",
+      "WG_Graphite",
+      "WG_Grip",
+      "WG_Navy",
+      "WG_Recess",
+      "WG_SafetyOrange",
+      "WG_ToolSteel"
+    ],
+    "pivots_mm": {
+      "Air_Hose": [
+        0.0,
+        -14.0,
+        -105.0
+      ],
+      "Grip_L": [
+        0.0,
+        144.0,
+        86.0
+      ],
+      "Grip_R": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Socket_Tip": [
+        0.0,
+        303.0,
+        118.0
+      ],
+      "BBB_WheelGun": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Body": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Socket": [
+        0.0,
+        208.0,
+        118.0
+      ],
+      "Trigger": [
+        0.0,
+        43.0,
+        55.0
+      ]
+    },
+    "review": []
+  }
+}

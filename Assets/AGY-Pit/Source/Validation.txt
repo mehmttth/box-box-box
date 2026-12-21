@@ -1,0 +1,20 @@
+BASE 158
+FBX version: 7400
+FBX FPS-AGY.fbx 34 8048
+MOTION Index2_R 6
+MOTION Middle2_R 6
+MOTION Forearm_L 6
+FBX version: 7400
+FBX Mekaniker-AGY.fbx 102 4704
+FBX version: 7400
+FBX Muhendis-AGY.fbx 111 4804
+FBX version: 7400
+FBX Pilot-AGY.fbx 96 4472
+FBX version: 7400
+FBX Pit-AGY.fbx 274 180144
+WHEELS [(1.131, -3.035, 0.355), (1.131, -1.365, 0.355), (-1.39, -3.035, 0.355), (-1.39, -1.365, 0.355)]
+FBX version: 7400
+FBX V2-AGY.fbx 12 48956
+Blender 4.5.4 LTS (hash b3efe983cc58 built 2025-10-28 14:22:47)
+
+Blender quit

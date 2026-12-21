@@ -1,0 +1,623 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace BoxBoxBox
+{
+    public enum HoldMode { Empty, Tires, Gun, Jack, Wing, Fuel }
+
+    /// <summary>
+    /// What the player is holding and what the crosshair points at.
+    /// Routes E / LMB / Q / RMB to the right object and publishes the
+    /// context prompts for the HUD.
+    /// </summary>
+    [DefaultExecutionOrder(150)]   // after the camera has moved, before FPSHands (200)
+    public sealed class PlayerHands : MonoBehaviour
+    {
+        public PlayerMotor motor;
+        public PlayerCamera cam;
+        public TireStack stack;
+        public Transform gunHold;            // child of camera
+        public float reach = 2.2f;
+        public float catchReach = 4.5f;
+
+        [Header("Throw")]
+        public float minThrowSpeed = 5.5f;
+        public float maxThrowSpeed = 13.5f;
+        public float chargeTime = 0.75f;
+
+        public PlayerCamera Cam => cam;
+        public HoldMode Mode => HeldFuel ? HoldMode.Fuel : HeldWing ? HoldMode.Wing : GrabbedJack ? HoldMode.Jack : Gun ? HoldMode.Gun : stack.Count > 0 ? HoldMode.Tires : HoldMode.Empty;
+        public bool HandsFree => Mode == HoldMode.Empty;
+        public bool HoldsGun => Gun != null;
+        public int TireCount => stack.Count;
+        public bool CanTakeTire => !HeldFuel && !HeldWing && !GrabbedJack && !Gun && stack.Count < TireStack.MaxTires;
+        public WheelGun Gun { get; private set; }
+        public FuelCan HeldFuel { get; private set; }
+        public PitWing HeldWing { get; private set; }
+        public FloorJack GrabbedJack { get; private set; }
+
+        public IInteractable Target { get; private set; }
+        public WheelHub GunTarget { get; private set; }
+        public Prompt PrimaryPrompt { get; private set; }
+        public Prompt UsePrompt { get; private set; }
+        public Prompt ExtraPrompt { get; private set; }
+        /// <summary>The one action that matters now (shown big next to the crosshair).</summary>
+        public Prompt MainPrompt { get; private set; }
+        /// <summary>Secondary controls (drop, throw, release...) shown small at the bottom.</summary>
+        public readonly Prompt[] Hints = new Prompt[3];
+        public int HintCount { get; private set; }
+        /// <summary>The hub the gun is working on right now (locked while LMB is held).</summary>
+        public WheelHub GunJob => _gunJob;
+        public bool GunEngaged => Gun && Gun.Working;
+        public float ThrowCharge { get; private set; }
+        public bool Charging { get; private set; }
+
+        /// <summary>Recent reach (pickup / place) for the hands animation.</summary>
+        public Vector3 ReachPoint { get; private set; }
+        public float ReachTime { get; private set; } = -9f;
+
+        /// <summary>Where the hands want the jack handle to be.</summary>
+        public Vector3 JackAnchor => transform.position + transform.forward * 0.5f + Vector3.up * 0.98f;
+
+        public event System.Action<Tire> TireTaken;
+
+        Highlight _lit;
+        readonly RaycastHit[] _hits = new RaycastHit[16];
+        Transform _camT;
+        Vector2 _wingSway;
+        bool _dropWing;
+
+        void Awake() { _camT = cam.cam.transform; }
+
+        void Update()
+        {
+            var input = GameInput.I;
+            if (input == null || Time.timeScale == 0f) return;
+            float dt = Time.deltaTime;
+
+            if (HeldFuel) HeldFuel.Tick(_camT, input.UseHeld, dt);
+            FindTarget();
+            BuildPrompts();
+
+            // ---------------- E
+            if (input.InteractDown)
+            {
+                switch (_primary)
+                {
+                    case PrimaryAction.ReleaseJack: ReleaseJack(); break;
+                    case PrimaryAction.DropGun: DropGun(); break;
+                    case PrimaryAction.DropFuel: DropFuel(); break;
+                    case PrimaryAction.Target: Target.Interact(this); break;
+                }
+            }
+
+            // ---------------- LMB
+            if (GrabbedJack)
+            {
+                GrabbedJack.TickUse(input.UseDown, input.UseHeld, input.UseUp, dt);
+            }
+            else if (Gun)
+            {
+                UseGun(input.UseHeld, dt);
+            }
+            else if (HeldWing)
+            {
+                // Keep a quick click made while the wing is travelling to the grips.
+                _dropWing |= input.UseDown;
+                if (_dropWing && !HeldWing.Moving)
+                {
+                    _dropWing = false;
+                    if (HeldWing.TryDrop(transform)) ReleaseWing(HeldWing.transform.position);
+                    else if (PitStopSession.I) PitStopSession.I.Say("KANAT İÇİN YER AÇ");
+                }
+            }
+            else if (stack.Count > 0 && input.UseDown && !Charging)
+            {
+                DropTopTire();
+            }
+
+            // ---------------- Q throw (single tire, or the gun)
+            bool canThrow = (stack.Count == 1 && !GrabbedJack) || (Gun && !_gunJob && _gunEngage <= 0f);
+            if (canThrow && input.ThrowHeld)
+            {
+                if (!Charging) { Charging = true; ThrowCharge = 0; }
+                ThrowCharge = Mathf.Min(1f, ThrowCharge + dt / chargeTime);
+                if (input.CancelDown) { Charging = false; ThrowCharge = 0; }
+            }
+            else if (canThrow && Charging && input.ThrowUp)
+            {
+                Throw();
+            }
+            else if (!canThrow || !input.ThrowHeld) { Charging = false; ThrowCharge = Mathf.MoveTowards(ThrowCharge, 0, dt * 6f); }
+            stack.ThrowPull = Charging ? ThrowCharge : Mathf.MoveTowards(stack.ThrowPull, 0, dt * 6f);
+            cam.FovOffset = Charging ? -3f * ThrowCharge : 0f;
+
+            // Release, loss of aim, dropping the gun and completion all use the same return.
+            if (!Gun) _gunJob = null;
+            _gunEngage = Mathf.MoveTowards(_gunEngage, _gunJob ? 1f : 0f, dt / (_gunJob ? 0.36f : 0.32f));
+            motor.GunCrouch = Mathf.SmoothStep(0f, 1f, _gunEngage);
+            if (_gunJob)
+            {
+                Vector3 outwards = -_gunJob.transform.right;
+                cam.GunFocus = _gunJob.NutPosition;
+                motor.GunEye = cam.GunFocus + outwards * 0.69f + Vector3.up * 0.51f + Vector3.Cross(Vector3.up, outwards) * 0.12f;
+            }
+            var car = FindCar();
+            if (car) foreach (var h in car.hubs)
+                if (h && !(GunEngaged && h == _gunJob)) h.DecayNut(dt);
+
+            // ---------------- load affects movement
+            float mul = stack.SpeedMultiplier;
+            if (GrabbedJack) mul *= GrabbedJack.Locked ? 0.6f : 0.82f;
+            if (Gun) mul *= 0.95f;
+            if (HeldWing) mul *= .95f;
+            if (HeldFuel) mul *= .91f;
+            motor.SpeedMultiplier = mul;
+            motor.AllowJump = !GrabbedJack && _gunEngage <= 0f;
+            cam.LookScale = GrabbedJack && !GrabbedJack.Locked ? 0.8f : stack.Count >= 2 ? 0.85f : 1f;
+            motor.TetherCenter = GrabbedJack && GrabbedJack.DockedAt ? GrabbedJack.TetherPoint : null;
+            motor.TetherRadius = 0.85f;
+        }
+
+        // ------------------------------------------------------------ targeting
+        void FindTarget()
+        {
+            IInteractable found = null;
+            Vector3 origin = _camT.position, dir = _camT.forward;
+
+            // airborne tires get a generous cone so catching feels fair
+            if (CanTakeTire)
+            {
+                int n = Physics.SphereCastNonAlloc(origin, 0.38f, dir, _hits, catchReach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                float best = 99f;
+                for (int i = 0; i < n; i++)
+                {
+                    var t = _hits[i].collider.GetComponentInParent<Tire>();
+                    if (t && t.IsAirborne && _hits[i].distance < best) { best = _hits[i].distance; found = t; }
+                }
+            }
+
+            if (found == null && Physics.SphereCast(origin, 0.04f, dir, out var hit, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
+                found = hit.collider.GetComponentInParent<IInteractable>();
+
+            // hysteresis: a target that slips off the crosshair for a moment (edges,
+            // thin parts, bob) is kept briefly so prompts and outlines don't flicker
+            if (found != null) { _lastFound = found; _lastFoundTime = Time.time; }
+            else if (_lastFound != null && Time.time - _lastFoundTime < 0.18f && _lastFound is Component lc && lc
+                     && Vector3.Angle(dir, lc.transform.position - origin) < 14f && Vector3.Distance(origin, lc.transform.position) < reach + 0.6f)
+                found = _lastFound;
+
+            // Acquire from the outside face only. Once seated the camera itself
+            // is looking at the nut, so lock validation uses the player's body.
+            GunTarget = null;
+            if (Gun && FindCar() && _car.Phase == CarPhase.Stopped)
+            {
+                if (_gunJob)
+                {
+                    if (InGunRange(_gunJob, true) && Mathf.Abs(cam.Pitch - _gunStartPitch) < 28f)
+                        GunTarget = _gunJob;
+                }
+                else if (_gunEngage <= 0f)
+                {
+                    float best = 0.43f;
+                    foreach (var h in _car.hubs)
+                    {
+                        if (!h || !InGunRange(h, false)) continue;
+                        Vector3 to = h.NutPosition - origin;
+                        float along = Vector3.Dot(to, dir);
+                        float off = (to - dir * along).magnitude;
+                        if (along > 0f && off < best) { best = off; GunTarget = h; }
+                    }
+                }
+            }
+
+            if (HeldFuel || GrabbedJack || (HeldWing && found is not WingSocket)) found = null;
+            if (found is WingSocket && !HandsFree && !HeldWing) found = null;
+            if (found != Target)
+            {
+                if (_lit) _lit.Set(false);
+                Target = found;
+                _lit = null;
+            }
+            var hl = Gun ? GunTarget?.Highlight : Target?.Highlight;
+            if (hl != _lit)
+            {
+                if (_lit) _lit.Set(false);
+                _lit = hl;
+            }
+            if (_lit) _lit.Set(true);
+        }
+
+        bool InGunRange(WheelHub h, bool locked)
+        {
+            if (h.GunAction == 0 || !motor.Grounded) return false;
+            Vector3 toPlayer = transform.position - h.NutPosition;
+            if (Mathf.Abs(toPlayer.y) > 0.75f) return false;
+            toPlayer.y = 0;
+            float range = toPlayer.magnitude;
+            if (range < 0.18f || range > (locked ? 1.08f : 0.95f)) return false;
+            Vector3 outward = -h.transform.right;
+            if (Vector3.Dot(toPlayer / range, outward) < (locked ? 0.6f : 0.72f)) return false;
+            if (Vector3.Dot(transform.forward, -outward) < (locked ? 0.48f : 0.58f)) return false;
+            if (Vector3.Dot(transform.forward, -toPlayer / range) < (locked ? 0.45f : 0.56f)) return false;
+            if (Physics.Linecast(_camT.position, h.NutPosition, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                && !hit.collider.transform.IsChildOf(h.transform)) return false;
+            return true;
+        }
+
+        IInteractable _lastFound; float _lastFoundTime;
+
+        PitCar _car;
+        PitCar FindCar() { if (_car == null) _car = FindAnyObjectByType<PitCar>(); return _car; }
+
+        enum PrimaryAction { None, Target, DropGun, DropFuel, ReleaseJack }
+        PrimaryAction _primary;
+
+        void BuildPrompts()
+        {
+            PrimaryPrompt = Target != null ? Target.GetInteractPrompt(this) : Prompt.None;
+            _primary = PrimaryPrompt.IsValid && PrimaryPrompt.enabled ? PrimaryAction.Target : PrimaryAction.None;
+            UsePrompt = Prompt.None;
+            ExtraPrompt = Prompt.None;
+            switch (Mode)
+            {
+                case HoldMode.Jack:
+                    PrimaryPrompt = new Prompt("E", "KRİKOYU BIRAK");
+                    _primary = PrimaryAction.ReleaseJack;
+                    UsePrompt = GrabbedJack.UsePrompt;
+                    break;
+                case HoldMode.Gun:
+                    if (GunTarget && GunTarget.GunAction != 0)
+                        UsePrompt = _gunLatched ? new Prompt("SOL TIK", "BIRAK, TEKRAR BAS", false)
+                                                : new Prompt("SOL TIK", GunTarget.GunAction < 0 ? "SÖK" : "SIK");
+                    if (_primary != PrimaryAction.Target) { PrimaryPrompt = new Prompt("E", "TABANCAYI BIRAK"); _primary = PrimaryAction.DropGun; }
+                    ExtraPrompt = new Prompt("Q", "FIRLAT");
+                    break;
+                case HoldMode.Fuel:
+                    if (!HeldFuel.Connected)
+                    {
+                        PrimaryPrompt = new Prompt("E", "BİDONU BIRAK");
+                        _primary = PrimaryAction.DropFuel;
+                    }
+                    if (HeldFuel.OnTarget && !HeldFuel.Full)
+                        UsePrompt = new Prompt("SOL TIK", HeldFuel.Filling ? "DOLDURULUYOR" : "BASILI TUT · YAKIT DOLDUR");
+                    break;
+                case HoldMode.Wing:
+                    UsePrompt = new Prompt("SOL TIK", "KANADI BIRAK");
+                    break;
+                case HoldMode.Tires:
+                    UsePrompt = new Prompt("SOL TIK", "BIRAK");
+                    if (stack.Count == 1) ExtraPrompt = Charging ? new Prompt("SAĞ TIK", "İPTAL") : new Prompt("Q", "FIRLAT");
+                    break;
+            }
+
+            // ---- one main action, the rest as small hints
+            HintCount = 0;
+            switch (Mode)
+            {
+                case HoldMode.Jack:
+                    MainPrompt = UsePrompt;
+                    AddHint(PrimaryPrompt);
+                    break;
+                case HoldMode.Gun:
+                    if (UsePrompt.IsValid) MainPrompt = UsePrompt;
+                    else if (_primary == PrimaryAction.Target) MainPrompt = PrimaryPrompt;
+                    else MainPrompt = Target != null ? Target.GetInteractPrompt(this) : Prompt.None;
+                    if (_primary == PrimaryAction.DropGun) AddHint(PrimaryPrompt);
+                    if (!_gunJob && _gunEngage <= 0f) AddHint(ExtraPrompt);
+                    break;
+                case HoldMode.Fuel:
+                    MainPrompt = UsePrompt;
+                    AddHint(PrimaryPrompt);
+                    break;
+                case HoldMode.Wing:
+                case HoldMode.Tires:
+                    MainPrompt = _primary == PrimaryAction.Target ? PrimaryPrompt : (PrimaryPrompt.IsValid ? PrimaryPrompt : Prompt.None);
+                    AddHint(UsePrompt);
+                    AddHint(ExtraPrompt);
+                    break;
+                default:
+                    MainPrompt = PrimaryPrompt;
+                    break;
+            }
+        }
+
+        void AddHint(Prompt p) { if (p.IsValid && HintCount < Hints.Length) Hints[HintCount++] = p; }
+
+        // ------------------------------------------------------------ fuel
+        internal void TakeFuel(FuelCan can)
+        {
+            HeldFuel = can;
+            ReachPoint = can.transform.position; ReachTime = Time.time;
+            can.PickUp(_camT);
+        }
+
+        void DropFuel()
+        {
+            if (!HeldFuel.TryDrop(transform))
+            {
+                PitStopSession.I.Say("BİDON İÇİN YER AÇ");
+                return;
+            }
+            ReachPoint = HeldFuel.transform.position; ReachTime = Time.time;
+            HeldFuel = null;
+        }
+
+        // ------------------------------------------------------------ wings
+
+        internal void TakeWing(PitWing part)
+        {
+            _dropWing = false;
+            _wingSway = Vector2.zero;
+            HeldWing = part;
+            ReachPoint = part.transform.position; ReachTime = Time.time;
+            part.Carry(_camT);
+            Sfx.Play(SfxId.MetalClank, ReachPoint, .34f, 1.4f);
+        }
+
+        internal PitWing ReleaseWing(Vector3 destination)
+        {
+            var part = HeldWing;
+            HeldWing = null;
+            _dropWing = false;
+            ReachPoint = destination; ReachTime = Time.time;
+            return part;
+        }
+
+        // ------------------------------------------------------------ tires
+        public void TakeTire(Tire t, bool caught, bool pullFromCar = false)
+        {
+            if (!CanTakeTire) return;
+            Vector3 v = t.body && !t.body.isKinematic ? t.body.linearVelocity : Vector3.zero;
+            stack.Add(t, caught ? v : Vector3.zero);
+            ReachPoint = t.transform.position; ReachTime = Time.time;
+            if (caught)
+            {
+                Sfx.Play(SfxId.RubberThud, t.transform.position, 0.9f, 0.9f);
+                cam.AddKick(new Vector3(Mathf.Clamp(v.magnitude * 0.45f, 1f, 5f), 0, Random.Range(-1.5f, 1.5f)));
+                cam.AddTrauma(Mathf.Clamp01(v.magnitude * 0.03f));
+            }
+            else Sfx.Play(SfxId.RubberBounce, t.transform.position, 0.5f, 0.85f);
+            TireTaken?.Invoke(t);
+        }
+
+        /// <summary>Removes the top tire for mounting / racking (caller re-parents it).</summary>
+        public Tire TakeTopTireForPlacement()
+        {
+            var t = stack.RemoveTop();
+            if (t) { ReachPoint = t.transform.position; ReachTime = Time.time; }
+            return t;
+        }
+
+        void DropTopTire()
+        {
+            int i = stack.Count - 1;
+            Vector3 v = stack.VelocityOf(i);
+            var t = stack.RemoveTop();
+            if (!t) return;
+            ReachPoint = t.transform.position; ReachTime = Time.time;
+            t.SetFree(motor.Velocity * 0.9f + v * 0.5f + transform.forward * 1.1f + Vector3.down * 0.3f,
+                      transform.right * Random.Range(-2f, 2f));
+            Sfx.Play(SfxId.Whoosh, t.transform.position, 0.25f, 1.3f);
+        }
+
+        void Throw()
+        {
+            Charging = false;
+            float speed = Mathf.Lerp(minThrowSpeed, maxThrowSpeed, ThrowCharge * ThrowCharge);
+            ReachPoint = _camT.position + _camT.forward * 1.25f; ReachTime = Time.time;
+            Vector3 dir = (_camT.forward + Vector3.up * 0.12f).normalized;
+            if (stack.Count == 1)
+            {
+                var t = stack.RemoveTop();
+                // thrown flat like a frisbee-wheel: spin around its axle for a stable flight
+                Vector3 axle = t.transform.right;
+                t.SetFree(motor.Velocity + dir * speed, axle * Random.Range(-6f, 6f) + _camT.up * 4f,
+                          thrown: true, thrower: GetComponent<CharacterController>());
+                Sfx.Play(SfxId.Whoosh, t.transform.position, 0.6f, 0.9f);
+                cam.AddKick(new Vector3(2.5f, 0, 0));
+            }
+            else if (Gun)
+            {
+                var g = Gun; Gun = null;
+                g.SetFree(motor.Velocity + dir * speed * 0.8f, Random.insideUnitSphere * 8f);
+                Sfx.Play(SfxId.Whoosh, g.transform.position, 0.5f, 1.2f);
+            }
+            ThrowCharge = 0;
+        }
+
+        // ------------------------------------------------------------ gun
+        public void TakeGun(WheelGun g)
+        {
+            Gun = g;
+            g.SetHeld(gunHold);
+            ReachPoint = g.transform.position; ReachTime = Time.time;
+            _gunFromPos = gunHold.InverseTransformPoint(g.transform.position);
+            _gunFromRot = Quaternion.Inverse(gunHold.rotation) * g.transform.rotation;
+            _gunPickT = 0f; _gunLatched = GameInput.I && GameInput.I.UseHeld; _gunJob = null;
+            _gunPos = CarryPos(); _gunRot = CarryRot();
+            Sfx.Play(SfxId.MetalClank, g.transform.position, 0.35f, 1.5f);
+        }
+
+        void UseGun(bool held, float dt)
+        {
+            if (!held) _gunLatched = false;
+            if (held && !_gunLatched && !_gunJob && GunTarget && _gunEngage <= 0f && !Charging)
+            {
+                _gunJob = GunTarget;
+                _gunJobDir = _gunJob.GunAction;
+                _gunStartPitch = cam.Pitch;
+                Gun.Direction = _gunJobDir;
+            }
+            if (_gunJob && (!held || GunTarget != _gunJob || _gunJob.GunAction != _gunJobDir))
+            {
+                _gunJob = null;
+                _gunLatched = held;
+            }
+
+            // Check the actual socket left by LateUpdate. No torque, sparks or motor
+            // noise while approaching, retracting or aiming into empty space.
+            bool seated = _gunJob && _gunEngage >= 1f && _gunPickT >= 1f && Gun.socketTip
+                && Vector3.Distance(Gun.socketTip.position, _gunJob.NutPosition) < 0.022f;
+            Gun.Running = Gun.Working = seated;
+            Gun.Progress = seated ? _gunJob.NutProgress : 0f;
+            if (!seated || !_gunJob.WorkNut(dt)) return;
+            Gun.Recoil(_gunJobDir);
+            Gun.Running = Gun.Working = false;
+            Gun.Progress = 0f;
+            _gunLatched = true;
+            _gunJob = null;
+            GunTarget = null;
+        }
+
+        // ------------------------------------------------------------ gun pose
+        [Header("Gun carry (camera space)")]
+        public Vector3 gunCarryPos = new Vector3(0.235f, -0.275f, 0.43f);
+        public Vector3 gunAimPoint = new Vector3(-0.02f, -0.07f, 1.5f);
+        public float gunCant = -9f;
+
+        bool _gunLatched;
+        WheelHub _gunJob;
+        int _gunJobDir;
+        float _gunStartPitch;
+        Vector3 _seatPos;
+        Quaternion _seatRot = Quaternion.identity;
+        float _gunEngage;              // 0 carry .. 1 socket on the nut
+        float _gunPickT = 1f;
+        Vector3 _gunFromPos; Quaternion _gunFromRot;
+        Vector3 _gunPos; Quaternion _gunRot;   // smoothed carry pose (camera space, gives weight/inertia)
+        Vector2 _gunSway;
+
+        Vector3 CarryPos() => gunCarryPos;
+        Quaternion CarryRot()
+        {
+            // the gun's barrel is its local -Z: point it at a spot ahead of the crosshair
+            Vector3 aim = gunAimPoint - gunCarryPos;
+            return Quaternion.LookRotation(-aim.normalized, Vector3.up) * Quaternion.AngleAxis(gunCant, Vector3.forward);
+        }
+
+        void LateUpdate()
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0f || (!Gun && !HeldWing && !HeldFuel)) return;
+            var look = GameInput.I ? GameInput.I.Look : Vector2.zero;
+            float bob = Mathf.Sin(motor.StepPhase * 2f) * .008f * Mathf.Clamp01(motor.Velocity.magnitude / 4f);
+            if (HeldFuel)
+            {
+                HeldFuel.Pose(_camT, bob, dt);
+                return;
+            }
+            if (HeldWing)
+            {
+                if (HeldWing.Moving) return;
+                var sway = Vector2.ClampMagnitude(-look * (.00004f / dt), .024f);
+                _wingSway = Vector2.Lerp(_wingSway, sway, 1f - Mathf.Exp(-13f * dt));
+                var p = HeldWing.CarryPosition + new Vector3(_wingSway.x, _wingSway.y + bob, 0);
+                var r = Quaternion.Euler(_wingSway.y * 70f, -_wingSway.x * 85f, _wingSway.x * 55f + bob * 58f);
+                HeldWing.transform.SetLocalPositionAndRotation(p, r * HeldWing.CarryRotation);
+                return;
+            }
+            if (!Gun || Gun.transform.parent != gunHold) return;
+            // weight: the carry pose lags behind look and walk a little
+            _gunSway = Vector2.Lerp(_gunSway, Vector2.ClampMagnitude(-look * 0.0022f, 0.035f), 1f - Mathf.Exp(-9f * dt));
+            Vector3 carryP = CarryPos() + new Vector3(_gunSway.x, _gunSway.y + bob, 0);
+            Quaternion carryR = Quaternion.Euler(_gunSway.y * 120f, -_gunSway.x * 120f, 0) * CarryRot();
+            _gunPos = Vector3.Lerp(_gunPos, carryP, 1f - Mathf.Exp(-16f * dt));
+            _gunRot = Quaternion.Slerp(_gunRot, carryR, 1f - Mathf.Exp(-16f * dt));
+
+            // Save the engaged pose in camera space. Retraction can then continue
+            // smoothly even after the job has finished or the player looks away.
+            if (_gunJob)
+            {
+                Vector3 outward = -_gunJob.transform.right;
+                Quaternion wr = Quaternion.LookRotation(outward, Vector3.up) * Quaternion.AngleAxis(gunCant * 0.5f, Vector3.forward);
+                Vector3 tip = Gun.transform.InverseTransformPoint(Gun.socketTip.position);
+                Vector3 wp = _gunJob.NutPosition + outward * 0.008f - wr * Vector3.Scale(tip, Gun.transform.localScale);
+                _seatPos = gunHold.InverseTransformPoint(wp);
+                _seatRot = Quaternion.Inverse(gunHold.rotation) * wr;
+            }
+            float e = motor.GunCrouch;
+            Vector3 lp = Vector3.Lerp(_gunPos, _seatPos, e);
+            Quaternion lr = Quaternion.Slerp(_gunRot, _seatRot, e);
+            // pick-up: slide from where it lay into the hands
+            if (_gunPickT < 1f)
+            {
+                _gunPickT = Mathf.Min(1f, _gunPickT + dt / 0.28f);
+                float k = 1f - Mathf.Pow(1f - _gunPickT, 3f);
+                lp = Vector3.Lerp(_gunFromPos, lp, k);
+                lr = Quaternion.Slerp(_gunFromRot, lr, k);
+            }
+            Gun.transform.localPosition = lp + lr * Gun.RecoilOffset;
+            Gun.transform.localRotation = lr * Quaternion.Euler(Gun.RecoilTilt, 0, 0);
+        }
+
+        void DropGun()
+        {
+            // Lay the barrel across the worktop. If we hit a drawer front,
+            // look just past its edge for the worktop directly above it.
+            Quaternion rotation = Quaternion.LookRotation(transform.right, Vector3.up);
+            Vector3 above = transform.position + Vector3.up * (motor.standEye + 0.1f);
+            Vector3 point = above + transform.forward * 0.65f;
+            if (Physics.Raycast(_camT.position, _camT.forward, out var hit, 2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                && !hit.rigidbody && !hit.collider.GetComponentInParent<PitCar>())
+            {
+                point = hit.point;
+                if (hit.normal.y < 0.5f) point -= hit.normal * 0.14f;
+                point.y = above.y;
+            }
+            // When against the car, find free floor beside the player. Never
+            // enable physics inside furniture just because no surface was found.
+            if (!Gun.TryPlace(point, rotation) &&
+                !Gun.TryPlace(point + transform.forward * 0.1f, rotation) &&
+                !Gun.TryPlace(above + transform.right * 0.63f, transform.rotation) &&
+                !Gun.TryPlace(above - transform.right * 0.63f, transform.rotation) &&
+                !Gun.TryPlace(above - transform.forward * 0.55f, rotation))
+            {
+                if (PitStopSession.I) PitStopSession.I.Say("TABANCA İÇİN YER AÇ");
+                return;
+            }
+            ReachPoint = Gun.transform.position; ReachTime = Time.time;
+            Gun = null;
+            _gunJob = null;
+            GunTarget = null;
+        }
+
+        // ------------------------------------------------------------ jack
+        public void GrabJack(FloorJack j)
+        {
+            GrabbedJack = j;
+            j.OnGrabbed(this);
+            ReachPoint = j.GripPoint; ReachTime = Time.time;
+        }
+
+        public void ReleaseJack()
+        {
+            if (!GrabbedJack) return;
+            ReachPoint = GrabbedJack.GripPoint; ReachTime = Time.time;
+            GrabbedJack.OnReleased();
+            GrabbedJack = null;
+            motor.TetherCenter = null;
+        }
+
+        /// <summary>Drop everything (reset).</summary>
+        public void ClearHands()
+        {
+            ReleaseJack();
+            HeldWing = null; // PitCar.ResetAway returns both pairs to their starting positions.
+            HeldFuel = null;
+            _dropWing = false;
+            _lastFound = null;
+            ReachTime = -9f;
+            if (_lit) _lit.Set(false);
+            _lit = null;
+            Target = null;
+            GunTarget = null;
+            if (Gun) { Gun.SetFree(Vector3.zero, Vector3.zero); Gun = null; }
+            while (stack.Count > 0) stack.RemoveTop();
+            stack.Clear();
+            Charging = false; ThrowCharge = 0;
+            _gunJob = null; _gunLatched = false; _gunEngage = 0f;
+            motor.GunCrouch = 0f;
+        }
+    }
+}

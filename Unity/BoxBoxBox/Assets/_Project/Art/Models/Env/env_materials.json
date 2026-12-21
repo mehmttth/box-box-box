@@ -1,0 +1,310 @@
+{
+ "materials": [
+  {
+   "name": "M_Env_818492",
+   "color": [
+    0.2195,
+    0.2307,
+    0.2874
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_dd302b",
+   "color": [
+    0.7231,
+    0.0296,
+    0.0242
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_ff6023",
+   "color": [
+    1.0,
+    0.117,
+    0.0168
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_284786",
+   "color": [
+    0.0212,
+    0.063,
+    0.2384
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_263653",
+   "color": [
+    0.0194,
+    0.0369,
+    0.0865
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_25519e",
+   "color": [
+    0.0185,
+    0.0823,
+    0.3419
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_955135",
+   "color": [
+    0.3005,
+    0.0823,
+    0.0356
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_c57e4f",
+   "color": [
+    0.5583,
+    0.2086,
+    0.0782
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_e0a367",
+   "color": [
+    0.7454,
+    0.3663,
+    0.1356
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_ffdb81",
+   "color": [
+    1.0,
+    0.7084,
+    0.2195
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_efdbc2",
+   "color": [
+    0.8632,
+    0.7084,
+    0.5395
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_657b17",
+   "color": [
+    0.1301,
+    0.1981,
+    0.0086
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_a8bb2c",
+   "color": [
+    0.3916,
+    0.4969,
+    0.0252
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_93aa26",
+   "color": [
+    0.2918,
+    0.402,
+    0.0194
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_80951f",
+   "color": [
+    0.2159,
+    0.3005,
+    0.0137
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_8a562e",
+   "color": [
+    0.2542,
+    0.0931,
+    0.0273
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_24537d",
+   "color": [
+    0.0176,
+    0.0865,
+    0.2051
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_Env_ee5624",
+   "color": [
+    0.855,
+    0.0931,
+    0.0176
+   ],
+   "roughness": 0.58,
+   "metallic": 0.04,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  }
+ ]
+}

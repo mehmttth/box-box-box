@@ -1,0 +1,167 @@
+using UnityEngine;
+
+namespace BoxBoxBox
+{
+    /// <summary>
+    /// First person movement on a CharacterController with acceleration,
+    /// sprint, jump and crouch. Exposes the body-space acceleration and turn
+    /// rate that carried loads (tire stack) react to.
+    /// </summary>
+    [RequireComponent(typeof(CharacterController))]
+    public sealed class PlayerMotor : MonoBehaviour
+    {
+        [Header("Speed")]
+        public float walkSpeed = 3.9f;
+        public float sprintSpeed = 6.3f;
+        public float crouchSpeed = 1.9f;
+        public float acceleration = 16f;
+        public float deceleration = 20f;
+        public float airAcceleration = 4f;
+
+        [Header("Jump / crouch")]
+        public float jumpHeight = 1.0f;
+        public float gravity = 22f;
+        public float standHeight = 1.8f;
+        public float crouchHeight = 1.15f;
+        public float standEye = 1.62f;
+        public float crouchEye = 1.0f;
+
+        public Transform head;
+
+        // Set by gameplay (carried load, grabbed jack...)
+        public float SpeedMultiplier { get; set; } = 1f;
+        public bool AllowSprint { get; set; } = true;
+        public bool AllowJump { get; set; } = true;
+
+        public Vector3 Velocity { get; private set; }
+        public Vector3 LocalAcceleration { get; private set; }
+        public float YawRate { get; private set; }
+        public bool Grounded => _cc.isGrounded;
+        public bool IsSprinting { get; private set; }
+        public bool IsCrouching { get; private set; }
+        public float EyeHeight => head ? head.localPosition.y : _eye;
+        public float GunCrouch { get; set; }
+        public Vector3 GunEye { get; set; }
+        public float StepPhase { get; private set; }
+        public event System.Action<float> Landed; // impact speed
+
+        // Optional tether: keeps the player near a point (grabbed, locked jack)
+        public Vector3? TetherCenter { get; set; }
+        public float TetherRadius { get; set; } = 0.8f;
+
+        CharacterController _cc;
+        Vector3 _planar;
+        float _vy;
+        float _eye;
+        Vector3 _lastVel;
+        float _lastYaw;
+        bool _wasGrounded;
+        float _stepAccum;
+
+        void Awake()
+        {
+            _cc = GetComponent<CharacterController>();
+            _eye = standEye;
+            _lastYaw = transform.eulerAngles.y;
+        }
+
+        public void Teleport(Vector3 pos, float yaw)
+        {
+            _cc.enabled = false;
+            transform.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw, 0));
+            _cc.enabled = true;
+            _planar = Vector3.zero; _vy = 0; Velocity = Vector3.zero; _lastVel = Vector3.zero;
+            _lastYaw = yaw;
+        }
+
+        void Update()
+        {
+            var input = GameInput.I;
+            float dt = Mathf.Max(Time.deltaTime, 1e-4f);
+            Vector2 move = input ? input.Move : Vector2.zero;
+
+            // crouch
+            bool wantCrouch = input && input.Crouch;
+            if (!wantCrouch && IsCrouching && Physics.SphereCast(transform.position + Vector3.up * (crouchHeight - 0.3f), 0.3f, Vector3.up, out _, standHeight - crouchHeight + 0.05f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                wantCrouch = true; // no room to stand
+            IsCrouching = wantCrouch || GunCrouch > 0f;
+            float targetH = Mathf.Lerp(wantCrouch ? crouchHeight : standHeight, crouchHeight, GunCrouch);
+            _cc.height = Mathf.MoveTowards(_cc.height, targetH, dt * 4f);
+            _cc.center = new Vector3(0, _cc.height * 0.5f, 0);
+            // Keep manual crouch independent so releasing the gun returns to the player's posture.
+            _eye = Mathf.Lerp(_eye, wantCrouch ? crouchEye : standEye, 1f - Mathf.Exp(-12f * dt));
+            if (head) head.localPosition = Vector3.Lerp(new Vector3(0, _eye, 0), transform.InverseTransformPoint(GunEye), GunCrouch);
+
+            // planar movement
+            IsSprinting = AllowSprint && !IsCrouching && input && input.Sprint && move.y > 0.1f;
+            float speed = (IsCrouching ? crouchSpeed : IsSprinting ? sprintSpeed : walkSpeed) * SpeedMultiplier;
+            Vector3 wish = (transform.right * move.x + transform.forward * move.y) * speed;
+            float accel = _cc.isGrounded ? (wish.sqrMagnitude > 0.01f ? acceleration : deceleration) : airAcceleration;
+            _planar = Vector3.MoveTowards(_planar, wish, accel * dt);
+
+            // gravity / jump
+            if (_cc.isGrounded)
+            {
+                if (_vy < -2f) Landed?.Invoke(-_vy);
+                _vy = -2f;
+                if (AllowJump && input && input.JumpDown && !IsCrouching)
+                    _vy = Mathf.Sqrt(2f * gravity * jumpHeight);
+            }
+            else _vy -= gravity * dt;
+
+            Vector3 delta = (_planar + Vector3.up * _vy) * dt;
+            if (TetherCenter.HasValue)
+            {
+                Vector3 next = transform.position + delta;
+                Vector3 off = next - TetherCenter.Value; off.y = 0;
+                if (off.magnitude > TetherRadius)
+                {
+                    Vector3 clamped = TetherCenter.Value + off.normalized * TetherRadius;
+                    delta.x = clamped.x - transform.position.x;
+                    delta.z = clamped.z - transform.position.z;
+                    _planar *= 0.5f;
+                }
+            }
+            var flags = _cc.Move(delta);
+            if ((flags & CollisionFlags.Above) != 0 && _vy > 0) _vy = 0;
+
+            // outputs
+            Vector3 vel = _cc.velocity;
+            Vector3 acc = (vel - _lastVel) / dt;
+            acc.y = 0;
+            LocalAcceleration = Vector3.Lerp(LocalAcceleration, transform.InverseTransformDirection(acc), 1f - Mathf.Exp(-14f * dt));
+            _lastVel = vel;
+            Velocity = vel;
+            float yaw = transform.eulerAngles.y;
+            YawRate = Mathf.Lerp(YawRate, Mathf.DeltaAngle(_lastYaw, yaw) / dt, 1f - Mathf.Exp(-12f * dt));
+            _lastYaw = yaw;
+
+            // footsteps
+            float planarSpeed = new Vector3(vel.x, 0, vel.z).magnitude;
+            if (_cc.isGrounded && planarSpeed > 0.5f)
+            {
+                float stride = IsSprinting ? 1.45f : 1.15f;
+                _stepAccum += planarSpeed * dt;
+                StepPhase += planarSpeed * dt / stride * Mathf.PI;
+                if (_stepAccum > stride)
+                {
+                    _stepAccum = 0;
+                    Sfx.Play(SfxId.Step, transform.position, IsSprinting ? 0.55f : 0.35f, Random.Range(0.85f, 1.1f));
+                }
+            }
+            if (!_wasGrounded && _cc.isGrounded) Sfx.Play(SfxId.Step, transform.position, 0.6f, 0.8f);
+            _wasGrounded = _cc.isGrounded;
+        }
+
+        // Kick loose physics objects (tires!) when walking into them.
+        void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            var rb = hit.rigidbody;
+            if (rb == null || rb.isKinematic) return;
+            if (hit.moveDirection.y < -0.3f) return;
+            Vector3 push = new Vector3(hit.moveDirection.x, 0, hit.moveDirection.z);
+            float speed = new Vector3(Velocity.x, 0, Velocity.z).magnitude;
+            rb.AddForceAtPosition(push * Mathf.Clamp(speed, 0.5f, 6f) * 18f, hit.point, ForceMode.Force);
+        }
+    }
+}

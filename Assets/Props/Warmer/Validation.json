@@ -1,0 +1,201 @@
+{
+  "Warmer.blend": {
+    "counts": {
+      "objects": 21,
+      "triangles": 2380,
+      "verts": 1232,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      904.89,
+      968.23,
+      1086.0
+    ],
+    "materials": [
+      "WARMER_HeaterLamp",
+      "WARMER_Housing",
+      "WARMER_InnerLining",
+      "WARMER_QuiltedNavy",
+      "WARMER_Rubber",
+      "WARMER_ToolSteel",
+      "WARMER_Webbing"
+    ],
+    "pivots_mm": {
+      "Warmer": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Slot_01": [
+        0.0,
+        0.0,
+        194.0
+      ],
+      "Slot_02": [
+        0.0,
+        0.0,
+        514.0
+      ],
+      "Slot_03": [
+        0.0,
+        0.0,
+        834.0
+      ]
+    },
+    "review": []
+  },
+  "Warmer.glb": {
+    "counts": {
+      "objects": 4,
+      "triangles": 2380,
+      "verts": 4608,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      904.89,
+      968.23,
+      1086.0
+    ],
+    "materials": [
+      "WARMER_HeaterLamp",
+      "WARMER_Housing",
+      "WARMER_InnerLining",
+      "WARMER_QuiltedNavy",
+      "WARMER_Rubber",
+      "WARMER_ToolSteel",
+      "WARMER_Webbing"
+    ],
+    "pivots_mm": {
+      "Warmer": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Slot_01": [
+        0.0,
+        0.0,
+        194.0
+      ],
+      "Slot_02": [
+        0.0,
+        0.0,
+        514.0
+      ],
+      "Slot_03": [
+        0.0,
+        0.0,
+        834.0
+      ],
+      "Blanket": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Cable": [
+        0.0,
+        -450.0,
+        251.0
+      ],
+      "ControlBox": [
+        0.0,
+        -445.0,
+        423.0
+      ],
+      "Straps": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "review": []
+  },
+  "Warmer.fbx": {
+    "counts": {
+      "objects": 4,
+      "triangles": 2380,
+      "verts": 1232,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      904.89,
+      968.23,
+      1086.0
+    ],
+    "materials": [
+      "WARMER_HeaterLamp",
+      "WARMER_Housing",
+      "WARMER_InnerLining",
+      "WARMER_QuiltedNavy",
+      "WARMER_Rubber",
+      "WARMER_ToolSteel",
+      "WARMER_Webbing"
+    ],
+    "pivots_mm": {
+      "Slot_01": [
+        0.0,
+        0.0,
+        194.0
+      ],
+      "Slot_02": [
+        0.0,
+        0.0,
+        514.0
+      ],
+      "Slot_03": [
+        0.0,
+        0.0,
+        834.0
+      ],
+      "Warmer": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Blanket": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Cable": [
+        0.0,
+        -450.0,
+        251.0
+      ],
+      "ControlBox": [
+        0.0,
+        -445.0,
+        423.0
+      ],
+      "Straps": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "review": []
+  }
+}

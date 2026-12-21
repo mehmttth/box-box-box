@@ -1,0 +1,173 @@
+{
+  "Jack.blend": {
+    "counts": {
+      "objects": 34,
+      "triangles": 2928,
+      "verts": 1524,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      330.0,
+      714.18,
+      474.53
+    ],
+    "materials": [
+      "JACK_BlackOxide",
+      "JACK_Graphite",
+      "JACK_Inset",
+      "JACK_Rubber",
+      "JACK_ToolSteel",
+      "JACK_Vermilion"
+    ],
+    "pivots_mm": {
+      "Jack": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "review": []
+  },
+  "Jack.glb": {
+    "counts": {
+      "objects": 6,
+      "triangles": 2928,
+      "verts": 5306,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      330.0,
+      714.18,
+      474.53
+    ],
+    "materials": [
+      "JACK_BlackOxide",
+      "JACK_Graphite",
+      "JACK_Inset",
+      "JACK_Rubber",
+      "JACK_ToolSteel",
+      "JACK_Vermilion"
+    ],
+    "pivots_mm": {
+      "Jack": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Chassis": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Handle": [
+        0.0,
+        -222.0,
+        114.0
+      ],
+      "LiftArm": [
+        0.0,
+        -126.0,
+        80.0
+      ],
+      "Saddle": [
+        0.0,
+        105.0,
+        60.0
+      ],
+      "Wheel_L": [
+        -128.0,
+        186.0,
+        54.0
+      ],
+      "Wheel_R": [
+        128.0,
+        186.0,
+        54.0
+      ]
+    },
+    "review": []
+  },
+  "Jack.fbx": {
+    "counts": {
+      "objects": 6,
+      "triangles": 2928,
+      "verts": 1524,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      330.0,
+      714.18,
+      474.53
+    ],
+    "materials": [
+      "JACK_BlackOxide",
+      "JACK_Graphite",
+      "JACK_Inset",
+      "JACK_Rubber",
+      "JACK_ToolSteel",
+      "JACK_Vermilion"
+    ],
+    "pivots_mm": {
+      "Jack": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Chassis": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Handle": [
+        0.0,
+        -222.0,
+        114.0
+      ],
+      "Saddle": [
+        0.0,
+        105.0,
+        60.0
+      ],
+      "LiftArm": [
+        0.0,
+        -126.0,
+        80.0
+      ],
+      "Wheel_L": [
+        -128.0,
+        186.0,
+        54.0
+      ],
+      "Wheel_R": [
+        128.0,
+        186.0,
+        54.0
+      ]
+    },
+    "review": []
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "Wheel.blend": {
+    "counts": {
+      "objects": 4,
+      "triangles": 3600,
+      "verts": 1800,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      320.0,
+      720.0,
+      720.0
+    ],
+    "materials": [
+      "WH_BlackOxide",
+      "WH_CastGraphite",
+      "WH_MachinedEdge",
+      "WH_SafetyOrange",
+      "WH_Sidewall",
+      "WH_Slick",
+      "WH_ToolSteel"
+    ],
+    "pivots_mm": {
+      "Wheel": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "review": []
+  },
+  "Wheel.glb": {
+    "counts": {
+      "objects": 3,
+      "triangles": 3600,
+      "verts": 6936,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      320.0,
+      720.0,
+      720.0
+    ],
+    "materials": [
+      "WH_BlackOxide",
+      "WH_CastGraphite",
+      "WH_MachinedEdge",
+      "WH_SafetyOrange",
+      "WH_Sidewall",
+      "WH_Slick",
+      "WH_ToolSteel"
+    ],
+    "pivots_mm": {
+      "Wheel": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "CenterLock": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Rim": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Tire": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "review": []
+  },
+  "Wheel.fbx": {
+    "counts": {
+      "objects": 3,
+      "triangles": 3600,
+      "verts": 1800,
+      "open_edges": 0,
+      "non_manifold": 0,
+      "inconsistent": 0,
+      "zero_area": 0,
+      "missing_uv": 0,
+      "negative_scale": 0,
+      "missing_mat": 0,
+      "zero_uv_area": 0,
+      "uv_outside": 0
+    },
+    "dimensions_mm": [
+      320.0,
+      720.0,
+      720.0
+    ],
+    "materials": [
+      "WH_BlackOxide",
+      "WH_CastGraphite",
+      "WH_MachinedEdge",
+      "WH_SafetyOrange",
+      "WH_Sidewall",
+      "WH_Slick",
+      "WH_ToolSteel"
+    ],
+    "pivots_mm": {
+      "Wheel": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "CenterLock": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Rim": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "Tire": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "review": []
+  }
+}
