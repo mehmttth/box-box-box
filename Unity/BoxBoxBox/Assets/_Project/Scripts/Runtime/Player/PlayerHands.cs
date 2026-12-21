@@ -56,6 +56,48 @@ namespace BoxBoxBox
         public Vector3 ReachPoint { get; private set; }
         public float ReachTime { get; private set; } = -9f;
 
+        // Gameplay ownership transfers immediately. Keep the visual grips on the
+        // moving part until its actual seat frame, even with a tire left in the stack.
+        internal Component Placement { get; private set; }
+        bool _seated;
+        bool _throwCancelled;
+
+        void BeginPickup(Vector3 point, bool dip = true)
+        {
+            Placement = null;
+            ReachPoint = point;
+            ReachTime = Time.time;
+            if (dip) cam.DipForPickup(point);
+        }
+
+        void FollowPlacement(Component part)
+        {
+            Placement = part;
+            _seated = false;
+            ReachPoint = part.transform.position;
+            ReachTime = Time.time;
+        }
+
+        void TrackPlacement()
+        {
+            if (!Placement) return;
+            if (_seated)
+            {
+                Placement = null;
+                return;
+            }
+            ReachPoint = Placement.transform.position;
+            ReachTime = Time.time;
+            _seated = Placement switch
+            {
+                PitWing wing => !wing.Moving,
+                FuelCan can => !can.Lowering,
+                Tire tire when tire.MountedOn => !tire.MountedOn.Fitting,
+                Tire tire when tire.Rack => tire.transform.localPosition == Vector3.zero,
+                _ => true
+            };
+        }
+
         /// <summary>Where the hands want the jack handle to be.</summary>
         public Vector3 JackAnchor => transform.position + transform.forward * 0.5f + Vector3.up * 0.98f;
 
@@ -107,8 +149,8 @@ namespace BoxBoxBox
                 if (_dropWing && !HeldWing.Moving)
                 {
                     _dropWing = false;
-                    if (HeldWing.TryDrop(transform)) ReleaseWing(HeldWing.transform.position);
-                    else if (PitStopSession.I) PitStopSession.I.Say("KANAT İÇİN YER AÇ");
+                    if (HeldWing.TryDrop(transform)) ReleaseWing();
+                    else if (PitStopSession.I) PitStopSession.I.Warn("KANAT İÇİN YER AÇ");
                 }
             }
             else if (stack.Count > 0 && input.UseDown && !Charging)
@@ -118,23 +160,30 @@ namespace BoxBoxBox
 
             // ---------------- Q throw (single tire, or the gun)
             bool canThrow = (stack.Count == 1 && !GrabbedJack) || (Gun && !_gunJob && _gunEngage <= 0f);
-            if (canThrow && input.ThrowHeld)
+            // A right-click cancels the entire Q press, including a simultaneous release.
+            if (input.CancelDown && (Charging || input.ThrowHeld))
+            {
+                _throwCancelled = true;
+                Charging = false;
+                ThrowCharge = 0f;
+            }
+            if (canThrow && !_throwCancelled && input.ThrowHeld)
             {
                 if (!Charging) { Charging = true; ThrowCharge = 0; }
                 ThrowCharge = Mathf.Min(1f, ThrowCharge + dt / chargeTime);
-                if (input.CancelDown) { Charging = false; ThrowCharge = 0; }
             }
-            else if (canThrow && Charging && input.ThrowUp)
+            else if (canThrow && !_throwCancelled && Charging && input.ThrowUp)
             {
                 Throw();
             }
             else if (!canThrow || !input.ThrowHeld) { Charging = false; ThrowCharge = Mathf.MoveTowards(ThrowCharge, 0, dt * 6f); }
+            if (!input.ThrowHeld) _throwCancelled = false;
             stack.ThrowPull = Charging ? ThrowCharge : Mathf.MoveTowards(stack.ThrowPull, 0, dt * 6f);
             cam.FovOffset = Charging ? -3f * ThrowCharge : 0f;
 
             // Release, loss of aim, dropping the gun and completion all use the same return.
             if (!Gun) _gunJob = null;
-            _gunEngage = Mathf.MoveTowards(_gunEngage, _gunJob ? 1f : 0f, dt / (_gunJob ? 0.36f : 0.32f));
+            _gunEngage = Mathf.MoveTowards(_gunEngage, _gunJob ? 1f : 0f, dt / (_gunJob ? 0.36f : 0.40f));
             motor.GunCrouch = Mathf.SmoothStep(0f, 1f, _gunEngage);
             if (_gunJob)
             {
@@ -271,7 +320,7 @@ namespace BoxBoxBox
                         UsePrompt = _gunLatched ? new Prompt("SOL TIK", "BIRAK, TEKRAR BAS", false)
                                                 : new Prompt("SOL TIK", GunTarget.GunAction < 0 ? "SÖK" : "SIK");
                     if (_primary != PrimaryAction.Target) { PrimaryPrompt = new Prompt("E", "TABANCAYI BIRAK"); _primary = PrimaryAction.DropGun; }
-                    ExtraPrompt = new Prompt("Q", "FIRLAT");
+                    ExtraPrompt = Charging ? new Prompt("SAĞ TIK", "İPTAL") : new Prompt("Q", "FIRLAT");
                     break;
                 case HoldMode.Fuel:
                     if (!HeldFuel.Connected)
@@ -328,7 +377,7 @@ namespace BoxBoxBox
         internal void TakeFuel(FuelCan can)
         {
             HeldFuel = can;
-            ReachPoint = can.transform.position; ReachTime = Time.time;
+            BeginPickup(can.transform.position);
             can.PickUp(_camT);
         }
 
@@ -336,10 +385,10 @@ namespace BoxBoxBox
         {
             if (!HeldFuel.TryDrop(transform))
             {
-                PitStopSession.I.Say("BİDON İÇİN YER AÇ");
+                PitStopSession.I.Warn("BİDON İÇİN YER AÇ");
                 return;
             }
-            ReachPoint = HeldFuel.transform.position; ReachTime = Time.time;
+            FollowPlacement(HeldFuel);
             HeldFuel = null;
         }
 
@@ -350,17 +399,17 @@ namespace BoxBoxBox
             _dropWing = false;
             _wingSway = Vector2.zero;
             HeldWing = part;
-            ReachPoint = part.transform.position; ReachTime = Time.time;
+            BeginPickup(part.transform.position);
             part.Carry(_camT);
-            Sfx.Play(SfxId.MetalClank, ReachPoint, .34f, 1.4f);
+            Sfx.Play(SfxId.WingRelease, ReachPoint, .39f, part.End == Axle.Front ? 1.04f : .93f);
         }
 
-        internal PitWing ReleaseWing(Vector3 destination)
+        internal PitWing ReleaseWing()
         {
             var part = HeldWing;
             HeldWing = null;
             _dropWing = false;
-            ReachPoint = destination; ReachTime = Time.time;
+            FollowPlacement(part);
             return part;
         }
 
@@ -369,15 +418,15 @@ namespace BoxBoxBox
         {
             if (!CanTakeTire) return;
             Vector3 v = t.body && !t.body.isKinematic ? t.body.linearVelocity : Vector3.zero;
-            stack.Add(t, caught ? v : Vector3.zero);
-            ReachPoint = t.transform.position; ReachTime = Time.time;
+            BeginPickup(t.transform.position, !caught);
+            stack.Add(t, caught ? v : Vector3.zero, pullFromCar);
             if (caught)
             {
                 Sfx.Play(SfxId.RubberThud, t.transform.position, 0.9f, 0.9f);
                 cam.AddKick(new Vector3(Mathf.Clamp(v.magnitude * 0.45f, 1f, 5f), 0, Random.Range(-1.5f, 1.5f)));
                 cam.AddTrauma(Mathf.Clamp01(v.magnitude * 0.03f));
             }
-            else Sfx.Play(SfxId.RubberBounce, t.transform.position, 0.5f, 0.85f);
+            else if (!pullFromCar) Sfx.Play(SfxId.RubberBounce, t.transform.position, 0.5f, 0.85f);
             TireTaken?.Invoke(t);
         }
 
@@ -385,12 +434,17 @@ namespace BoxBoxBox
         public Tire TakeTopTireForPlacement()
         {
             var t = stack.RemoveTop();
-            if (t) { ReachPoint = t.transform.position; ReachTime = Time.time; }
+            if (t) FollowPlacement(t);
             return t;
         }
 
         void DropTopTire()
         {
+            if (!stack.Top.TryPrepareRelease(transform, false))
+            {
+                PitStopSession.I?.Warn("LASTİK İÇİN YER AÇ");
+                return;
+            }
             int i = stack.Count - 1;
             Vector3 v = stack.VelocityOf(i);
             var t = stack.RemoveTop();
@@ -404,6 +458,12 @@ namespace BoxBoxBox
         void Throw()
         {
             Charging = false;
+            if ((stack.Count == 1 && !stack.Top.TryPrepareRelease(transform, true)) || (Gun && !Gun.TryPrepareThrow(transform)))
+            {
+                ThrowCharge = 0f;
+                PitStopSession.I?.Warn("FIRLATMAK İÇİN YER AÇ");
+                return;
+            }
             float speed = Mathf.Lerp(minThrowSpeed, maxThrowSpeed, ThrowCharge * ThrowCharge);
             ReachPoint = _camT.position + _camT.forward * 1.25f; ReachTime = Time.time;
             Vector3 dir = (_camT.forward + Vector3.up * 0.12f).normalized;
@@ -431,7 +491,7 @@ namespace BoxBoxBox
         {
             Gun = g;
             g.SetHeld(gunHold);
-            ReachPoint = g.transform.position; ReachTime = Time.time;
+            BeginPickup(g.transform.position);
             _gunFromPos = gunHold.InverseTransformPoint(g.transform.position);
             _gunFromRot = Quaternion.Inverse(gunHold.rotation) * g.transform.rotation;
             _gunPickT = 0f; _gunLatched = GameInput.I && GameInput.I.UseHeld; _gunJob = null;
@@ -460,8 +520,9 @@ namespace BoxBoxBox
             bool seated = _gunJob && _gunEngage >= 1f && _gunPickT >= 1f && Gun.socketTip
                 && Vector3.Distance(Gun.socketTip.position, _gunJob.NutPosition) < 0.022f;
             Gun.Running = Gun.Working = seated;
+            bool completed = seated && _gunJob.WorkNut(dt);
             Gun.Progress = seated ? _gunJob.NutProgress : 0f;
-            if (!seated || !_gunJob.WorkNut(dt)) return;
+            if (!completed) return;
             Gun.Recoil(_gunJobDir);
             Gun.Running = Gun.Working = false;
             Gun.Progress = 0f;
@@ -499,7 +560,9 @@ namespace BoxBoxBox
         void LateUpdate()
         {
             float dt = Time.deltaTime;
-            if (dt <= 0f || (!Gun && !HeldWing && !HeldFuel)) return;
+            if (dt <= 0f) return;
+            TrackPlacement();
+            if (!Gun && !HeldWing && !HeldFuel) return;
             var look = GameInput.I ? GameInput.I.Look : Vector2.zero;
             float bob = Mathf.Sin(motor.StepPhase * 2f) * .008f * Mathf.Clamp01(motor.Velocity.magnitude / 4f);
             if (HeldFuel)
@@ -548,7 +611,7 @@ namespace BoxBoxBox
                 lr = Quaternion.Slerp(_gunFromRot, lr, k);
             }
             Gun.transform.localPosition = lp + lr * Gun.RecoilOffset;
-            Gun.transform.localRotation = lr * Quaternion.Euler(Gun.RecoilTilt, 0, 0);
+            Gun.transform.localRotation = lr * Quaternion.Euler(Gun.RecoilTilt, 0, Gun.RecoilRoll);
         }
 
         void DropGun()
@@ -573,7 +636,7 @@ namespace BoxBoxBox
                 !Gun.TryPlace(above - transform.right * 0.63f, transform.rotation) &&
                 !Gun.TryPlace(above - transform.forward * 0.55f, rotation))
             {
-                if (PitStopSession.I) PitStopSession.I.Say("TABANCA İÇİN YER AÇ");
+                if (PitStopSession.I) PitStopSession.I.Warn("TABANCA İÇİN YER AÇ");
                 return;
             }
             ReachPoint = Gun.transform.position; ReachTime = Time.time;
@@ -587,7 +650,7 @@ namespace BoxBoxBox
         {
             GrabbedJack = j;
             j.OnGrabbed(this);
-            ReachPoint = j.GripPoint; ReachTime = Time.time;
+            BeginPickup(j.GripPoint, false);
         }
 
         public void ReleaseJack()
@@ -607,6 +670,10 @@ namespace BoxBoxBox
             HeldFuel = null;
             _dropWing = false;
             _lastFound = null;
+            Placement = null;
+            _throwCancelled = false;
+            stack.ThrowPull = 0f;
+            cam.FovOffset = 0f;
             ReachTime = -9f;
             if (_lit) _lit.Set(false);
             _lit = null;

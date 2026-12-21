@@ -188,10 +188,9 @@ namespace BoxBoxBox
             else
             {
                 _empty.enabled = false;
-                Wing = hands.ReleaseWing(transform.position);
+                Wing = hands.ReleaseWing();
                 if (_car.WingStop) PitCar.SetLivery(Wing.Model, true);
-                Wing.MoveTo(transform, Vector3.zero);
-                Sfx.Play(SfxId.MetalClank, transform.position, .42f, 1.12f);
+                Wing.Seat(transform);
             }
         }
     }

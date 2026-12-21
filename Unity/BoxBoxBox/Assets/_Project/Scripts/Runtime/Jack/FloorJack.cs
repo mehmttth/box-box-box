@@ -66,7 +66,8 @@ namespace BoxBoxBox
         float _handleElev;                  // current elevation (deg)
         Vector3 _handleAxisLocal;           // pivot->grip direction, handle local
         float _pumpPhase;                   // 0..1 per stroke
-        float _pumpCycles;
+        bool _waitForTap;
+        bool Pumping => _pressing && !Lowering && Lift01 < .995f && (!_waitForTap || _pressTime >= .2f);
         float _lowerFrom;
         float _lowerT;
         float _pressTime;
@@ -171,7 +172,12 @@ namespace BoxBoxBox
             if (hands.HandsFree) hands.GrabJack(this);
         }
 
-        public void OnGrabbed(PlayerHands h) { Holder = h; Sfx.Play(SfxId.MetalClank, GripPoint, 0.35f, 1.4f); }
+        public void OnGrabbed(PlayerHands h)
+        {
+            Holder = h;
+            _prevVel = body.isKinematic ? Vector3.zero : Flat3(body.linearVelocity);
+            Sfx.Play(SfxId.MetalClank, GripPoint, .35f, 1.4f);
+        }
         public void OnReleased() { Holder = null; _pressing = false; }
 
         /// <summary>LMB prompt while holding the handle.</summary>
@@ -182,7 +188,8 @@ namespace BoxBoxBox
                 if (Lowering) return new Prompt("SOL TIK", "İNİYOR", false);
                 if (Lift01 >= 0.995f) return new Prompt("SOL TIK", "İNDİR");
                 if (DockedAt == null) return new Prompt("SOL TIK", "ARACIN ALTINA YERLEŞTİR", false);
-                return new Prompt("SOL TIK", "BASILI TUT: KALDIR");
+                return new Prompt("SOL TIK", Lift01 > .005f && !_pressing
+                    ? "TIKLA İNDİR · BASILI TUT KALDIR" : "BASILI TUT · KALDIR");
             }
         }
 
@@ -191,7 +198,13 @@ namespace BoxBoxBox
         {
             if (Lowering) return;
             if (DockedAt == null && Lift01 <= 0.005f) { _pressing = false; return; }   // nothing to lift
-            if (down) { _pressing = true; _pressTime = 0; if (Lift01 >= 0.995f) { StartLowering(); _pressing = false; return; } }
+            if (down)
+            {
+                if (Lift01 >= .995f) { StartLowering(); return; }
+                _pressing = true;
+                _pressTime = 0f;
+                _waitForTap = Lift01 > .005f;
+            }
             if (!_pressing) return;
             _pressTime += dt;
             if (up)
@@ -200,46 +213,46 @@ namespace BoxBoxBox
                 if (_pressTime < 0.2f && Lift01 > 0.005f) StartLowering();
                 return;
             }
-            // a tap on a partly lifted jack lowers it, so wait a moment before pumping
-            if (held && (Lift01 <= 0.005f || _pressTime >= 0.2f)) Pump(dt);
+            if (held && Pumping) Pump(dt);
         }
+
+        // The check valve retains pressure on the return stroke. Integrate across
+        // the phase wrap so a long frame cannot lose any of the previous stroke.
+        static float Stroke(float phase) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.1f, .66f, phase));
 
         void Pump(float dt)
         {
-            if (Lift01 >= 0.995f) return;
             float before = _pumpPhase;
-            _pumpPhase += dt * strokeRate;
-            if (_pumpPhase >= 1f)
-            {
-                _pumpPhase -= 1f;
-                _pumpCycles++;
-            }
-            // lift rises during the down half of each stroke
-            float downHalf = Mathf.Clamp01((_pumpPhase - 0.15f) / 0.5f);
-            float prevDown = Mathf.Clamp01((before - 0.15f) / 0.5f);
-            if (_pumpPhase < before) prevDown = 0;
-            float gained = Mathf.Max(0, downHalf - prevDown) / strokesToFull;
-            Lift01 = Mathf.Min(1f, Lift01 + gained);
-            if (before < 0.6f && _pumpPhase >= 0.6f || _pumpPhase < before)
-            {
-                Sfx.Play(SfxId.Pump, saddle.position, 0.55f, 0.95f + Lift01 * 0.2f);
-                // one very small nudge per stroke (weight), never a continuous bob
-                if (Holder) Holder.Cam.AddKick(new Vector3(0.12f, 0, 0));
-            }
-            if (Lift01 >= 0.995f)
+            float rate = strokeRate * Mathf.Lerp(1f, .88f, Lift01);
+            float after = before + dt * rate;
+            float complete = Mathf.Floor(after);
+            _pumpPhase = after - complete;
+            float gain = complete + Stroke(_pumpPhase) - Stroke(before);
+
+            // Start the hydraulic squeeze once per stroke. The piston knock in the
+            // clip is 170 ms later, when the handle reaches the bottom of its arc.
+            if (Mathf.Floor(after - .1f) > Mathf.Floor(before - .1f))
+                Sfx.PlayExact(SfxId.Pump, saddle.position, .47f + .18f * Lift01, rate * .17f / .56f);
+            if (Holder && Mathf.Floor(after - .66f) > Mathf.Floor(before - .66f))
+                Holder.Cam.AddKick(new Vector3(.08f, 0, 0));
+            Lift01 = Mathf.Min(1f, Lift01 + gain / Mathf.Max(1f, strokesToFull));
+            if (Lift01 >= .995f)
             {
                 Lift01 = 1f;
-                Sfx.Play(SfxId.Snap, saddle.position, 0.7f, 0.8f);
-                _pumpPhase = 0;
+                Sfx.Play(SfxId.Snap, saddle.position, .68f, .78f);
+                _pumpPhase = 0f;
             }
         }
 
         void StartLowering()
         {
+            _pressing = false;
+            _pumpPhase = 0f;
             Lowering = true;
             _lowerFrom = Lift01;
-            _lowerT = 0;
-            Sfx.Play(SfxId.JackRelease, saddle.position, 0.85f);
+            _lowerT = 0f;
+            Sfx.PlayExact(SfxId.JackRelease, saddle.position, Mathf.Lerp(.35f, .83f, Lift01),
+                Mathf.Lerp(1.4f, 1f, Lift01));
         }
 
         // ------------------------------------------------------------ simulation
@@ -304,8 +317,10 @@ namespace BoxBoxBox
                     var guided = Vector3.ClampMagnitude(side * 7f, 1.55f) + inward * Mathf.Clamp(along * 5f, 0f, advance);
                     want = Vector3.Lerp(want, guided, weight);
                 }
-                v.x = Mathf.Lerp(v.x, want.x, 0.5f);
-                v.z = Mathf.Lerp(v.z, want.z, 0.5f);
+                // Build momentum on the move, keep the original quick final approach.
+                float response = 1f - Mathf.Exp(-Mathf.Lerp(24f, 35f, weight) * dt);
+                v.x = Mathf.Lerp(v.x, want.x, response);
+                v.z = Mathf.Lerp(v.z, want.z, response);
                 body.linearVelocity = v;
 
                 // yaw: the handle side (+Z) faces the player
@@ -315,9 +330,10 @@ namespace BoxBoxBox
                 body.angularVelocity = av;
 
                 // weight transfer feel on sudden direction changes
-                Vector3 dv = v - _prevVel;
-                if (dv.magnitude > 0.25f) Holder.Cam.AddKick(new Vector3(-dv.magnitude * 0.25f, 0, -Vector3.Dot(dv, Holder.transform.right) * 0.6f));
-                _prevVel = v;
+                Vector3 dv = Vector3.ClampMagnitude(Flat3(v) - _prevVel, 1.3f);
+                if (dv.sqrMagnitude > .09f)
+                    Holder.Cam.AddKick(new Vector3(-dv.magnitude * .17f, 0, -Vector3.Dot(dv, Holder.transform.right) * .32f));
+                _prevVel = Flat3(v);
 
                 // too far (stuck behind something): let go
                 if (dist > 1.6f) Holder.ReleaseJack();
@@ -332,13 +348,16 @@ namespace BoxBoxBox
 
             if (Lowering)
             {
-                _lowerT += dt / lowerTime;
-                float e = _lowerT * _lowerT * (3f - 2f * _lowerT);
-                Lift01 = Mathf.Lerp(_lowerFrom, 0f, e);
+                // A partial lift empties sooner. Crack the valve before the loaded
+                // part of the descent, then cushion the last part of the travel.
+                float duration = Mathf.Max(.1f, lowerTime * Mathf.Lerp(.7f, 1f, _lowerFrom));
+                _lowerT = Mathf.Min(1f, _lowerT + dt / duration);
+                float flow = Mathf.InverseLerp(.055f, 1f, _lowerT);
+                Lift01 = Mathf.SmoothStep(_lowerFrom, 0f, flow);
                 if (_lowerT >= 1f)
                 {
                     Lift01 = 0; Lowering = false;
-                    Sfx.Play(SfxId.MetalClank, saddle.position, 0.4f, 0.6f);
+                    Sfx.Play(SfxId.MetalClank, saddle.position, .24f, .69f);
                 }
             }
 
@@ -379,8 +398,11 @@ namespace BoxBoxBox
                 target = Mathf.Atan2(local.y, Mathf.Max(0.05f, new Vector2(local.x, local.z).magnitude)) * Mathf.Rad2Deg;
                 target = Mathf.Clamp(target, 8f, 78f);
                 // pump strokes push the handle down and back up
-                if (_pressing && !Lowering && Lift01 < 0.995f && (Lift01 <= 0.005f || _pressTime >= 0.2f))
-                    target -= Mathf.Sin(_pumpPhase * Mathf.PI) * 24f;
+                if (Pumping)
+                {
+                    float press = Stroke(_pumpPhase) - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.66f, 1f, _pumpPhase));
+                    target -= press * Mathf.Lerp(22f, 19f, Lift01);
+                }
             }
             else target = Mathf.Max(_handleRestElev, 35f);
             _handleElev = Mathf.Lerp(_handleElev, target, 1f - Mathf.Exp(-(Holder ? 22f : 3f) * dt));
@@ -559,11 +581,17 @@ namespace BoxBoxBox
             if (DockedAt) { DockedAt.Docked = null; DockedAt = null; }
             Lift01 = 0; Lowering = false; _pressing = false;
             _clearing = null; _pumpPhase = 0f; _prevVel = Vector3.zero;
+            _armMax = maxLiftAngle;
+            _handleElev = _handleRestElev;
+            handle.localRotation = _handleRest;
+            liftArm.localRotation = _liftArmRest;
+            if (_rollLoop) _rollLoop.volume = 0f;
             body.isKinematic = false;
             transform.SetPositionAndRotation(pos, rot);
             body.position = pos; body.rotation = rot;
             body.linearVelocity = Vector3.zero; body.angularVelocity = Vector3.zero;
             _lastPos = pos;
+            LevelSaddle();
         }
     }
 }

@@ -6,6 +6,7 @@ namespace BoxBoxBox
     /// Pneumatic wheel gun. A physical item: picked up with E, held in both
     /// hands, LMB held on a hub's centre nut loosens or tightens it.
     /// </summary>
+    [DefaultExecutionOrder(155)] // consume this frame's input before the held pose in LateUpdate
     [RequireComponent(typeof(Rigidbody))]
     public sealed class WheelGun : MonoBehaviour, IInteractable
     {
@@ -24,7 +25,6 @@ namespace BoxBoxBox
         WheelGunVoice _voice;
         /// <summary>Progress of the nut job in hand (0..1), shapes the gun sound.</summary>
         public float Progress { get; set; }
-        float _spin;          // socket angular speed (deg/s)
         float _triggerPull;   // 0..1
         Quaternion _socketRest, _triggerRest;
         Vector3 _triggerRestPos;
@@ -34,6 +34,9 @@ namespace BoxBoxBox
         void Awake()
         {
             if (!body) body = GetComponent<Rigidbody>();
+            body.mass = 3.3f;
+            body.angularDamping = .72f;
+            body.maxDepenetrationVelocity = 3f;
             // Include both parts of the prefab even while their colliders are disabled in hand.
             foreach (var c in colliders)
             {
@@ -65,6 +68,23 @@ namespace BoxBoxBox
             transform.SetParent(holder, true);
         }
 
+        public bool TryPrepareThrow(Transform player)
+        {
+            var center = transform.TransformPoint(_dropBounds.center);
+            var half = _dropBounds.extents + Vector3.one * .008f;
+            var rotation = transform.rotation;
+            // Move just clear of the player's capsule when aiming down or winding up.
+            for (int i = 0; i <= 3; i++)
+            {
+                var p = center + player.forward * (.095f * i);
+                if (!ReleaseSpace.Reachable(player, p, half, rotation) ||
+                    Physics.CheckBox(p, half, rotation, ~0, QueryTriggerInteraction.Ignore)) continue;
+                transform.position += p - center;
+                return true;
+            }
+            return false;
+        }
+
         public bool TryPlace(Vector3 above, Quaternion rotation)
         {
             // Cast the whole tool down from clear space. An eye ray can hit a
@@ -77,9 +97,12 @@ namespace BoxBoxBox
             if (!Physics.Raycast(above, Vector3.down, out var center, support.distance + half.y + 0.035f, ~0, QueryTriggerInteraction.Ignore)
                 || center.normal.y < 0.75f) return false;
             Vector3 boxCenter = above + Vector3.down * (support.distance - 0.015f);
+            var holder = GetComponentInParent<PlayerHands>();
+            if (holder && !ReleaseSpace.Reachable(holder.transform, boxCenter, half, rotation)) return false;
             if (Physics.CheckBox(boxCenter, half, rotation, ~0, QueryTriggerInteraction.Ignore)) return false;
             transform.SetPositionAndRotation(boxCenter - rotation * _dropBounds.center, rotation);
             SetFree(Vector3.zero, Vector3.zero);
+            Sfx.Play(SfxId.ToolDrop, boxCenter, .23f, .92f);
             return true;
         }
 
@@ -96,6 +119,11 @@ namespace BoxBoxBox
             body.linearVelocity = velocity;
             body.angularVelocity = angular;
             Running = false; Working = false; Progress = 0f;
+            _voice?.Silence();
+            _hammerPhase = _triggerPull = 0f;
+            _recoilTime = 1f;
+            RecoilOffset = Vector3.zero;
+            RecoilRoll = RecoilTilt = 0f;
         }
 
         /// <summary>Trigger pressed this frame.</summary>
@@ -108,40 +136,51 @@ namespace BoxBoxBox
         /// <summary>Kick-back applied by the holder on top of the pose (gun space).</summary>
         public Vector3 RecoilOffset { get; private set; }
         public float RecoilTilt { get; private set; }
-        float _recoil, _recoilVel;
-        float _hammerPhase;
+        public float RecoilRoll { get; private set; }
+        float _recoilTime = 1f, _hammerPhase;
+        int _kickDirection;
 
-        /// <summary>A nut job finished: short kick back and a spark burst.</summary>
+        // A short breakaway when undoing the nut, a progressive load on the last turn
+        // when tightening. The mixer and the hand pose share this curve.
+        internal static float Load(float direction, float progress)
+        {
+            return direction > 0f
+                ? Mathf.SmoothStep(.2f, 1f, Mathf.InverseLerp(.48f, .94f, progress))
+                : Mathf.SmoothStep(1f, .08f, Mathf.InverseLerp(.12f, .66f, progress));
+        }
+
         public void Recoil(int dir)
         {
-            _recoilVel += dir > 0 ? 1.6f : 1.1f;
+            _kickDirection = dir;
+            _recoilTime = 0f;
             if (sparks) sparks.Emit(dir > 0 ? 10 : 6);
         }
 
         void Update()
         {
             float dt = Time.deltaTime;
+            if (dt <= 0f) return;
             _triggerPull = Mathf.MoveTowards(_triggerPull, Running ? 1f : 0f, dt * 14f);
-            // readable socket speed (fast spins strobe into stillness on screen);
-            // working on a nut it turns in hammer steps like an impact wrench
-            float targetSpin = Running ? (Working ? 300f : 840f) * Direction : 0f;
-            _spin = Mathf.Lerp(_spin, targetSpin, 1f - Mathf.Exp(-(Running ? 14f : 5f) * dt));
+            float load = Working ? Load(Direction, Progress) : 0f;
+            _hammerPhase = Working ? Mathf.Repeat(_hammerPhase + dt * (Direction > 0 ? 12.7f : 10.4f), 1f) : 0f;
+            float buzz = Mathf.Sin(_hammerPhase * Mathf.PI * 2f);
             if (socket)
             {
-                float step = _spin * dt;
-                if (Working)
-                {
-                    _hammerPhase += dt * 22f;
-                    step *= 0.35f + 1.3f * Mathf.Clamp01(Mathf.Sin(_hammerPhase * Mathf.PI * 2f));
-                }
-                socket.localRotation *= Quaternion.AngleAxis(step, Vector3.forward);
+                // The barrel points down -Z, opposite the hub's inward X axis.
+                float turns = Working ? WheelHub.ThreadTravel(Direction, Progress) * Direction : 0f;
+                socket.localRotation = _socketRest * Quaternion.AngleAxis(turns * 720f + buzz * load * 3f, Vector3.forward);
             }
-            // recoil spring + hammer buzz while working
-            _recoilVel += (-_recoil * 900f - _recoilVel * 38f) * Mathf.Min(dt, 0.033f);
-            _recoil += _recoilVel * Mathf.Min(dt, 0.033f);
-            float buzz = Working ? Mathf.Sin(Time.time * 2f * Mathf.PI * 22f) * 0.0018f : 0f;
-            RecoilOffset = new Vector3(0, 0, _recoil * 0.035f + buzz);
-            RecoilTilt = -_recoil * 4f;
+
+            // Swing about the socket tip, leaving the contact test independent of
+            // torque. The short, damped kick begins only after WorkNut succeeds.
+            _recoilTime += dt;
+            float kick = _recoilTime < .2f ? Mathf.Sin(_recoilTime * 37f) * Mathf.Exp(-_recoilTime * 23f) : 0f;
+            float travel = kick * (_kickDirection > 0 ? .042f : .031f);
+            RecoilTilt = .48f * buzz * load - kick * 3.5f;
+            RecoilRoll = Direction * load * (1.7f + 1.1f * buzz) - _kickDirection * kick * 5.4f;
+            var tip = socketTip ? socketTip.localPosition : Vector3.zero;
+            RecoilOffset = tip - Quaternion.Euler(RecoilTilt, 0f, RecoilRoll) * tip
+                + Vector3.forward * (travel + .0028f * buzz * load);
             if (trigger)
             {
                 trigger.localPosition = _triggerRestPos + new Vector3(0, 0, 0.008f * _triggerPull);
@@ -170,7 +209,8 @@ namespace BoxBoxBox
         void OnCollisionEnter(Collision c)
         {
             if (IsHeld) return;
-            float v = c.relativeVelocity.magnitude;
+            if (c.contactCount == 0) return;
+            float v = Mathf.Abs(Vector3.Dot(c.relativeVelocity, c.GetContact(0).normal));
             if (v > 1f && Time.time - _lastImpact > 0.1f)
             {
                 _lastImpact = Time.time;

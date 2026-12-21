@@ -2,6 +2,40 @@ using UnityEngine;
 
 namespace BoxBoxBox
 {
+    // A held item has its colliders disabled. Test the route from the player's
+    // side first, even if there is space on the far side of a thin wall or drawer.
+    internal static class ReleaseSpace
+    {
+        static readonly RaycastHit[] PathHits = new RaycastHit[24];
+        static readonly Collider[] Overlaps = new Collider[24];
+
+        internal static bool Reachable(Transform player, Vector3 center, Vector3 half, Quaternion rotation)
+        {
+            var from = player.position;
+            from.y = Mathf.Min(center.y, from.y + 1.45f);
+            var delta = center - from;
+            float length = delta.magnitude;
+            if (length < .001f) return true;
+            int count = Physics.BoxCastNonAlloc(from, half, delta / length, PathHits, rotation, length,
+                ~0, QueryTriggerInteraction.Ignore);
+            if (count == PathHits.Length) return false;
+            for (int i = 0; i < count; i++)
+                if (!PathHits[i].collider.transform.IsChildOf(player)) return false;
+            return true;
+        }
+
+        internal static bool ClearForThrow(Transform player, Vector3 center, Vector3 half, Quaternion rotation)
+        {
+            // The trailing edge of a wound-up wheel may overlap the mechanic.
+            // SetFree ignores just that capsule until the tire clears it.
+            int count = Physics.OverlapBoxNonAlloc(center, half, Overlaps, rotation, ~0, QueryTriggerInteraction.Ignore);
+            if (count == Overlaps.Length) return false;
+            for (int i = 0; i < count; i++)
+                if (!Overlaps[i].transform.IsChildOf(player)) return false;
+            return true;
+        }
+    }
+
     public enum TireState { Free, Carried, Mounted, Racked }
 
     /// <summary>
@@ -34,7 +68,7 @@ namespace BoxBoxBox
 
         float _lastImpact;
         Vector3 _nutRestPos; Quaternion _nutRestRot;
-        int _groundContacts;
+        Bounds _dropBounds;
         float _lastGroundTime;
         Collider _ignoredPlayer;
 
@@ -43,7 +77,14 @@ namespace BoxBoxBox
         void Awake()
         {
             if (!body) body = GetComponent<Rigidbody>();
+            body.mass = 13f;
+            body.linearDamping = .08f;
+            body.angularDamping = .28f;
+            body.maxDepenetrationVelocity = 3f;
             body.maxAngularVelocity = 45f;
+            // The wheel mesh and collider share the local axle and origin.
+            _dropBounds = tireRenderer ? tireRenderer.localBounds : new Bounds(Vector3.zero, new Vector3(.32f, .72f, .72f));
+            _dropBounds.Expand(.016f);
             if (centerLock) { _nutRestPos = centerLock.localPosition; _nutRestRot = centerLock.localRotation; }
         }
 
@@ -89,6 +130,31 @@ namespace BoxBoxBox
             _ignoredPlayer = ignore ? thrower : null;
         }
 
+        internal bool TryPrepareRelease(Transform player, bool thrown)
+        {
+            var half = _dropBounds.extents;
+            bool TryPose(Vector3 center, Quaternion rotation)
+            {
+                if (!ReleaseSpace.Reachable(player, center, half, rotation)) return false;
+                if (thrown ? !ReleaseSpace.ClearForThrow(player, center, half, rotation)
+                    : Physics.CheckBox(center, half, rotation, ~0, QueryTriggerInteraction.Ignore)) return false;
+                transform.SetPositionAndRotation(center - rotation * _dropBounds.center, rotation);
+                return true;
+            }
+
+            // Prefer the exact pose currently in the hands, including the wind-up.
+            var current = transform.TransformPoint(_dropBounds.center);
+            if (TryPose(current, transform.rotation)) return true;
+            if (thrown) return false;
+            // When looking down or into bodywork the wheel may already overlap it.
+            // Try a flat, reachable set-down on either side before declining a drop.
+            var flat = player.rotation * Quaternion.Euler(0f, 0f, 90f);
+            var origin = player.position + Vector3.up * .7f;
+            return TryPose(origin + player.forward * .8f, flat)
+                || TryPose(origin + player.right * .8f, flat)
+                || TryPose(origin - player.right * .8f, flat);
+        }
+
         public void SetFree(Vector3 velocity, Vector3 angularVelocity, bool thrown = false, Collider thrower = null)
         {
             DetachEverything();
@@ -100,8 +166,9 @@ namespace BoxBoxBox
             body.rotation = transform.rotation;
             SetPhysics(true, true);
             if (thrown && thrower) IgnorePlayer(thrower, true);
-            body.linearVelocity = velocity;
-            body.angularVelocity = angularVelocity;
+            // A sudden camera turn can otherwise launch a dropped tire like a charged throw.
+            body.linearVelocity = thrown ? velocity : Vector3.ClampMagnitude(velocity, 6.5f);
+            body.angularVelocity = thrown ? angularVelocity : Vector3.ClampMagnitude(angularVelocity, 5f);
             _lastGroundTime = thrown ? Time.time : _lastGroundTime;
             if (thrown) LastThrownTime = Time.time;
         }
@@ -175,11 +242,16 @@ namespace BoxBoxBox
         void OnCollisionEnter(Collision c)
         {
             if (State != TireState.Free) return;
-            float v = c.relativeVelocity.magnitude;
-            if (v > 1.2f && Time.time - _lastImpact > 0.08f)
+            if (c.contactCount == 0) return;
+            var hit = c.GetContact(0);
+            float v = Mathf.Abs(Vector3.Dot(c.relativeVelocity, hit.normal));
+            if (hit.normal.y > .4f) _lastGroundTime = Time.time;
+            if (v > 1.1f && Time.time - _lastImpact > .11f)
             {
                 _lastImpact = Time.time;
-                Sfx.Play(v > 4f ? SfxId.RubberThud : SfxId.RubberBounce, c.GetContact(0).point, Mathf.Clamp01(v / 9f), Random.Range(0.9f, 1.15f));
+                float flat = Mathf.Abs(Vector3.Dot(hit.normal, transform.right));
+                var sound = v > 3.8f || (flat > .72f && v > 2.3f) ? SfxId.RubberThud : SfxId.RubberBounce;
+                Sfx.Play(sound, hit.point, Mathf.Clamp01(v / 6.4f), Mathf.Lerp(1.08f, .85f, flat));
                 // tires hitting the player rattle the camera a bit
                 var cam = c.collider.GetComponentInParent<PlayerCamera>();
                 if (!cam && c.collider.GetComponentInParent<PlayerMotor>()) cam = FindAnyObjectByType<PlayerCamera>();

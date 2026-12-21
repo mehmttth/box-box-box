@@ -45,6 +45,8 @@ namespace BoxBoxBox
         Vector3 _gunStart; Quaternion _gunStartRot;
         float _timer;
         bool _nextCar;
+        bool _warning, _exitWarning;
+        float _warningReach;
         const string BestKey = "bbb.best.4tires";
 
         void Awake()
@@ -68,7 +70,28 @@ namespace BoxBoxBox
 
         public void Say(string text)
         {
+            _warning = _exitWarning = false;
             Notice = text; NoticeTime = Time.unscaledTime;
+        }
+
+        // A blocked placement belongs to the current action. Service instructions
+        // and completion notices use Say and survive the next pickup.
+        public void Warn(string text)
+        {
+            Say(text);
+            _warning = true;
+            _warningReach = hands.ReachTime;
+        }
+
+        void LateUpdate()
+        {
+            if (!_warning || Paused) return;
+            bool newAction = hands.ReachTime > _warningReach || hands.GunJob || hands.Charging
+                || (hands.HeldFuel && hands.HeldFuel.Connected);
+            if (!newAction && (!_exitWarning || (car.ExitBlocked && car.ExitReason == Notice))) return;
+            _warning = _exitWarning = false;
+            Notice = string.Empty;
+            NoticeTime = -9f;
         }
 
         void Update()
@@ -103,7 +126,11 @@ namespace BoxBoxBox
                     break;
                 case SessionPhase.Service:
                     PitTime += Time.deltaTime;
-                    if (car.ExitBlocked && Time.unscaledTime - NoticeTime > 2.5f) Say(car.ExitReason);
+                    if (car.ExitBlocked && Time.unscaledTime - NoticeTime > 2.5f)
+                    {
+                        Warn(car.ExitReason);
+                        _exitWarning = true;
+                    }
                     break;
             }
         }

@@ -37,10 +37,11 @@ namespace BoxBoxBox
 
         class Hand
         {
-            public Transform forearm, grip, sleeve;
-            public List<(Transform t, int index)> joints = new();
+            public Transform forearm, grip;
+            public List<(Transform t, int index, int hinge, bool indexFinger, bool thumb)> joints = new();
+            public Quaternion wristOffset = Quaternion.identity;
             public Quaternion[] current;
-            public Vector3 pos, palm, releaseStart; // camera space, including on rapid turns
+            public Vector3 pos, palm, start; // camera space, including on rapid turns
             public Vector3 restGripPosInCam;
             public Vector3 palmInGrip;      // palm normal in grip space (from the rest pose: palm down)
             public bool left;
@@ -51,7 +52,10 @@ namespace BoxBoxBox
         bool _ready;
         Transform _gunGripR;
         WheelGun _gunCached;
-        HoldMode _lastMode;
+        Component _lastPart;
+        bool _wasPlacing;
+        float _jackOrder = 1f;
+        bool _jackTipOnLeft;
         float _modeT = 1f;
         Vector3 _releaseMotion;
 
@@ -73,7 +77,13 @@ namespace BoxBoxBox
                 bool isLeft = path.Contains("_L");
                 if (isLeft != left) continue;
                 var t = root.Find(path);
-                if (t && t != forearm) h.joints.Add((t, i));
+                if (!t || t == forearm) continue;
+                // The rig names its three phalanges Index1_L ... Index3_L.
+                // Classify once so object-specific poses do no string work per frame.
+                string name = t.name;
+                int digit = name.Length >= 3 ? name[name.Length - 3] - '0' : 0;
+                int hinge = digit >= 1 && digit <= 3 ? digit : 0;
+                h.joints.Add((t, i, hinge, name.StartsWith("Index"), name.StartsWith("Thumb")));
             }
             h.current = new Quaternion[h.joints.Count];
             for (int k = 0; k < h.joints.Count; k++) h.current[k] = h.joints[k].t.localRotation;
@@ -82,19 +92,21 @@ namespace BoxBoxBox
             h.palmInGrip = Vector3.forward;
             h.pos = h.restGripPosInCam;
             h.palm = Vector3.down;
-            AddSleeve(h);
+            FitGloveAndSleeve(h);
             return h;
         }
 
-        // The FPS-AGY cut is a 12-sided ellipse perpendicular to local Y.
-        // A grip vector includes the wrist bend and would tilt the sleeve off the cut.
-        void AddSleeve(Hand h)
+        // Keep the finger hierarchy uniformly scaled. Drive solves the arm origin
+        // from the final grip, so the enlarged glove still holds the same point.
+        void FitGloveAndSleeve(Hand h)
         {
             var geo = h.forearm.Find(h.forearm.name + "_Geo");
             if (!geo || !geo.TryGetComponent<MeshFilter>(out var mf) || !mf.sharedMesh ||
                 !geo.TryGetComponent<MeshRenderer>(out var src)) return;
+
+            h.grip.parent.localScale *= 1.28f;
+            geo.localScale = Vector3.Scale(geo.localScale, new Vector3(1.17f, .64f, 1.17f));
             var go = new GameObject("Sleeve");
-            h.sleeve = go.transform;
             go.transform.SetParent(geo, false);
             go.transform.localPosition = Vector3.up * mf.sharedMesh.bounds.min.y;
             go.AddComponent<MeshFilter>().sharedMesh = SleeveMesh();
@@ -109,20 +121,33 @@ namespace BoxBoxBox
         static Mesh SleeveMesh()
         {
             if (_sleeve) return _sleeve;
+            // Match the twelve facets of the imported sleeve at the seam.
+            // A raised band and a rounded, closed elbow break up the silhouette.
             const int n = 12;
-            var v = new List<Vector3>(); var t = new List<int>();
-            Vector3 Rim(int i)
+            var profile = new (float depth, float radius)[]
             {
-                float a = (i + 0.5f) * (2f * Mathf.PI / n);
-                return new Vector3(0.066f * Mathf.Cos(a), 0f, 0.059f * Mathf.Sin(a));
+                (0f, 1f), (.018f, 1.045f), (.048f, 1.045f), (.065f, .94f),
+                (.125f, .97f), (.19f, .89f), (.234f, .66f), (.26f, .38f), (.27f, 0f)
+            };
+            var v = new List<Vector3>();
+            var t = new List<int>();
+            Vector3 Rim(int i, int ring)
+            {
+                float a = (i + .5f) * (2f * Mathf.PI / n);
+                var p = profile[ring];
+                return new Vector3(.066f * p.radius * Mathf.Cos(a), -p.depth, .059f * p.radius * Mathf.Sin(a));
             }
+            for (int ring = 0; ring < profile.Length - 1; ring++)
             for (int i = 0; i < n; i++)
             {
-                Vector3 p0 = Rim(i), p1 = Rim(i + 1);
                 int k = v.Count;
-                v.Add(p0); v.Add(p1);
-                v.Add(p1 * 1.15f + Vector3.down * 0.55f); v.Add(p0 * 1.15f + Vector3.down * 0.55f);
-                t.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
+                v.Add(Rim(i, ring));
+                v.Add(Rim(i + 1, ring));
+                v.Add(Rim(i + 1, ring + 1));
+                t.Add(k); t.Add(k + 1); t.Add(k + 2);
+                if (ring == profile.Length - 2) continue;
+                v.Add(Rim(i, ring + 1));
+                t.Add(k); t.Add(k + 2); t.Add(k + 3);
             }
             _sleeve = new Mesh { name = "Sleeve" };
             _sleeve.SetVertices(v); _sleeve.SetTriangles(t, 0);
@@ -132,212 +157,320 @@ namespace BoxBoxBox
 
         void LateUpdate()
         {
-            if (!_ready || Time.deltaTime <= 0f) return;
             float dt = Time.deltaTime;
+            if (!_ready || dt <= 0f) return;
             Vector2 look = GameInput.I ? GameInput.I.Look : Vector2.zero;
             _sway = Vector2.Lerp(_sway, new Vector2(-look.x, -look.y) * (swayFromLook / dt), 1f - Mathf.Exp(-10f * dt));
-            _sway = Vector2.ClampMagnitude(_sway, 0.05f);
+            _sway = Vector2.ClampMagnitude(_sway, .05f);
 
-            if (hands.Mode != _lastMode)
+            // Transferring ownership to a socket must not restart the grip pose.
+            Component part = hands.Placement;
+            if (!part) part = hands.Mode switch
             {
-                _lastMode = hands.Mode;
-                _modeT = 0f;
-                _l.releaseStart = _l.pos;
-                _r.releaseStart = _r.pos;
-                var centre = (_l.pos + _r.pos) * .5f;
-                _releaseMotion = Vector3.ClampMagnitude(cam.InverseTransformPoint(hands.ReachPoint) - centre, .22f);
-            }
-            float duration = hands.Mode switch
-            {
-                HoldMode.Wing => PitWing.TravelTime,
-                HoldMode.Fuel => .18f,
-                HoldMode.Empty => .235f,
-                _ => .22f
+                HoldMode.Wing => hands.HeldWing,
+                HoldMode.Fuel => hands.HeldFuel,
+                HoldMode.Tires => hands.stack.Tires[0],
+                HoldMode.Gun => hands.Gun,
+                HoldMode.Jack => hands.GrabbedJack,
+                _ => null
             };
-            _modeT = Mathf.Min(1f, _modeT + dt / duration);
-
-            Targets(out var pl, out var nl, out var pr, out var nr, out int poseL, out int poseR, out bool visible, out bool attached);
-            // Start with open fingers. Let the lead hand close just before
-            // the support hand as the object settles into the grips.
-            if (attached && _modeT < .53f)
+            if (part != _lastPart)
             {
-                poseL = poseSet.IndexOf("reach");
-                if (_modeT < .4f) poseR = poseL;
+                _lastPart = part;
+                _modeT = 0f;
+                _l.start = _l.pos;
+                _r.start = _r.pos;
+                Vector3 centre = (_l.pos + _r.pos) * .5f;
+                _releaseMotion = _wasPlacing ? Vector3.zero
+                    : Vector3.ClampMagnitude(cam.InverseTransformPoint(hands.ReachPoint) - centre, .16f);
             }
-            if (!attached)
-            {
-                // free hands carry sway and walk bob; attached hands ride the object
-                Vector3 swayW = cam.right * _sway.x + cam.up * _sway.y;
-                float bob = Mathf.Sin(motor.StepPhase * 2f) * 0.012f * Mathf.Clamp01(motor.Velocity.magnitude / 4f);
-                pl += swayW + cam.up * bob; pr += swayW + cam.up * bob;
-            }
-            if (!visible) { pl -= cam.up * hiddenDrop; pr -= cam.up * hiddenDrop; }
+            _wasPlacing = hands.Placement;
+            float duration = !part ? .22f : part is PitWing ? .085f : part is Tire ? .09f : .13f;
+            _modeT = !part && hands.ReachTime < 0f ? 1f : Mathf.Min(1f, _modeT + dt / duration);
 
-            // attached hands follow tightly (they hold the thing), but a fresh grab
-            // eases in so nothing snaps
-            float f = attached ? Mathf.Lerp(follow * 0.6f, 45f, _modeT) : follow;
-            Drive(_l, pl, nl, poseL, cam.TransformPoint(shoulderL), f, dt);
-            Drive(_r, pr, nr, poseR, cam.TransformPoint(shoulderR), f, dt);
+            Targets(part, out var pl, out var nl, out var pr, out var nr, out int poseL, out int poseR);
+            if (part)
+            {
+                // Lead with the right hand. The support fingers close a beat later.
+                if (_modeT < .85f) poseL = poseSet.IndexOf("reach");
+                if (_modeT < .68f) poseR = poseSet.IndexOf("reach");
+            }
+            else
+            {
+                float bob = Mathf.Sin(motor.StepPhase * 2f) * .012f * Mathf.Clamp01(motor.Velocity.magnitude / 4f);
+                Vector3 sway = cam.right * _sway.x + cam.up * (_sway.y + bob - hiddenDrop);
+                pl += sway;
+                pr += sway;
+                if (_modeT < .8f) poseL = poseR = poseSet.IndexOf("release");
+            }
+            Drive(_l, pl, nl, poseL, shoulderL, part, dt);
+            Drive(_r, pr, nr, poseR, shoulderR, part, dt);
         }
 
-        void Drive(Hand h, Vector3 targetPos, Vector3 palm, int pose, Vector3 shoulder, float followRate, float dt)
+        // A distant grip can be beyond an arm's length even inside interaction range.
+        // Intersect its camera ray with the reach sphere, preserving the exact screen
+        // position of the grip without stretching the sleeve.
+        Vector3 ReachableGrip(Vector3 p, Vector3 shoulder, float gloveDepth)
         {
-            // Anchor both hands to the moving object after the grab. Until
-            // then stay within natural arm length even on long pickups.
-            bool attached = hands.Mode != HoldMode.Empty;
-            float gripWeight = attached ? Mathf.SmoothStep(0f, 1f, _modeT) : 0f;
-            shoulder += (cam.right * (h.left ? -.075f : .075f) - cam.up * .12f + cam.forward * .09f) * gripWeight;
-            Vector3 reach = shoulder + Vector3.ClampMagnitude(targetPos - shoulder, maxReach);
-            targetPos = Vector3.Lerp(reach, targetPos, gripWeight);
-            float k = Mathf.Lerp(1f - Mathf.Exp(-followRate * dt), 1f, gripWeight);
-            h.pos = Vector3.Lerp(h.pos, cam.InverseTransformPoint(targetPos), k);
-            h.palm = Vector3.Slerp(h.palm, cam.InverseTransformDirection(palm), k).normalized;
-            Vector3 gripPosition = CamPoint(h.pos);
-            Vector3 armDir = gripPosition - shoulder;
-            armDir = armDir.sqrMagnitude > 1e-4f ? armDir.normalized : cam.forward;
-            // Keep the open ends below and behind the camera even at steep viewing angles.
-            armDir += cam.forward * Mathf.Max(0f, 0.45f - Vector3.Dot(armDir, cam.forward));
-            armDir += cam.up * Mathf.Max(0f, 0.08f - Vector3.Dot(armDir, cam.up));
-            armDir.Normalize();
+            // Foreshorten the view model on long reaches, keeping the same aim ray.
+            if (p.z > gloveDepth) p *= gloveDepth / p.z;
+            if ((p - shoulder).sqrMagnitude <= maxReach * maxReach) return p;
+            Vector3 ray = p.normalized;
+            float along = Vector3.Dot(ray, shoulder);
+            float chord = maxReach * maxReach - shoulder.sqrMagnitude + along * along;
+            if (chord < 0f) return shoulder + Vector3.ClampMagnitude(p - shoulder, maxReach);
+            return ray * (along + Mathf.Sqrt(chord));
+        }
 
-            // fingers / wrist
+        void Drive(Hand h, Vector3 position, Vector3 palm, int pose, Vector3 shoulder, Component part, float dt)
+        {
+            float side = h.left ? -1f : 1f;
+            Vector3 target = cam.InverseTransformPoint(position);
+            shoulder += new Vector3(side * .04f, -.035f, .155f);
+            if (part)
+            {
+                float grab = Mathf.SmoothStep(0f, 1f, _modeT);
+                // Leave space for the elbows to exit the frame on high grips.
+                float depth = part is FloorJack ? .54f : !h.left && part is FuelCan ? .58f : .625f;
+                h.pos = Vector3.Lerp(h.start, ReachableGrip(target, shoulder, depth), grab);
+            }
+            else
+            {
+                float open = Mathf.SmoothStep(0f, 1f, _modeT / .38f);
+                float lower = Mathf.SmoothStep(0f, 1f, (_modeT - .15f) / .85f);
+                Vector3 release = h.start + (_releaseMotion + Vector3.right * (side * .045f)) * open;
+                h.pos = Vector3.Lerp(release, target, lower);
+            }
+
+            // The elbow leads the sleeve away from the centre of the view. Keep the
+            // right arm outside the can's label and the nozzle while it tilts in.
+            Vector3 elbow = new Vector3(h.pos.x + side * .14f, -.45f, .075f);
+            if (part is FuelCan can)
+            {
+                if (h.left) elbow.x -= .34f * can.PourWeight;
+                else elbow = new Vector3(h.pos.x + .39f, -.27f + .29f * can.PourWeight, .04f);
+            }
+            else if (part is FloorJack)
+            {
+                // Flare both elbows away from the shaft, even on a head-on stroke.
+                elbow = new Vector3(h.pos.x + side * .345f, -.53f, -.06f);
+            }
+            else if (h.left && part is WheelGun) elbow.x -= .24f;
+            Vector3 arm = (h.pos - elbow).normalized;
+            arm.z = Mathf.Max(.45f, arm.z);
+            arm.y = Mathf.Max(.08f, arm.y);
+            arm.Normalize();
+
+            // At very steep angles the requested palm can point along the arm.
+            // Retain the previous roll through the singularity, then turn gradually.
+            Vector3 previous = Vector3.ProjectOnPlane(h.palm, arm);
+            if (previous.sqrMagnitude < .0001f) previous = Vector3.ProjectOnPlane(Vector3.down, arm);
+            Vector3 desired = Vector3.ProjectOnPlane(cam.InverseTransformDirection(palm), arm);
+            float twist = desired.sqrMagnitude > .01f ? Vector3.SignedAngle(previous, desired, arm) : 0f;
+            float maxTwist = follow * 46f * dt;
+            h.palm = Quaternion.AngleAxis(Mathf.Clamp(twist, -maxTwist, maxTwist), arm) * previous.normalized;
+
             var rots = poseSet.poses[pose].rotations;
-            float pk = 1f - Mathf.Exp(-(attached ? 27f : 20f) * dt);
+            float pk = 1f - Mathf.Exp(-(part ? 32f : 23f) * dt);
+            bool holding = part && _modeT >= (h.left ? .85f : .68f);
+            Vector3 curl = FingerCurl(part, h.left);
+            Vector3 triggerCurl = part is WheelGun gun && !h.left ? TriggerCurl(gun, position) : curl;
             for (int i = 0; i < h.joints.Count; i++)
             {
-                h.current[i] = Quaternion.Slerp(h.current[i], rots[h.joints[i].index], pk);
-                h.joints[i].t.localRotation = h.current[i];
+                var joint = h.joints[i];
+                var rotation = rots[joint.index];
+                if (holding && joint.hinge > 0 && !joint.thumb)
+                {
+                    Vector3 angles = joint.indexFinger ? triggerCurl : curl;
+                    rotation = Quaternion.AngleAxis(angles[joint.hinge - 1], Vector3.right);
+                }
+                else if (holding && joint.thumb && curl.y > 60f)
+                {
+                    // Oppose the curled fingers with the thumb on narrow handles.
+                    float close = joint.hinge == 0 ? 11f : 5f;
+                    rotation = Quaternion.AngleAxis(-side * close, Vector3.forward) * rotation;
+                }
+                h.current[i] = Quaternion.Slerp(h.current[i], rotation, pk);
+                joint.t.localRotation = h.current[i];
             }
 
-            // forearm rotation: its local "elbow -> grip" axis along armDir, and the
-            // palm (grip space) turned towards the wanted palm direction
-            Vector3 relPos = h.forearm.InverseTransformPoint(h.grip.position);
             Quaternion relRot = Quaternion.Inverse(h.forearm.rotation) * h.grip.rotation;
-            Vector3 armLocal = Vector3.up;
-            Vector3 palmLocal = relRot * h.palmInGrip;
-            Vector3 palmW = Vector3.ProjectOnPlane(cam.TransformDirection(h.palm), armDir);
-            if (palmW.sqrMagnitude < 1e-4f) palmW = Vector3.ProjectOnPlane(-cam.up, armDir);
-            Vector3 palmL = Vector3.ProjectOnPlane(palmLocal, armLocal);
-            if (palmL.sqrMagnitude < 1e-4f) palmL = Vector3.forward;
-            Quaternion fr = Quaternion.LookRotation(armDir, palmW) * Quaternion.Inverse(Quaternion.LookRotation(armLocal, palmL));
-            h.forearm.SetPositionAndRotation(gripPosition - fr * Vector3.Scale(relPos, h.forearm.lossyScale), fr);
+            Vector3 palmLocal = Vector3.ProjectOnPlane(relRot * h.palmInGrip, Vector3.up);
+            if (palmLocal.sqrMagnitude < .0001f) palmLocal = Vector3.forward;
+            Quaternion fr = cam.rotation * Quaternion.LookRotation(arm, h.palm)
+                * Quaternion.Inverse(Quaternion.LookRotation(Vector3.up, palmLocal));
+            // Bend at the wrist independently of the sleeve. Re-solve its origin
+            // after the bend, keeping the grip fixed to the moving part.
+            Quaternion bend = part ? WristBend(part, h.left, fr * relRot, palm, cam.TransformDirection(arm))
+                : Quaternion.identity;
+            h.wristOffset = Quaternion.Slerp(h.wristOffset, bend, pk);
+            h.grip.parent.localRotation *= h.wristOffset;
+            Vector3 relPos = h.forearm.InverseTransformPoint(h.grip.position);
+            h.forearm.SetPositionAndRotation(CamPoint(h.pos) - fr * Vector3.Scale(relPos, h.forearm.lossyScale), fr);
+        }
 
-            if (h.sleeve)
-            {
-                // Keep the cuff and wrist at their authored dimensions. While a
-                // rolling handle lags behind a turn the sleeve must still extend
-                // past the lens, otherwise its open end floats in the frame.
-                float depth = Vector3.Dot(h.sleeve.position - cam.position, cam.forward);
-                float slope = Mathf.Max(0.1f, Vector3.Dot(h.sleeve.up, cam.forward));
-                float length = Mathf.Max(0.55f, (depth + 0.12f) / slope);
-                h.sleeve.localScale = new Vector3(1f, length / 0.55f, 1f);
-            }
+        // Joint angles in degrees from the knuckle to the fingertip.
+        static Vector3 FingerCurl(Component part, bool left) => part switch
+        {
+            FuelCan when left => new Vector3(12f, 31f, 29f),
+            FuelCan => new Vector3(55f, 76f, 57f),
+            WheelGun when left => new Vector3(32f, 52f, 39f),
+            WheelGun => new Vector3(51f, 72f, 55f),
+            FloorJack => new Vector3(55f, 76f, 57f),
+            PitWing => new Vector3(48f, 73f, 51f),
+            Tire => new Vector3(32f, 47f, 32f),
+            _ => Vector3.zero
+        };
+
+        static Vector3 TriggerCurl(WheelGun gun, Vector3 grip)
+        {
+            // The trigger travels 8 mm back towards Hand_R. Follow its actual
+            // position through spin-up, impact and release.
+            float travel = gun.trigger
+                ? Mathf.InverseLerp(.035f, .027f, Vector3.Dot(grip - gun.trigger.position, gun.transform.forward))
+                : gun.Running ? 1f : 0f;
+            return Vector3.Lerp(new Vector3(42f, 62f, 44f), new Vector3(54f, 69f, 49f), travel);
+        }
+
+        static Quaternion WristBend(Component part, bool left, Quaternion grip, Vector3 palm, Vector3 arm)
+        {
+            // Local +Y points along the extended fingers, +Z points into the palm.
+            Vector3 fingers = arm;
+            if (part is WheelGun gun)
+                fingers = left ? -gun.transform.right - gun.transform.forward * .43f : -gun.transform.forward;
+            else if (part is FuelCan can)
+                fingers = left ? Vector3.Lerp(arm, can.transform.forward, can.PourWeight) : arm;
+            else if (part is FloorJack jack)
+                fingers = Vector3.ProjectOnPlane(arm, jack.GripPoint - jack.handle.position);
+
+            fingers = Vector3.ProjectOnPlane(fingers, palm);
+            if (fingers.sqrMagnitude < .01f) return Quaternion.identity;
+            Quaternion offset = Quaternion.Inverse(grip) * Quaternion.LookRotation(palm, fingers);
+            float limit = part is FloorJack ? 24f : !left && part is FuelCan ? 8f : 48f;
+            return Quaternion.RotateTowards(Quaternion.identity, offset, limit);
         }
 
         Vector3 CamPoint(Vector3 local) => cam.TransformPoint(local);
 
-        void Targets(out Vector3 pl, out Vector3 nl, out Vector3 pr, out Vector3 nr, out int poseL, out int poseR, out bool visible, out bool attached)
+        void Targets(Component part, out Vector3 pl, out Vector3 nl, out Vector3 pr, out Vector3 nr, out int poseL, out int poseR)
         {
             int idle = poseSet.IndexOf("idle"), grip = poseSet.IndexOf("grip"), tool = poseSet.IndexOf("tool"),
-                trig = poseSet.IndexOf("trigger"), reach = poseSet.IndexOf("reach");
+                trig = poseSet.IndexOf("trigger");
             // default: rest pose a bit lower and further out, palms down
             pl = CamPoint(_l.restGripPosInCam + new Vector3(-0.04f, -0.12f, 0.12f));
             pr = CamPoint(_r.restGripPosInCam + new Vector3(0.04f, -0.12f, 0.12f));
             nl = nr = -cam.up;
             poseL = poseR = idle;
-            visible = false;
-            attached = false;
-
-            // Follow a placement with the same grip spacing, open the hands
-            // and lower them in one continuous arc. No second phantom grab.
-            if (hands.HandsFree && _modeT < 1f && Time.time - hands.ReachTime < .26f)
+            switch (part)
             {
-                float push = Mathf.SmoothStep(0f, 1f, _modeT * 2.8f);
-                float lower = Mathf.SmoothStep(0f, 1f, (_modeT - .3f) / .7f);
-                var travel = _releaseMotion * push + Vector3.down * (hiddenDrop * lower);
-                pl = CamPoint(_l.releaseStart + travel + Vector3.left * (.055f * push));
-                pr = CamPoint(_r.releaseStart + travel + Vector3.right * (.055f * push));
-                poseL = poseR = reach;
-                visible = true;
-            }
-
-            switch (hands.Mode)
-            {
-                case HoldMode.Tires:
+                case Tire tire:
                 {
-                    var bottom = hands.stack.Tires[0].transform;
+                    var bottom = tire.transform;
                     Vector3 c = bottom.position;
-                    float r = 0.33f;
-                    Vector3 right = Vector3.ProjectOnPlane(cam.right, bottom.right).normalized;   // tire is flat: its axle is bottom.right
-                    if (right.sqrMagnitude < 0.01f) right = cam.right;
-                    Vector3 under = -bottom.right * 0.05f;                                      // fingers slightly under the rim
-                    pl = c - right * r + under;
-                    pr = c + right * r + under;
-                    nl = (right * 0.8f + bottom.right * 0.6f).normalized;    // palms in and up
-                    nr = (-right * 0.8f + bottom.right * 0.6f).normalized;
+                    Vector3 axle = bottom.right;
+                    Vector3 right = Vector3.ProjectOnPlane(cam.right, axle).normalized;
+                    if (right.sqrMagnitude < .01f) right = cam.right;
+                    // Follow the shoulder of the tread from the top of a flat
+                    // tire to the near edge as it turns upright on the hub.
+                    float upright = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.18f, .76f, Vector3.Dot(axle, cam.forward)));
+                    Vector3 edge = axle * Mathf.Lerp(.116f, -.096f, upright);
+                    Vector3 inward = axle * Mathf.Lerp(-.47f, .34f, upright);
+                    pl = c - right * .327f + edge;
+                    pr = c + right * .327f + edge;
+                    nl = (right + inward).normalized;
+                    nr = (-right + inward).normalized;
                     poseL = poseR = grip;
-                    visible = true; attached = true;
                     break;
                 }
-                case HoldMode.Wing:
+                case PitWing wing:
                 {
-                    var wing = hands.HeldWing;
                     var wt = wing.transform;
-                    // The leading lip sits lower than the trailing lip.
-                    Vector3 gripOffset = wing.Reversed
-                        ? (wing.End == Axle.Front ? new Vector3(-.334f, -.086f, .173f) : new Vector3(-.30f, .106f, .17f))
-                        : (wing.End == Axle.Front ? new Vector3(.334f, .082f, -.187f) : new Vector3(.30f, .20f, -.19f));
-                    pr = wt.TransformPoint(gripOffset);
-                    gripOffset.x = -gripOffset.x;
-                    pl = wt.TransformPoint(gripOffset);
+                    // A rack pickup and the destination socket can face opposite
+                    // directions. Slide along the near lip as it turns, never swap arms.
+                    Vector3 right = Vector3.ProjectOnPlane(cam.right, wt.up).normalized;
+                    if (right.sqrMagnitude < .01f) right = wt.right;
+                    float alignment = Vector3.Dot(right, wt.right);
+                    bool front = wing.End == Axle.Front;
+                    Vector3 localRight = wt.InverseTransformDirection(right);
+                    // Through an edge-on turn, slide towards opposite edges
+                    // of the chord so the gloves stay apart on the same foil.
+                    Vector3 Grip(float side)
+                    {
+                        float x = side * Mathf.Clamp(alignment * 1.8f, -1f, 1f) * (front ? .427f : .39f);
+                        float z = Mathf.Clamp(-alignment * .19f + side * localRight.z * .18f, -.187f, .17f);
+                        float leading = Mathf.InverseLerp(-.187f, .17f, z);
+                        float y = front ? Mathf.Lerp(.065f, -.088f, leading) : Mathf.Lerp(.187f, .094f, leading);
+                        if (front) y = Mathf.Lerp(.1f, y, Mathf.InverseLerp(.105f, .18f, Mathf.Abs(x)));
+                        return wt.TransformPoint(x, y, z);
+                    }
+                    pl = Grip(-1f);
+                    pr = Grip(1f);
                     nl = nr = -wt.up;
                     poseL = poseR = grip;
-                    visible = true; attached = true;
                     break;
                 }
-                case HoldMode.Fuel:
+                case FuelCan fuel:
                 {
-                    var can = hands.HeldFuel.transform;
-                    pr = can.TransformPoint(.095f, .41f, 0f);
-                    pl = can.TransformPoint(-.176f, .115f, -.071f);
-                    nr = -can.up;
-                    nl = (can.right + can.up * .4f).normalized;
+                    var can = fuel.transform;
+                    pr = can.TransformPoint(.096f, .398f, 0f);
+                    nr = (-can.up - can.right * .20f).normalized;
+                    // Slide under the bottom rim as the nozzle rises. Both the
+                    // support point and the palm turn with the can on return.
+                    float lift = Mathf.SmoothStep(0f, 1f, fuel.PourWeight / .65f);
+                    Vector3 support = Vector3.Lerp(new Vector3(-.17f, .084f, -.075f),
+                        new Vector3(-.07f, -.043f, -.068f), lift);
+                    pl = can.TransformPoint(support);
+                    nl = Vector3.Slerp((can.right * .75f + can.up * .66f).normalized, can.up, lift);
                     poseL = poseR = grip;
-                    visible = true; attached = true;
                     break;
                 }
-                case HoldMode.Gun:
+                case WheelGun g:
                 {
-                    var g = hands.Gun;
                     if (g != _gunCached) { _gunCached = g; _gunGripR = g.transform.Find("Hand_R"); }
                     Transform gt = g.transform;
                     // right hand on the pistol grip, trigger finger on the trigger;
                     // left hand under the body, palm up, supporting the weight
                     pr = _gunGripR ? _gunGripR.position : gt.TransformPoint(new Vector3(0, -0.05f, 0.02f));
                     // The barrel points along -Z, so the support hand belongs on +X.
-                    pl = gt.TransformPoint(new Vector3(0.024f, 0.083f, -0.145f));
+                    pl = gt.TransformPoint(.031f, .038f, -.128f);
                     nr = gt.right;            // gun barrel is local -Z, so its own "right" is -X: palm faces +X
-                    nl = (gt.up - gt.right * 0.55f).normalized;
+                    nl = (gt.up - gt.right * .22f).normalized;
                     poseR = g.Running ? trig : tool;
                     poseL = grip;
-                    visible = true; attached = true;
                     break;
                 }
-                case HoldMode.Jack:
+                case FloorJack j:
                 {
-                    var j = hands.GrabbedJack;
                     Vector3 gp = j.GripPoint;
-                    // The actual handle is a narrow shaft. Stack the hands along
-                    // it and keep their order independent of the camera yaw.
+                    // Choose the leftmost grip in perspective. Keep the order
+                    // near head-on to avoid swapping hands on every pump stroke.
                     Vector3 along = (gp - j.handle.position).normalized;
-                    Vector3 side = -j.GripRight;
-                    Vector3 down = Vector3.ProjectOnPlane(Vector3.down, along).normalized;
-                    pl = gp - along * 0.108f - side * 0.008f;
-                    pr = gp + side * 0.008f;
-                    nl = (down + side * 1.3f).normalized;
-                    nr = (down - side * 1.3f).normalized;
+                    Vector3 centre = gp - along * .143f;
+                    Vector3 axis = cam.InverseTransformDirection(along);
+                    Vector3 view = cam.InverseTransformPoint(centre);
+                    float spread = axis.x - axis.z * view.x / Mathf.Max(.2f, view.z);
+                    if (Mathf.Abs(spread) > .12f || _modeT < 1f) _jackTipOnLeft = spread < 0f;
+                    float order = _jackTipOnLeft ? -1f : 1f;
+                    _jackOrder = _modeT < 1f ? order : Mathf.MoveTowards(_jackOrder, order, Time.deltaTime * 22f);
+                    Vector3 side = Vector3.ProjectOnPlane(cam.right, along).normalized;
+                    Vector3 span = along * (.143f * _jackOrder) + side * .018f;
+                    pl = centre - span;
+                    pr = centre + span;
+                    // End-on, the two contacts project to almost the same point.
+                    // Seat the fingers on opposite sides of the shaft. At the
+                    // .54 m view-model depth the two curled grips need 83 mm.
+                    Vector3 l = cam.InverseTransformPoint(pl), r = cam.InverseTransformPoint(pr);
+                    if (l.z > .1f && r.z > .1f)
+                    {
+                        float gap = r.x / r.z - l.x / l.z;
+                        float shift = Mathf.Clamp((.083f / .54f - gap) * .5f, 0f, .065f);
+                        pl -= cam.right * (shift * l.z);
+                        pr += cam.right * (shift * r.z);
+                    }
+                    Vector3 down = Vector3.ProjectOnPlane(-cam.up + Vector3.down * .55f, along).normalized;
+                    nl = (down + side * .65f).normalized;
+                    nr = (down - side * .65f).normalized;
                     poseL = poseR = grip;
-                    visible = true; attached = true;
                     break;
                 }
             }

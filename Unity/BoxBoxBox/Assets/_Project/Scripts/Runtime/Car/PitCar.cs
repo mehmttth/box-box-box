@@ -49,6 +49,7 @@ namespace BoxBoxBox
         public event System.Action<PitCar> Gone;
 
         float _front, _frontVel, _rear, _rearVel;
+        bool _frontRaised, _rearRaised;
         float _distance;           // signed distance from the box along forward (negative = before)
         float _speed;
         float _wait;
@@ -212,6 +213,7 @@ namespace BoxBoxBox
             if (RearWing) RearWing.ResetParts();
             Phase = CarPhase.Away;
             _speed = 0; _front = _rear = 0; _frontVel = _rearVel = 0; _wait = 0;
+            _frontRaised = _rearRaised = false;
             ExitBlocked = false;
             ExitReason = null;
             Serviced = false;
@@ -316,9 +318,8 @@ namespace BoxBoxBox
             if (Phase != CarPhase.Away) PlaceOnLane();
 
             // axle heights from jacks, spring smoothed (overshoot = suspension settle)
-            float tf = TargetLift(frontPoint), tr = TargetLift(rearPoint);
-            Spring(ref _front, ref _frontVel, tf, dt);
-            Spring(ref _rear, ref _rearVel, tr, dt);
+            SettleAxle(frontPoint, ref _front, ref _frontVel, ref _frontRaised, dt);
+            SettleAxle(rearPoint, ref _rear, ref _rearVel, ref _rearRaised, dt);
             ApplyChassis();
 
             // wheels spin with distance travelled
@@ -341,17 +342,26 @@ namespace BoxBoxBox
             return Mathf.Max(0f, p.Docked.SaddleTopHeight - p.contactHeight);
         }
 
-        static void Spring(ref float x, ref float v, float target, float dt)
+        void SettleAxle(JackPoint point, ref float height, ref float speed, ref bool raised, float dt)
         {
-            // lifting is pushed by the jack (stiff, no overshoot); coming down
-            // settles on the suspension with one small, damped bounce
-            bool falling = target < x;
-            float w = 16f, zeta = falling ? 0.55f : 0.9f;
-            // sub-step so the spring behaves the same at 30 and 300 fps
-            int n = Mathf.CeilToInt(dt / 0.008f); float h = dt / n;
-            for (int i = 0; i < n; i++) { v += (-(x - target) * w * w - v * 2f * zeta * w) * h; x += v * h; }
-            if (target > x + 0.002f && v < 0) v *= 0.5f;
-            x = Mathf.Max(x, -0.02f);
+            float target = TargetLift(point);
+            if (target > .012f) raised = true;
+            // Follow the saddle firmly under load, then let the suspension compress
+            // once as the wheels touch. No landing sound on approach or reset.
+            int steps = Mathf.CeilToInt(dt / .006f);
+            float h = dt / steps;
+            for (int i = 0; i < steps; i++)
+            {
+                bool supported = target > .001f;
+                float frequency = supported ? 24f : 21f;
+                float damping = supported ? .87f : .49f;
+                speed += ((target - height) * frequency * frequency - 2f * damping * frequency * speed) * h;
+                height = Mathf.Max(-.014f, height + speed * h);
+                if (!raised || supported || height > .001f) continue;
+                raised = false;
+                speed = -Mathf.Clamp(.2f - speed * .65f, .22f, .43f);
+                Sfx.Play(SfxId.RubberThud, point.transform.position, .44f, .82f);
+            }
         }
 
         void ApplyChassis()

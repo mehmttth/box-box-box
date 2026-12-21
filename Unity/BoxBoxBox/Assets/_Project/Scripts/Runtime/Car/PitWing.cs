@@ -19,9 +19,11 @@ namespace BoxBoxBox
         public bool Loose => _loose.enabled;
 
         MeshCollider _loose;
+        enum Motion { Lift, Seat, Lower }
+        Motion _motion;
         Vector3 _half, _center, _from, _to;
-        internal const float TravelTime = .145f;
-        Quaternion _rotation;
+        internal const float TravelTime = .17f;
+        Quaternion _rotation, _targetRotation;
         float _travel;
 
         public static PitWing Create(MeshRenderer model, Axle end, bool damaged = false)
@@ -82,12 +84,15 @@ namespace BoxBoxBox
             // Use the nearer edge. Turning a wide wing 180° on a front-on
             // pickup would cross both arms and sweep an endplate through the lens.
             Reversed = Vector3.Dot(transform.right, camera.right) < 0;
-            MoveTo(camera, CarryPosition, Reversed);
+            MoveTo(camera, CarryPosition, CarryRotation, Motion.Lift);
         }
 
-        public void MoveTo(Transform parent, Vector3 target, bool reverse = false)
+        internal void Seat(Transform socket) => MoveTo(socket, Vector3.zero, Quaternion.identity, Motion.Seat);
+
+        void MoveTo(Transform parent, Vector3 target, Quaternion rotation, Motion motion)
         {
-            Reversed = reverse;
+            _motion = motion;
+            _targetRotation = rotation;
             _loose.enabled = false;
             Highlight.Set(false);
             transform.SetParent(parent, true);
@@ -100,10 +105,32 @@ namespace BoxBoxBox
         void Update()
         {
             if (!Moving) return;
-            _travel = Mathf.Min(1f, _travel + Time.deltaTime / TravelTime);
-            float u = Mathf.SmoothStep(0, 1, _travel);
-            var p = Vector3.Lerp(_from, _to, u) + Vector3.up * (.20f * u * (1f - u));
-            transform.SetLocalPositionAndRotation(p, Quaternion.Slerp(_rotation, CarryRotation, u));
+            float duration = _motion == Motion.Seat ? .30f : _motion == Motion.Lower ? .20f : TravelTime;
+            _travel = Mathf.Min(1f, _travel + Time.deltaTime / duration);
+            float u = Mathf.SmoothStep(0f, 1f, _travel);
+            Vector3 p = Vector3.Lerp(_from, _to, u);
+            if (_motion == Motion.Lift)
+            {
+                // Pull the lip clear first, then bring the assembly against the body.
+                p += new Vector3(0f, .055f, -.07f) * (4f * u * (1f - u));
+            }
+            else if (_motion == Motion.Seat)
+            {
+                // Line up outside the car. The last stroke runs toward the chassis.
+                u = Mathf.SmoothStep(0f, 1f, _travel / .72f);
+                var aligned = new Vector3(0f, .035f, End == Axle.Front ? .115f : -.115f);
+                p = Vector3.Lerp(_from, aligned, u) + Vector3.up * (.2f * u * (1f - u));
+                p = Vector3.Lerp(p, _to, Mathf.SmoothStep(0f, 1f, (_travel - .72f) / .28f));
+            }
+            transform.SetLocalPositionAndRotation(p, Quaternion.Slerp(_rotation, _targetRotation, u));
+            if (Moving) return;
+            if (_motion == Motion.Seat)
+                Sfx.Play(SfxId.WingSeat, transform.position, .52f, End == Axle.Front ? 1.04f : .92f);
+            else if (_motion == Motion.Lower)
+            {
+                _loose.enabled = true;
+                Sfx.Play(SfxId.WingDrop, transform.position, .42f, .95f);
+            }
         }
 
         public Prompt GetInteractPrompt(PlayerHands hands)
@@ -133,9 +160,9 @@ namespace BoxBoxBox
                     || hit.normal.y < .98f || hit.rigidbody || Mathf.Abs(hit.point.y) > .08f
                     || hit.collider.GetComponentInParent<PitWing>()) return false;
                 var p = hit.point + Vector3.up * (_half.y + .008f);
-                if (Physics.CheckBox(p, _half, turn, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
-                Place(null, p - turn * _center, turn, true);
-                Sfx.Play(SfxId.MetalClank, p, .3f, .85f);
+                if (!ReleaseSpace.Reachable(player, p, _half, turn) ||
+                    Physics.CheckBox(p, _half, turn, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+                MoveTo(null, p - turn * _center, turn, Motion.Lower);
                 return true;
             }
             return FreeFloor(ahead) || FreeFloor(side) || FreeFloor(-side);

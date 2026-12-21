@@ -7,7 +7,8 @@ namespace BoxBoxBox
     public enum SfxId
     {
         RubberThud, RubberBounce, MetalClank, Snap, AirHiss, Pump, Horn, Step, UiTick, Success, Whoosh,
-        NutLoosened, NutTightened, JackRelease, TireSeat, ToolDrop, GunStart, GunStop
+        NutLoosened, NutTightened, JackRelease, TireSeat, ToolDrop, GunStart, GunStop,
+        WingRelease, WingSeat, WingDrop, FuelCouple, FuelFlow, FuelStop
     }
 
     /// <summary>
@@ -218,25 +219,26 @@ namespace BoxBoxBox
 
             if (running != _wasRunning)
             {
-                Sfx.Play(running ? SfxId.GunStart : SfxId.GunStop, _host.position, (running ? 0.55f : 0.5f) * Volume);
+                Sfx.Play(running ? SfxId.GunStart : SfxId.GunStop, _host.position, (running ? .5f : .27f) * Volume, direction > 0f ? 1.11f : .87f);
                 _wasRunning = running;
             }
 
-            // air motor: fast spin-up, slower coast-down, sags under load
-            float target = running ? (working ? 0.8f : 1f) : 0f;
-            float k = running ? (_rpm < target ? 9f : 5f) : 2.4f;
+            // A loose nut spins free. A tightening motor slows as the torque builds.
+            float load = working ? WheelGun.Load(direction, progress01) : 0f;
+            float target = running ? Mathf.Lerp(1f, .58f, load) : 0f;
+            float k = running ? 12f : 9f;
             _rpm += (target - _rpm) * (1f - Mathf.Exp(-k * dt));
 
-            float motorTarget = Mathf.Clamp01(_rpm * 1.5f) * (working ? 0.5f : 0.75f) * Volume;
-            _vMotor = Mathf.MoveTowards(_vMotor, motorTarget, dt * 6f);
-            Drive(_motor, _vMotor, 0.3f + 0.75f * _rpm);
+            float motorTarget = Mathf.Clamp01(_rpm * 1.5f) * Mathf.Lerp(.68f, .38f, load) * Volume;
+            _vMotor = Mathf.MoveTowards(_vMotor, motorTarget, dt * 7f);
+            Drive(_motor, _vMotor, .36f + .82f * _rpm);
 
             // hammer layers
             _ham = Mathf.MoveTowards(_ham, working ? 1f : 0f, dt * (working ? 22f : 12f));
             bool tight = direction > 0f;
             float torque = tight ? Smooth(0.7f, 0.95f, progress01) : 0f;
-            float h = _ham * Volume;
-            float tl = tight ? 0f : h * Mathf.Lerp(1f, 0.6f, progress01);
+            float h = _ham * Volume * Mathf.Lerp(.38f, 1f, load);
+            float tl = tight ? 0f : h;
             float tt = tight ? h * (1f - torque * 0.75f) : 0f;
             float tq = tight ? h * torque : 0f;
             float rate = dt * 14f;

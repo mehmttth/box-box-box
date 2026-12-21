@@ -47,7 +47,22 @@ namespace BoxBoxBox
         /// <summary>Last finished nut job: -1 loosened, +1 tightened, with its time.</summary>
         public int LastJob { get; private set; }
         public float LastJobTime { get; private set; } = -9f;
-        float _nutSpin;
+        // Both ends of the tool use the same two turns. Breakaway is slower than
+        // free spinning, and torque comes back on the final turn during fitting.
+        internal static float ThreadTravel(float direction, float progress)
+        {
+            float t = Mathf.Clamp01(progress);
+            float drag = .65f * t * (1f - t);
+            return direction > 0f ? t + drag : t - drag;
+        }
+
+        void PoseNut()
+        {
+            if (!Tire) return;
+            float travel = ThreadTravel(NutTight ? -1f : 1f, NutProgress);
+            float loose = NutTight ? travel : 1f - travel;
+            Tire.SetNut(720f * loose, loose);
+        }
 
         void Awake()
         {
@@ -63,7 +78,9 @@ namespace BoxBoxBox
             t.SetMounted(this);
             NutTight = tight;
             NutProgress = 0;
-            t.SetNut(0f, tight ? 0f : 1f);
+            LastJob = 0;
+            LastJobTime = -9f;
+            PoseNut();
             Changed?.Invoke(this);
         }
 
@@ -84,18 +101,14 @@ namespace BoxBoxBox
             int a = GunAction;
             if (a == 0) return false;
             NutProgress += dt / (a < 0 ? loosenTime : tightenTime);
-            // the nut itself turns (loosen anticlockwise, tighten clockwise as seen
-            // from outside) and walks out / in along its thread
-            _nutSpin += (a < 0 ? -1f : 1f) * 620f * dt;
-            float out01 = a < 0 ? Mathf.SmoothStep(0f, 1f, NutProgress) : 1f - Mathf.SmoothStep(0f, 1f, NutProgress);
-            if (Tire) Tire.SetNut(_nutSpin, out01);
+            PoseNut();
             if (NutProgress >= 1f)
             {
                 NutProgress = 0;
                 NutTight = a > 0;
-                if (Tire) Tire.SetNut(_nutSpin, NutTight ? 0f : 1f);
+                PoseNut();
                 LastJob = a; LastJobTime = Time.time;
-                Sfx.Play(a > 0 ? SfxId.NutTightened : SfxId.NutLoosened, NutPosition, 0.95f);
+                Sfx.PlayExact(a > 0 ? SfxId.NutTightened : SfxId.NutLoosened, NutPosition, .95f, a > 0 ? 1.08f : .88f);
                 Changed?.Invoke(this);
                 return true;
             }
@@ -107,7 +120,7 @@ namespace BoxBoxBox
         {
             if (NutProgress <= 0f) return;
             NutProgress = Mathf.Max(0, NutProgress - dt * 1.5f);
-            if (Tire) Tire.SetNut(_nutSpin, NutTight ? 0f : 1f);
+            PoseNut();
         }
 
         // ------------------------------------------------------------ E: remove / fit
@@ -144,7 +157,7 @@ namespace BoxBoxBox
                 NutTight = false;
                 Fitting = true;
                 t.SetMounted(this, sliding: true);
-                t.SetNut(_nutSpin, 1f);
+                PoseNut();
                 StartCoroutine(SlideOn(t, hands.GetComponent<CharacterController>()));
                 Changed?.Invoke(this);
             }
@@ -152,24 +165,37 @@ namespace BoxBoxBox
 
         System.Collections.IEnumerator SlideOn(Tire t, CharacterController fitter)
         {
-            Vector3 p0 = t.transform.localPosition; Quaternion r0 = t.transform.localRotation;
-            // approach from outside along the axle, then push home
-            Vector3 outside = new Vector3(-0.22f, 0, 0);
-            for (float k = 0; k < 1f; k += Time.deltaTime / 0.26f)
+            var from = t.transform.localPosition;
+            var rotation = t.transform.localRotation;
+            const float align = .15f, contact = .255f, finish = .34f;
+            bool sliding = false, seated = false;
+            for (float elapsed = 0f; ; elapsed += Time.deltaTime)
             {
-                if (!t || t.MountedOn != this || Tire != t) yield break;
-                float e = k * k * (3 - 2 * k);
-                Vector3 mid = Vector3.Lerp(p0, outside, e);
-                t.transform.localPosition = Vector3.Lerp(mid, Vector3.zero, e * e);
-                t.transform.localRotation = Quaternion.Slerp(r0, Quaternion.identity, Mathf.Clamp01(e * 1.4f));
+                if (!t || t.MountedOn != this || Tire != t || !Fitting) yield break;
+                // The recorded scrape in TireSeat precedes the clunk by about 100 ms.
+                if (!sliding && elapsed >= align)
+                {
+                    Sfx.PlayExact(SfxId.TireSeat, transform.position, .87f);
+                    sliding = true;
+                }
+                if (!seated && elapsed >= contact)
+                {
+                    car?.Bump(axle, .018f);
+                    seated = true;
+                }
+                if (elapsed >= finish) break;
+                var outside = Vector3.left * .205f;
+                float approach = Mathf.SmoothStep(0f, 1f, elapsed / align);
+                float push = Mathf.InverseLerp(align, contact, elapsed);
+                float settle = Mathf.InverseLerp(contact, finish, elapsed);
+                var position = Vector3.Lerp(from, outside, approach) * (1f - push * push);
+                position += Vector3.left * (.013f * Mathf.Sin(settle * Mathf.PI) * (1f - settle));
+                t.transform.SetLocalPositionAndRotation(position, Quaternion.Slerp(rotation, Quaternion.identity, approach));
                 yield return null;
             }
-            if (!t || t.MountedOn != this || Tire != t) yield break;
             t.SeatOn(this, fitter);
             Fitting = false;
             Changed?.Invoke(this);
-            Sfx.Play(SfxId.TireSeat, transform.position, 0.8f);
-            car?.Bump(axle, 0.012f);
         }
     }
 }

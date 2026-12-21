@@ -13,15 +13,18 @@ namespace BoxBoxBox
         public bool Connected => _coupling > 0f;
         public bool Filling => _coupling >= 1f && !Full;
         public bool OnTarget { get; private set; }
+        internal float PourWeight => Mathf.SmoothStep(0f, 1f, _coupling);
+        internal bool Lowering => _lower < 1f;
 
         const float FillSeconds = 3.2f;
         static readonly Vector3 Tip = new(-.335f, .485f, 0);
         static readonly Quaternion Pour = Quaternion.Euler(0, 140f, 56f);
         PitCar _car;
         BoxCollider _box;
-        float _coupling, _pickup;
-        Vector3 _from;
-        Quaternion _fromRotation;
+        float _coupling, _pickup, _nextFlow;
+        float _lower = 1f;
+        Vector3 _from, _floor;
+        Quaternion _fromRotation, _floorRotation;
 
         internal static FuelCan Install(PitCar car)
         {
@@ -83,7 +86,7 @@ namespace BoxBoxBox
         internal void ResetCan()
         {
             Inlet.gameObject.SetActive(false);
-            Level = _coupling = 0f;
+            Level = _coupling = _nextFlow = 0f;
             OnTarget = false;
             PutDown(new Vector3(2.8f, .008f, -3.6f), Quaternion.Euler(0, 155f, 0));
         }
@@ -130,12 +133,24 @@ namespace BoxBoxBox
             OnTarget = Aiming(camera);
             bool connect = held && OnTarget && _pickup >= 1f;
             float previous = _coupling;
-            _coupling = Mathf.MoveTowards(_coupling, connect ? 1f : 0f, dt / .22f);
+            _coupling = Mathf.MoveTowards(_coupling, connect ? 1f : 0f, dt / .27f);
+            if (previous >= 1f && !connect && !Full) Sfx.Play(SfxId.FuelStop, Inlet.position, .42f);
             if (!Filling || !connect) return;
-            if (previous < 1f) Sfx.Play(SfxId.Snap, Inlet.position, .45f);
+            if (previous < 1f)
+            {
+                Sfx.Play(SfxId.FuelCouple, Inlet.position, .45f);
+                _nextFlow = 0f;
+            }
+            _nextFlow -= dt;
+            if (_nextFlow <= 0f)
+            {
+                Sfx.Play(SfxId.FuelFlow, Inlet.position, .4f, .9f + .2f * Level);
+                _nextFlow = .34f;
+            }
             Level = Mathf.Min(1f, Level + dt / FillSeconds);
             if (Full)
             {
+                Sfx.Play(SfxId.FuelStop, Inlet.position, .42f);
                 PitStopSession.I.Say("DEPO DOLDU");
                 Sfx.Play2D(SfxId.UiTick, .55f, 1.24f);
             }
@@ -143,23 +158,41 @@ namespace BoxBoxBox
 
         internal void Pose(Transform camera, float bob, float dt)
         {
-            _pickup = Mathf.Min(1f, _pickup + dt / .18f);
+            _pickup = Mathf.Min(1f, _pickup + dt / .24f);
             float t = Mathf.SmoothStep(0f, 1f, _pickup);
-            var p = Vector3.Lerp(_from, new Vector3(.15f, -.484f + bob, .68f), t);
+            var p = Vector3.Lerp(_from, new Vector3(.16f, -.47f + bob, .67f), t);
             var r = Quaternion.Slerp(_fromRotation, Quaternion.Euler(0, 8f, 14f), t);
             if (Connected)
             {
-                // Rotate about the nozzle, keeping its tip seated throughout delivery.
-                float u = Mathf.SmoothStep(0f, 1f, _coupling);
-                var pour = _car.chassis.rotation * Pour;
-                p = Vector3.Lerp(p, camera.InverseTransformPoint(Inlet.position - pour * Tip), u);
-                r = Quaternion.Slerp(r, Quaternion.Inverse(camera.rotation) * pour, u);
+                // Guide the nozzle up to the port, then insert it along the coupling.
+                // The return stroke retraces this path even if interrupted partway.
+                float align = Mathf.SmoothStep(0f, 1f, _coupling / .8f);
+                float seat = Mathf.SmoothStep(0f, 1f, (_coupling - .8f) / .2f);
+                Vector3 port = camera.InverseTransformPoint(Inlet.position + Inlet.forward * (.055f * (1f - seat)));
+                Vector3 tip = Vector3.Lerp(p + r * Tip, port, align);
+                r = Quaternion.Slerp(r, Quaternion.Inverse(camera.rotation) * _car.chassis.rotation * Pour, align);
+                p = tip - r * Tip;
             }
             transform.SetLocalPositionAndRotation(p, r);
         }
 
+        void Update()
+        {
+            if (!Lowering) return;
+            _lower = Mathf.Min(1f, _lower + Time.deltaTime / .2f);
+            float t = Mathf.SmoothStep(0f, 1f, _lower);
+            transform.SetPositionAndRotation(Vector3.Lerp(_from, _floor, t),
+                Quaternion.Slerp(_fromRotation, _floorRotation, t));
+            if (!Lowering)
+            {
+                PutDown(_floor, _floorRotation);
+                Sfx.Play(SfxId.ToolDrop, _floor, .35f);
+            }
+        }
+
         void PutDown(Vector3 position, Quaternion rotation)
         {
+            _lower = 1f;
             transform.SetParent(null, true);
             transform.SetPositionAndRotation(position, rotation);
             _box.enabled = true;
@@ -177,10 +210,16 @@ namespace BoxBoxBox
                     hit.rigidbody || hit.collider.GetComponentInParent<PitCar>()) return false;
                 var p = hit.point + Vector3.up * .008f;
                 var r = Quaternion.LookRotation(direction);
-                if (Physics.CheckBox(p + r * _box.center, _box.size * .5f, r, Physics.DefaultRaycastLayers,
+                if (!ReleaseSpace.Reachable(player, p + r * _box.center, _box.size * .5f, r) ||
+                    Physics.CheckBox(p + r * _box.center, _box.size * .5f, r, Physics.DefaultRaycastLayers,
                         QueryTriggerInteraction.Ignore)) return false;
-                PutDown(p, r);
-                Sfx.Play(SfxId.ToolDrop, p, .35f);
+                transform.SetParent(null, true);
+                _from = transform.position;
+                _fromRotation = transform.rotation;
+                _floor = p;
+                _floorRotation = r;
+                _lower = 0f;
+                OnTarget = false;
                 return true;
             }
             return Clear(player.forward) || Clear(player.right) || Clear(-player.right);

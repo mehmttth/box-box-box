@@ -45,7 +45,8 @@ namespace BoxBoxBox
         readonly List<Vector3> _vel = new();
         readonly List<Quaternion> _rot = new();
         readonly List<Vector3> _angVel = new();
-        readonly List<float> _attach = new();          // 0..1 pick-up blend per tire
+        const float PullTime = .08f;
+        readonly List<float> _attach = new();          // seconds, negative during extraction from a hub
         readonly List<Vector3> _fromPos = new();
         readonly List<Quaternion> _fromRot = new();
         Vector3 _base, _baseVel;                       // the stack base springs between count layouts
@@ -64,7 +65,7 @@ namespace BoxBoxBox
 
         public event System.Action<List<Tire>> Toppled;
 
-        public void Add(Tire t, Vector3 incomingVelocity)
+        public void Add(Tire t, Vector3 incomingVelocity, bool pullFromCar = false)
         {
             t.SetCarried(transform);
             _tires.Add(t);
@@ -72,8 +73,8 @@ namespace BoxBoxBox
             _vel.Add(Vector3.zero);
             _rot.Add(t.transform.rotation);
             _angVel.Add(Vector3.zero);
-            _attach.Add(incomingVelocity.sqrMagnitude > 1f ? 0.6f : 0f);   // caught tires are already flying in
-            _fromPos.Add(t.transform.position);
+            _attach.Add(pullFromCar ? -PullTime : incomingVelocity.sqrMagnitude > 1f ? attachTime * .6f : 0f);
+            _fromPos.Add(t.transform.position - (pullFromCar ? t.transform.right * .19f : Vector3.zero));
             _fromRot.Add(t.transform.rotation);
             if (_tires.Count == 1) { _base = baseByCount[0]; _baseVel = Vector3.zero; }
             // a caught tire hits the stack: shove the balance
@@ -168,11 +169,18 @@ namespace BoxBoxBox
             // ---------------- each tire springs to its slot
             for (int i = 0; i < Count; i++)
             {
-                if (_attach[i] < 1f)
+                if (_attach[i] < attachTime)
                 {
-                    // pick-up: the tire is lifted into the hands on an eased arc, no teleport
-                    _attach[i] = Mathf.Min(1f, _attach[i] + dt / attachTime);
-                    float u = _attach[i], e = 1f - (1f - u) * (1f - u) * (1f - u);
+                    _attach[i] = Mathf.Min(attachTime, _attach[i] + dt);
+                    if (_attach[i] < 0f)
+                    {
+                        // Clear the hub along the axle before turning the wheel flat.
+                        float pull = Mathf.SmoothStep(0f, 1f, 1f + _attach[i] / PullTime);
+                        var extracted = Vector3.Lerp(_pos[i], _fromPos[i], pull);
+                        _tires[i].transform.SetPositionAndRotation(extracted, _fromRot[i]);
+                        continue;
+                    }
+                    float u = _attach[i] / attachTime, e = 1f - (1f - u) * (1f - u) * (1f - u);
                     Vector3 tgt = SlotPosition(i, out var tr0);
                     Vector3 p = Vector3.Lerp(_fromPos[i], tgt, e) + Vector3.up * Mathf.Sin(u * Mathf.PI) * 0.08f;
                     Quaternion q = Quaternion.Slerp(_fromRot[i], tr0, e);
@@ -209,18 +217,19 @@ namespace BoxBoxBox
 
         public void Topple()
         {
-            var fallen = new List<Tire>(_tires);
+            var fallen = new List<Tire>(Count);
             Vector3 leanDir = (anchor.right * Lean.x + anchor.forward * Lean.y).normalized;
             for (int i = Count - 1; i >= 0; i--)
             {
                 var t = _tires[i];
+                if (!t.TryPrepareRelease(motor.transform, false)) break;
                 Vector3 v = motor.Velocity + _vel[i] + leanDir * (1.2f + i * 1.1f) + Vector3.up * (0.6f + i * 0.4f);
                 Vector3 spin = Random.insideUnitSphere * 7f;
+                fallen.Add(RemoveTop());
                 t.SetFree(v, spin);
             }
-            _tires.Clear(); _pos.Clear(); _vel.Clear(); _rot.Clear(); _angVel.Clear();
-            _attach.Clear(); _fromPos.Clear(); _fromRot.Clear();
             Lean = Vector2.zero; _leanVel = Vector2.zero;
+            if (fallen.Count == 0) return;
             Sfx.Play(SfxId.RubberThud, anchor.position + anchor.forward * 0.6f, 1f, 0.8f);
             playerCamera.AddTrauma(0.35f);
             Toppled?.Invoke(fallen);

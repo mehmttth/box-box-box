@@ -38,7 +38,22 @@ namespace BoxBoxBox
             if (motor) motor.Landed += v => { _dipVel -= Mathf.Clamp(v * 0.06f, 0.1f, 0.6f); AddTrauma(Mathf.Clamp01((v - 6f) * 0.05f)); };
         }
 
-        public void SetYawPitch(float yaw, float pitch) { _yaw = yaw; Pitch = pitch; }
+        public void SetYawPitch(float yaw, float pitch)
+        {
+            _yaw = yaw;
+            Pitch = pitch;
+            _kick = _kickVel = Vector3.zero;
+            _dip = _dipVel = _roll = _bobWeight = _trauma = 0f;
+        }
+
+        // Low pickups use the existing damped spring. The capsule and aim are unchanged.
+        internal void DipForPickup(Vector3 point)
+        {
+            if (!motor.Grounded || motor.GunCrouch > 0f) return;
+            float low = Mathf.InverseLerp(.82f, .18f, point.y - motor.transform.position.y);
+            float posture = Mathf.InverseLerp(motor.crouchEye, motor.standEye, motor.EyeHeight);
+            if (low > 0f) _dipVel = Mathf.Min(_dipVel, -1.55f * low * posture);
+        }
 
         public void AddTrauma(float t) => _trauma = Mathf.Clamp01(_trauma + t * shakeStrength);
 
@@ -55,6 +70,7 @@ namespace BoxBoxBox
                 Pitch = Mathf.Clamp(Pitch - look.y, minPitch, maxPitch);
             }
             motor.transform.rotation = Quaternion.Euler(0, _yaw, 0);
+            motor.PositionHead();
             head.localRotation = Quaternion.Euler(Pitch, 0, 0);
             if (motor.GunCrouch > 0f)
             {
@@ -76,7 +92,7 @@ namespace BoxBoxBox
             float side = Vector3.Dot(motor.Velocity, motor.transform.right) / motor.walkSpeed;
             _roll = Mathf.Lerp(_roll, -side * strafeRoll, 1f - Mathf.Exp(-6f * dt));
 
-            // landing dip spring
+            // landing and pickup dip spring
             for (int i = 0; i < Mathf.Clamp(Mathf.CeilToInt(dt / 0.008f), 1, 8); i++)
             {
                 float hh = dt / Mathf.Clamp(Mathf.CeilToInt(dt / 0.008f), 1, 8);
@@ -97,7 +113,8 @@ namespace BoxBoxBox
                 (Mathf.PerlinNoise(4.1f, tt) - 0.5f) * 2.2f,
                 (Mathf.PerlinNoise(tt, 7.7f) - 0.5f) * 1.6f) * s;
 
-            cam.transform.localPosition = bob + new Vector3(0, _dip, 0);
+            // A downward glance should still move the eye vertically, never into the part.
+            cam.transform.localPosition = bob + head.InverseTransformDirection(Vector3.up * _dip);
             cam.transform.localRotation = Quaternion.Euler(_kick.x + shake.x, _kick.y + shake.y, _roll + bobR + _kick.z + shake.z);
             float targetFov = baseFov + FovOffset + (motor.IsSprinting ? 4f : 0f);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1f - Mathf.Exp(-6f * dt));

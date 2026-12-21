@@ -72,6 +72,15 @@ namespace BoxBoxBox
             _cc.enabled = true;
             _planar = Vector3.zero; _vy = 0; Velocity = Vector3.zero; _lastVel = Vector3.zero;
             _lastYaw = yaw;
+            _eye = standEye;
+            LocalAcceleration = Vector3.zero;
+            YawRate = 0f;
+        }
+
+        // Called after movement and this frame's gun input, with the final body yaw.
+        internal void PositionHead()
+        {
+            if (head) head.localPosition = Vector3.Lerp(new Vector3(0f, _eye, 0f), transform.InverseTransformPoint(GunEye), GunCrouch);
         }
 
         void Update()
@@ -90,7 +99,6 @@ namespace BoxBoxBox
             _cc.center = new Vector3(0, _cc.height * 0.5f, 0);
             // Keep manual crouch independent so releasing the gun returns to the player's posture.
             _eye = Mathf.Lerp(_eye, wantCrouch ? crouchEye : standEye, 1f - Mathf.Exp(-12f * dt));
-            if (head) head.localPosition = Vector3.Lerp(new Vector3(0, _eye, 0), transform.InverseTransformPoint(GunEye), GunCrouch);
 
             // planar movement
             IsSprinting = AllowSprint && !IsCrouching && input && input.Sprint && move.y > 0.1f;

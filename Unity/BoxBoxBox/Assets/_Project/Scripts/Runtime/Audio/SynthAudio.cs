@@ -273,6 +273,12 @@ namespace BoxBoxBox
                 case SfxId.ToolDrop: return ToolDropPcm(variant);
                 case SfxId.GunStart: return GunStartPcm(variant);
                 case SfxId.GunStop: return GunStopPcm(variant);
+                case SfxId.WingRelease:
+                case SfxId.WingSeat:
+                case SfxId.WingDrop: return WingPcm(id, variant);
+                case SfxId.FuelCouple:
+                case SfxId.FuelStop: return CouplingPcm(id, variant);
+                case SfxId.FuelFlow: return FuelFlowPcm(variant);
             }
             return UiTickPcm();
         }
@@ -476,11 +482,11 @@ namespace BoxBoxBox
             float[] clicks = { 0f, r.R(0.022f, 0.03f), r.R(0.047f, 0.06f) };
             float[] clickA = { 1f, 0.75f, 0.5f };
             int ci = 0;
-            float knockT = r.R(0.28f, 0.33f); bool knocked = false;
+            float knockT = r.R(.16f, .18f); bool knocked = false;
             var hp = new HP(2000f); var bp = new SVF(350f, 0.7f); var grLp = new LP(500f);
             float groan = r.R(80f, 95f);
             double gph = 0;
-            return OneShot("pump_" + variant, Rate, 0.46f, 0.66f, 7000f, (t, u) =>
+            return OneShot("pump_" + variant, Rate, 0.32f, 0.66f, 7000f, (t, u) =>
             {
                 while (ci < clicks.Length && t >= clicks[ci]) { ratchet.Strike(clickA[ci]); ci++; }
                 if (!knocked && t >= knockT) { knockM.Strike(1f); knocked = true; }
@@ -497,6 +503,71 @@ namespace BoxBoxBox
                 float knock = Mathf.Sin(TwoPi * 150f * k * t) * EnvAt(t, knockT, 0.0015f, 0.045f) * 0.8f;
                 return ratchet.Next() * 0.7f + click * 0.6f + squeeze + grn + knock + knockM.Next() * 0.35f;
             }, 1.3f);
+        }
+
+        // Two catches load the foil. Release begins with both catches and ends
+        // with a muted knock. Fitting reverses that sequence.
+        static Pcm WingPcm(SfxId id, int variant)
+        {
+            var r = new Rng(Seed(31 + (int)id, variant));
+            bool drop = id == SfxId.WingDrop, release = id == SfxId.WingRelease;
+            float k = r.R(.94f, 1.06f) * (drop ? .81f : 1f);
+            var panel = new Modal(LoRate, new[] { 112f * k, 225f * k, 443f * k, 760f * k },
+                new[] { .077f, .093f, .049f, .037f }, new[] { .62f, .38f, .3f, .2f });
+            var clip = new Modal(LoRate, new[] { 971f * k, 2210f * k, 3650f * k },
+                new[] { .034f, .022f, .012f }, new[] { .45f, .33f, .23f });
+            float first = release ? 0f : .033f, second = first + r.R(.028f, .042f);
+            float contact = release ? second + .025f : 0f;
+            var scrape = new LP(920f, LoRate);
+            bool touched = false, latchL = false, latchR = false;
+            return OneShot(id + "_" + variant, LoRate, .42f, .77f, 6800f, (t, u) =>
+            {
+                if (!touched && t >= contact) { panel.Strike(release ? .6f : 1f); touched = true; }
+                if (!latchL && t >= first) { clip.Strike(drop ? .13f : .9f); latchL = true; }
+                if (!latchR && t >= second)
+                {
+                    if (drop) panel.Strike(.37f);
+                    else clip.Strike(release ? .5f : 1.25f);
+                    latchR = true;
+                }
+                float rub = scrape.Do(r.N()) * EnvAt(t, contact, .001f, drop ? .025f : .014f);
+                return panel.Next() + clip.Next() + rub * 2.1f;
+            }, 1.3f);
+        }
+
+        // The inlet coupling clicks into place. Closing the valve vents pressure.
+        static Pcm CouplingPcm(SfxId id, int variant)
+        {
+            var r = new Rng(Seed(41, variant));
+            bool opening = id == SfxId.FuelCouple;
+            float k = r.R(.96f, 1.06f) * (opening ? 1.1f : .83f);
+            var collar = new Modal(LoRate, new[] { 295f * k, 745f * k, 2080f * k },
+                new[] { .05f, .026f, .012f }, new[] { .6f, .5f, .34f });
+            collar.Strike(opening ? .53f : 1f);
+            var vent = new SVF(opening ? 1420f : 2110f, .95f, LoRate);
+            bool latched = false;
+            return OneShot(id + "_" + variant, LoRate, .29f, .75f, 6200f, (t, u) =>
+            {
+                if (opening && !latched && t >= .041f) { collar.Strike(1f); latched = true; }
+                float air = vent.BP(r.N()) * EnvAt(t, .006f, .009f, opening ? .022f : .058f);
+                return collar.Next() + air * (opening ? .35f : .66f);
+            }, 1.3f);
+        }
+
+        static Pcm FuelFlowPcm(int variant)
+        {
+            var r = new Rng(Seed(42, variant));
+            var flow = new LP(600f, LoRate);
+            var resonator = new SVF(r.R(270f, 390f), .48f, LoRate);
+            float bubble = r.R(.06f, .12f), pitch = r.R(130f, 185f);
+            return OneShot("fuel_flow_" + variant, LoRate, .43f, .57f, 3000f, (t, u) =>
+            {
+                float n = flow.Do(r.N());
+                float pulse = t - bubble;
+                float gulp = Mathf.Sin(TwoPi * pulse * (pitch + pulse * 450f)) * Env(pulse, .008f, .042f);
+                float env = Smooth01(t / .045f) * Smooth01((.43f - t) / .098f);
+                return env * (n + resonator.BP(n) * .68f + gulp * .34f);
+            });
         }
 
         static Pcm HornPcm()
