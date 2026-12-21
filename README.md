@@ -72,20 +72,34 @@ git lfs pull
 - Pilot ile mühendis arasında telsiz olacak. Garajdaki yakınlık bazlı sesli sohbeti ekip testlerinden sonra değerlendireceğiz.
 - Büyük kasklı, stilize düşük poligonlu karakterler ve kolay ayırt edilen aletler kullanacağız. Bir parçanın takılı mı, gevşek mi olduğunu hareketinden ve sesinden de anlayabilmeliyiz.
 
-## Geliştirme sırası
+## Faz planı
 
-Aşağıdaki liste ekip için çalışma planımız. Bir aşamayı tamamlamadan önce sağ sütundaki durumu oyunda deneyeceğiz.
+**Şu an Faz 1 ve 2’yi oyun içinde test ediyoruz.** İki araçlık antrenman oynanabiliyor. İlk iki fazı kapatmak için yeni bir oyuncunun iki aracı da yardım almadan gönderebilmesini ve ikinci pitte yakıt ile kanat işlerini her iki sırayla da tamamlayabilmesini bekliyoruz.
 
-| Sıra | Yapılacak iş | Tamamlanma ölçütü |
+### Sıradaki işler
+
+- [ ] Birden fazla lastik taşırken bozulan el ve kol animasyonlarını düzelt.
+- [ ] Yakıt bidonunu Q ile fırlatmayı ekle ve dar alanlarda dene.
+- [ ] Eşyaları dolap, duvar ve araç yanında bırakırken modelin içine girmediklerini doğrula.
+- [ ] Her eşya için tuş ipuçlarını kontrol et. İşlem değiştiğinde eski uyarıları temizle.
+- [ ] Bir, iki ve üç lastikle aynı parkuru dene. Dengeyi önce lastik sayısına göre ayarla, ardından hareket hızının etkisini ölç.
+- [ ] Bijon tabancasının ısınma uyarısını ve soğuma süresini dört tekerlik serviste dene.
+
+### Fazlar ve tamamlanma ölçütleri
+
+| Faz | Kapsam | Oyunda nasıl doğrulayacağız? |
 | --- | --- | --- |
-| 1 · Şimdiki odak | İki pitlik antrenmanda el animasyonları, kriko hizalama, bijon geri bildirimi ve kanat taşıma | Yeni bir oyuncu dışarıdan yardım almadan iki aracı da gönderir. İkinci pitte yakıt ve kanat işlerini iki sırayla da tamamlayabilir. |
-| 2 · Fizik | Tabanca ısınması, istif dengesi ve yağ sızıntısını tek tek dene | Her denemede pit süresini ve oyuncunun boşta kaldığı zamanı kaydet. Hata sonrası oyuncunun nasıl toparlandığını gözle. |
-| 3 · Ortak garaj | İki mekanikerle ağ üzerinden aynı araca servis ver. Sonra eşya paslaşma ve yardımlaşmayı ekle. | İki kişi aynı aleti aldığında tek kişide kalır. Tekerin, bijonun ve krikonun durumu iki ekranda da aynıdır. |
-| 4 · Tam yarış | Kokpit sürüşü, botlar, mühendis ekranı, telsiz, manuel pit girişi ve pilot değişimini bağla | Dört kişi starttan finişe bir yarış tamamlar. Pit çizgisini kaçırmak veya pilot değiştirmek yarışı kilitlemez. |
-| 5 · Garaj ve tekrar oynanabilirlik | Garaj yerleşimini ve farklı servis ihtiyaçlarını 4 ve 6 kişilik ekiplerle dene | İki farklı yerleşimi aynı yarışta karşılaştır. Araç pistteyken her rolün ne yaptığına ve ne kadar beklediğine bak. |
+| 1 · Karakter ve animasyonlar | Kısa kollar, eşyaya özel kavrama, çömelme ve kamera geçişleri | İki pit boyunca eller parçadan kopmaz. İşlem yarıda kesildiğinde karakter sıçramaz ve kamera yerine döner. |
+| 2 · Pit mekanikleri | Kriko, bijon, lastik, kanat ve yakıt işlemleri, sesler ve tuş ipuçları | Parça değiştirmeden krikoyu indirip çıkabiliriz. Eksik tekerlek, gevşek bijon veya eksik kanat çıkışı engeller. |
+| 3 · Eğlenceli fizik | Lastik dengesi, tabanca ısınması, yağda kayma, havada yakalama, yangın tüpü ve basınçlı hava | Her mekaniği ayrı deneriz. Oyuncu hatasını anlayıp antrenmanı sıfırlamadan toparlanabilir. Servis ve bekleme sürelerini karşılaştırırız. |
+| 4 · Garaj ve servis döngüsü | Lastik ısıtma ve basınç kontrolü, ekipman yerleri, monitörler, pit uyarıları ve farklı hasarlar | Art arda gelen araçların servis ihtiyaçları anlaşılır. Aletler erişilebilir kalır ve sonuç ekranı yapılan işleri gösterir. |
+| 5 · Çok oyunculu oyun | Lobi, ortak eşya fiziği, eşya paslaşma, itme ve düşen arkadaşını kaldırma | İki mekaniker aynı aleti almaya çalıştığında alet tek kişide kalır. Tekerlek, bijon, kriko ve yakıt durumu iki ekranda da eşleşir. Ardından 4 ve 6 kişiyle performansı ölçeriz. |
+| 6 · Yarış ve roller | Kokpit sürüşü, botlar, araç hasarı, mühendis ekranı, telsiz, manuel pit girişi ve pilot değişimi | Dört kişi 5–8 dakikalık yarışı tamamlar. Pit çizgisini kaçırmak veya pilot değiştirmek yarışı kilitlemez. Her rolün boşta kaldığı süreyi ölçeriz. |
+| 7 · İlerleme ve özelleştirme | Düzenlenebilir garaj, ekipman geliştirmeleri, takım renkleri, pistler ve hava koşulları | Aynı yarışı iki garaj düzeniyle oynarız. Yerleşimin servis süresini ve görev paylaşımını nasıl etkilediğini karşılaştırırız. |
 
-İlk hedef Windows PC. Steam dağıtımını, garaj yatırımlarını ve kalıcı ilerlemeyi temel yarış döngüsünü ekiple oynadıktan sonra ele alacağız. Bu bölüm planladığımız oyunu anlatıyor. Bugün denenebilen kısmı yukarıdaki iki araçlık antrenmanla sınırlı.
+**Görsel tarz için** Faz 3 sırasında aynı pit sahnesinde üç yaklaşımı deneyeceğiz. İlkinde canlı takım renkleri ve net gölgeler, ikincisinde ince konturlar ve kademeli gölgelendirme, üçüncüsünde güçlü pist ışıkları ve parlak kaporta kullanacağız. Seçim yaparken eldivenlerin, bijonun, hasarlı kanadın ve yakıt girişinin ne kadar kolay ayırt edildiğine bakacağız.
 
+**İlk hedef Windows PC.** Steam dağıtımını, garaj yatırımlarını ve kalıcı ilerlemeyi temel yarış döngüsünü ekiple oynadıktan sonra değerlendireceğiz.
 
 ## Depo düzeni
 
