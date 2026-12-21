@@ -15,10 +15,10 @@ Bu liste ilerideki oyun testleri için. İlk hedef, oyuncuların birbirine yard�
 
 Temel istif ve denge sistemi prototipte var. Buradaki amaç hissini iyileştirmek.
 
-- Tek lastik rahat taşınır, Q ile fırlatılıp havada yakalanabilir. İki lastik hafif sallanır. Üç lastikte ani duruş ve sert dönüşler belirgin bir devrilme riski yaratır.
+- Tek lastik rahat taşınır, Q ile fırlatılıp havada yakalanabilir. Taşıma sınırı iki lastiktir. İki lastikle ani duruş ve sert dönüşler belirgin bir devrilme riski yaratır.
 - Dengeyi en çok lastik sayısı etkilesin. Hareket hızının katkısını ilk denemede yaklaşık %20 ile sınayalım. Bu oranı test sonucuna göre değiştiririz.
 - Oyuncu yavaşlayarak veya ters yöne küçük bir adım atarak istifi toparlayabilsin. Önce üst lastik kaymaya başlasın. Bir arkadaş düşmeden yakalayabilsin.
-- **Test sorusu** — Üç lastiği tek seferde taşımak mı, iki kişi arasında paylaşmak mı daha cazip? İki yöntem de işe yarasın.
+- **Test sorusu** — İki lastiği tek seferde taşımak mı, iki kişi arasında paylaşmak mı daha cazip? İki yöntem de işe yarasın.
 
 ### 3. Yağ sızıntısı
 

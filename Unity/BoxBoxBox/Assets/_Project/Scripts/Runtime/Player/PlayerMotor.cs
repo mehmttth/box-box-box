@@ -48,6 +48,9 @@ namespace BoxBoxBox
         // Optional tether: keeps the player near a point (grabbed, locked jack)
         public Vector3? TetherCenter { get; set; }
         public float TetherRadius { get; set; } = 0.8f;
+        /// <summary>Keeps the player on one side of the tether point (a blocked jack's handle), at least TetherMin behind it.</summary>
+        public float TetherMin { get; set; }
+        public Vector3 TetherSide { get; set; }
 
         CharacterController _cc;
         Vector3 _planar;
@@ -128,6 +131,14 @@ namespace BoxBoxBox
                     delta.x = clamped.x - transform.position.x;
                     delta.z = clamped.z - transform.position.z;
                     _planar *= 0.5f;
+                }
+                if (TetherSide.sqrMagnitude > .01f && Vector3.Dot(off, TetherSide) < TetherMin)
+                {
+                    // Slide along the limit behind the handle, never jump onto it
+                    // and never walk round to the far side of the jack.
+                    Vector3 step = new Vector3(delta.x, 0f, delta.z);
+                    step -= TetherSide * Mathf.Min(0f, Vector3.Dot(step, TetherSide));
+                    delta.x = step.x; delta.z = step.z;
                 }
             }
             var flags = _cc.Move(delta);

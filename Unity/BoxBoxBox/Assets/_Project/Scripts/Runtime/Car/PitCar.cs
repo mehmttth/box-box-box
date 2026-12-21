@@ -40,6 +40,11 @@ namespace BoxBoxBox
         public CarPhase Phase { get; private set; } = CarPhase.Away;
         public bool ExitBlocked { get; private set; }
         public string ExitReason { get; private set; }
+        /// <summary>The jack standing in the exit path, the held one first.</summary>
+        internal FloorJack ExitJack { get; private set; }
+        /// <summary>Every job on the car is finished; only getting it out of the box is left.</summary>
+        internal bool WorkDone => Phase == CarPhase.Stopped && Serviced && WorkBlocker() == null
+            && (WingStop || NewTireCount == 4);
         /// <summary>Tire stop requires a lift. Wing stop requires a seated, intact replacement.</summary>
         public bool Serviced { get; private set; }
         public float FrontLift => _front;
@@ -131,6 +136,18 @@ namespace BoxBoxBox
         // with its nut is safe to drive on and still counts as worn for scoring.
         string ServiceBlocker()
         {
+            string work = WorkBlocker();
+            if (work != null) return work;
+            if (!Serviced) return null; // initial four tight tires must not release the arriving car
+            if (!Down(frontPoint)) return "ÖN KRİKOYU İNDİR";
+            if (!Down(rearPoint)) return "ARKA KRİKOYU İNDİR";
+            if (!JacksDown) return "ARAÇ İNİYOR";
+            if (!JacksClear) return frontPoint && frontPoint.Docked ? "ÖN KRİKOYU ÇEK" : "ARKA KRİKOYU ÇEK";
+            return null;
+        }
+
+        string WorkBlocker()
+        {
             if (FrontWing && FrontWing.Wing && FrontWing.Wing.Damaged) return "ÖN KANAT HASARLI";
             if (FrontWing && !FrontWing.Ready) return FrontWing.Wing ? "ÖN KANAT TAKILIYOR" : "ÖN KANAT EKSİK";
             if (RearWing && !RearWing.Ready) return RearWing.Wing ? "ARKA KANAT TAKILIYOR" : "ARKA KANAT EKSİK";
@@ -141,11 +158,6 @@ namespace BoxBoxBox
                 return "GEVŞEK BİJON VAR";
             }
             if (WingStop && (!Fuel || !Fuel.Full || Fuel.Connected)) return Fuel && Fuel.Connected ? "YAKIT İKMALİ" : "YAKIT GEREKLİ";
-            if (!Serviced) return null; // initial four tight tires must not release the arriving car
-            if (!Down(frontPoint)) return "ÖN KRİKOYU İNDİR";
-            if (!Down(rearPoint)) return "ARKA KRİKOYU İNDİR";
-            if (!JacksDown) return "ARAÇ İNİYOR";
-            if (!JacksClear) return frontPoint && frontPoint.Docked ? "ÖN KRİKOYU ÇEK" : "ARKA KRİKOYU ÇEK";
             return null;
         }
 
@@ -216,6 +228,7 @@ namespace BoxBoxBox
             _frontRaised = _rearRaised = false;
             ExitBlocked = false;
             ExitReason = null;
+            ExitJack = null;
             Serviced = false;
             _distance = -ApproachStart;
             PlaceOnLane();
@@ -277,6 +290,7 @@ namespace BoxBoxBox
                 {
                     if (WingStop) Serviced = FrontWing && FrontWing.Ready;
                     else if (_front > 0.045f || _rear > 0.045f) Serviced = true;
+                    ExitJack = null;
                     ExitReason = ServiceBlocker();
                     bool ready = Serviced && ExitReason == null;
                     if (ready) ExitReason = PathBlocker();
@@ -384,18 +398,28 @@ namespace BoxBoxBox
             int n = Physics.OverlapBoxNonAlloc(center, half, _overlap, rotation, ~0, QueryTriggerInteraction.Ignore);
             // A saturated non-alloc query can omit the very object blocking the exit.
             var hits = n < _overlap.Length ? _overlap : Physics.OverlapBox(center, half, rotation, ~0, QueryTriggerInteraction.Ignore);
+            string reason = null;
             for (int i = 0; i < (hits == _overlap ? n : hits.Length); i++)
             {
                 var c = hits[i];
                 if (c.transform.IsChildOf(transform)) continue;
-                if (c.GetComponentInParent<FloorJack>()) return "YOLDA KRİKO VAR";
-                if (c.GetComponentInParent<PlayerMotor>()) return "YOLDAN ÇEKİL";
-                var t = c.GetComponentInParent<Tire>();
-                if (t && t.State == TireState.Free) return "YOLDA LASTİK VAR";
-                if (c.GetComponentInParent<WheelGun>()) return "YOLDA TABANCA VAR";
-                if (c.GetComponentInParent<FuelCan>()) return "YOLDA YAKIT BİDONU VAR";
-                if (c.GetComponentInParent<PitWing>()) return "YOLDA KANAT VAR";
+                // The player hauling a jack out also stands in the path. Name the
+                // jack in that case, whichever collider the query returns first.
+                var jack = c.GetComponentInParent<FloorJack>();
+                if (jack) { if (!ExitJack || jack.IsGrabbed) ExitJack = jack; }
+                else reason ??= Obstacle(c);
             }
+            return ExitJack ? "YOLDA KRİKO VAR" : reason;
+        }
+
+        static string Obstacle(Collider c)
+        {
+            if (c.GetComponentInParent<PlayerMotor>()) return "YOLDAN ÇEKİL";
+            var t = c.GetComponentInParent<Tire>();
+            if (t && t.State == TireState.Free) return "YOLDA LASTİK VAR";
+            if (c.GetComponentInParent<WheelGun>()) return "YOLDA TABANCA VAR";
+            if (c.GetComponentInParent<FuelCan>()) return "YOLDA YAKIT BİDONU VAR";
+            if (c.GetComponentInParent<PitWing>()) return "YOLDA KANAT VAR";
             return null;
         }
     }

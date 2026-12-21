@@ -1,6 +1,6 @@
 # BOX BOX BOX!
 
-Pilot son virajda, ön kanat kırık. Mühendis telsizden pit çağrısı yapıyor. Garajda birinin yeni kanadı bulması, diğerinin de elindeki üç lastiği düşürmeden yolu açması lazım.
+Pilot son virajda, ön kanat kırık. Mühendis telsizden pit çağrısı yapıyor. Garajda birinin yeni kanadı bulması, diğerinin de elindeki iki lastiği düşürmeden yolu açması lazım.
 
 **BOX BOX BOX!** üç kişilik bir ekibin Unity ile geliştirdiği, birinci şahıs bakış açılı pit stop oyunu. Şu an tek oyunculu bir mekaniker prototipi var. Hedefimiz aynı yarışı pilot, mühendis ve pit ekibi olarak **4–6 kişiyle** oynamak.
 
@@ -15,7 +15,7 @@ Bir antrenman iki araçtan oluşuyor.
 1. **Lastik servisi.** Krikoları yerleştir, aracı kaldır ve bijon tabancasıyla tekerleri sök. Yeni lastikleri takıp sık, ardından aracı indir. En iyi süreye girmek için dört lastiği de değiştirmen gerekiyor.
 2. **Hasar ve yakıt.** İkinci araç hasarlı ön kanatla geliyor. Kanadı değiştir ve yakıt ikmalini tamamla. İlk araçtan sonra aletleri nerede bıraktığın şimdi önem kazanıyor.
 
-İlk denemede tek lastik taşı. Sonra birkaçını üst üste alıp aynı dönüşü yapmayı dene. Taşıma hızından kazandığın süreyi dengeyi korurken geri verebilirsin.
+İlk denemede tek lastik taşı. En fazla iki lastik taşıyabilirsin. İkincisini alıp aynı dönüşü yapmayı dene. Taşıma hızından kazandığın süreyi dengeyi korurken geri verebilirsin.
 
 ## Projeyi çalıştırma
 
@@ -40,7 +40,7 @@ git lfs pull
 | Sol Shift / Space / C veya Sol Ctrl | Koş / zıpla / çömel |
 | E | Hedefteki parçayı veya aleti al, etkileşime gir |
 | Sol tık | Aleti kullan, lastiği tak veya bırak |
-| Q basılı tutup bırak | Tek lastiği veya bijon tabancasını fırlat |
+| Q basılı tutup bırak | Tek lastiği, bijon tabancasını veya yakıt bidonunu fırlat |
 | R | Antrenmanı baştan başlat |
 | Esc | Duraklat veya devam et |
 
@@ -76,7 +76,7 @@ git lfs pull
 
 **Şu an Faz 1 ve 2’yi oyun içinde test ediyoruz.** İki araçlık antrenman oynanabiliyor. İlk iki fazı kapatmak için yeni bir oyuncunun iki aracı da yardım almadan gönderebilmesini ve ikinci pitte yakıt ile kanat işlerini her iki sırayla da tamamlayabilmesini bekliyoruz.
 
-**Sıradaki işler** çoklu lastik taşıma animasyonu ve bidon fırlatma. Ardından lastik dengesi ile bijon tabancasının ısınmasını deneyeceğiz.
+**Sıradaki iş** son oynanış testindeki geri bildirimleri değerlendirmek. Ardından lastik dengesi ile bijon tabancasının ısınmasını deneyeceğiz.
 
 ### Fazlar ve tamamlanma ölçütleri
 
@@ -101,7 +101,7 @@ git lfs pull
 <details>
 <summary><strong>Faz 1 — Karakter ve animasyonlar</strong></summary>
 
-- [ ] Birden fazla lastik taşırken bozulan el ve kol animasyonlarını düzelt.
+- [x] İki lastik taşırken alt lastiği iki elle kavra. Taşımayı iki lastikle sınırla.
 - [x] Kolların anormal uzamasını ve bileklerin bozulmasını gider.
 - [x] Nesneye uzanma, parmak kavrama ve destek eli pozlarını iyileştir.
 - [x] Yerden eşya alırken hafif eğilme ekle.
@@ -122,7 +122,7 @@ git lfs pull
 <details>
 <summary><strong>Faz 2 — Pit mekanikleri ve oyun hissi</strong></summary>
 
-- [ ] Yakıt bidonunu Q ile fırlatmayı ekle ve dar alanlarda dene.
+- [x] Yakıt bidonunu Q ile fırlatmayı ekle ve dar alanlarda dene.
 - [x] Bijon tabancasına çalışma titreşimi ve işlem sonunda kısa geri tepme ekle.
 - [x] Sökme ile sıkmayı hareket ve sesle ayırt edilebilir hâle getir.
 - [x] Krikonun ağırlığını ve hidrolik tepkisini iyileştir. Yönlendirme yardımını koru.
@@ -149,7 +149,7 @@ git lfs pull
 <summary><strong>Faz 3 — Eğlenceli fizik mekanikleri</strong></summary>
 
 - [ ] Bijon tabancasının ısınmasını, uyarısını ve soğumasını dene.
-- [ ] Bir, iki ve üç lastikle dengeyi karşılaştır. İlk denemede hareket hızının katkısını yaklaşık %20 tut.
+- [ ] Tek lastikle ve iki lastikle dengeyi karşılaştır. İlk denemede hareket hızının katkısını yaklaşık %20 tut.
 - [ ] Yağda kayma ve kısa sürede toparlanma ekle.
 - [ ] Tek lastik fırlatma ve havada yakalamayı geliştir. Çoklu istifte fırlatmayı kapalı tut.
 - [ ] Yangın tüpünü, köpüğü ve geri tepmeyi dene.

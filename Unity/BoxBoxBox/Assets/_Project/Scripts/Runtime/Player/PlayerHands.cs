@@ -158,10 +158,12 @@ namespace BoxBoxBox
                 DropTopTire();
             }
 
-            // ---------------- Q throw (single tire, or the gun)
-            bool canThrow = (stack.Count == 1 && !GrabbedJack) || (Gun && !_gunJob && _gunEngage <= 0f);
-            // A right-click cancels the entire Q press, including a simultaneous release.
-            if (input.CancelDown && (Charging || input.ThrowHeld))
+            // A press begun while pouring or carrying a stack cannot arm a
+            // throw as the nozzle detaches or a second tire leaves the hands.
+            bool canThrow = CanThrow;
+            bool blockedPress = input.ThrowHeld && !canThrow &&
+                (Charging || stack.Count > 1 || Placement || (HeldFuel && HeldFuel.Connected));
+            if (blockedPress || (input.CancelDown && (Charging || input.ThrowHeld)))
             {
                 _throwCancelled = true;
                 Charging = false;
@@ -178,7 +180,8 @@ namespace BoxBoxBox
             }
             else if (!canThrow || !input.ThrowHeld) { Charging = false; ThrowCharge = Mathf.MoveTowards(ThrowCharge, 0, dt * 6f); }
             if (!input.ThrowHeld) _throwCancelled = false;
-            stack.ThrowPull = Charging ? ThrowCharge : Mathf.MoveTowards(stack.ThrowPull, 0, dt * 6f);
+            stack.ThrowPull = stack.Count != 1 ? 0f :
+                Charging ? ThrowCharge : Mathf.MoveTowards(stack.ThrowPull, 0, dt * 6f);
             cam.FovOffset = Charging ? -3f * ThrowCharge : 0f;
 
             // Release, loss of aim, dropping the gun and completion all use the same return.
@@ -204,8 +207,16 @@ namespace BoxBoxBox
             motor.SpeedMultiplier = mul;
             motor.AllowJump = !GrabbedJack && _gunEngage <= 0f;
             cam.LookScale = GrabbedJack && !GrabbedJack.Locked ? 0.8f : stack.Count >= 2 ? 0.85f : 1f;
-            motor.TetherCenter = GrabbedJack && GrabbedJack.DockedAt ? GrabbedJack.TetherPoint : null;
-            motor.TetherRadius = 0.85f;
+            // Docked: stay near the lifting point. Steering: stay at the handle,
+            // so a blocked jack never lets the player walk off or climb onto it.
+            var j = GrabbedJack;
+            bool steering = j && !j.DockedAt;
+            motor.TetherCenter = !j ? null : steering ? j.GripPoint : j.TetherPoint;
+            motor.TetherRadius = steering ? j.holdDistance + j.gripSlack : 0.85f;
+            motor.TetherMin = steering ? j.minHoldDistance : 0f;
+            // The handle side (+Z) faces the player: stay on that side.
+            Vector3 side = steering ? j.transform.forward : Vector3.zero; side.y = 0;
+            motor.TetherSide = side.normalized;
         }
 
         // ------------------------------------------------------------ targeting
@@ -262,6 +273,14 @@ namespace BoxBoxBox
 
             if (HeldFuel || GrabbedJack || (HeldWing && found is not WingSocket)) found = null;
             if (found is WingSocket && !HandsFree && !HeldWing) found = null;
+            // Nor may a stray E take off the wing that was just fitted.
+            if (found is WingSocket && !HeldWing && FindCar() && _car.WorkDone) found = null;
+            // A secured wheel needs nothing during the wing stop or once the car
+            // is ready to leave, so it gets neither an outline nor a hint.
+            var wheel = found as WheelHub;
+            if (!wheel && found is Tire mounted) wheel = mounted.MountedOn;
+            if (wheel && wheel.NutTight && wheel.car &&
+                (wheel.car.WingStop || wheel.car.WorkDone || wheel.car.Phase != CarPhase.Stopped)) found = null;
             if (found != Target)
             {
                 if (_lit) _lit.Set(false);
@@ -302,12 +321,23 @@ namespace BoxBoxBox
         enum PrimaryAction { None, Target, DropGun, DropFuel, ReleaseJack }
         PrimaryAction _primary;
 
+        bool CanThrow => Mode switch
+        {
+            HoldMode.Tires => stack.Count == 1 && !Placement,
+            HoldMode.Gun => !_gunJob && _gunEngage <= 0f,
+            HoldMode.Fuel => HeldFuel.CanThrow,
+            _ => false
+        };
+
         void BuildPrompts()
         {
             PrimaryPrompt = Target != null ? Target.GetInteractPrompt(this) : Prompt.None;
+            // The hands are still seating a part: no refusals about something else.
+            if (Placement && !PrimaryPrompt.enabled) PrimaryPrompt = Prompt.None;
             _primary = PrimaryPrompt.IsValid && PrimaryPrompt.enabled ? PrimaryAction.Target : PrimaryAction.None;
             UsePrompt = Prompt.None;
-            ExtraPrompt = Prompt.None;
+            ExtraPrompt = !CanThrow ? Prompt.None :
+                Charging ? new Prompt("SAĞ TIK", "İPTAL") : new Prompt("Q", "FIRLAT");
             switch (Mode)
             {
                 case HoldMode.Jack:
@@ -320,7 +350,6 @@ namespace BoxBoxBox
                         UsePrompt = _gunLatched ? new Prompt("SOL TIK", "BIRAK, TEKRAR BAS", false)
                                                 : new Prompt("SOL TIK", GunTarget.GunAction < 0 ? "SÖK" : "SIK");
                     if (_primary != PrimaryAction.Target) { PrimaryPrompt = new Prompt("E", "TABANCAYI BIRAK"); _primary = PrimaryAction.DropGun; }
-                    ExtraPrompt = Charging ? new Prompt("SAĞ TIK", "İPTAL") : new Prompt("Q", "FIRLAT");
                     break;
                 case HoldMode.Fuel:
                     if (!HeldFuel.Connected)
@@ -336,7 +365,6 @@ namespace BoxBoxBox
                     break;
                 case HoldMode.Tires:
                     UsePrompt = new Prompt("SOL TIK", "BIRAK");
-                    if (stack.Count == 1) ExtraPrompt = Charging ? new Prompt("SAĞ TIK", "İPTAL") : new Prompt("Q", "FIRLAT");
                     break;
             }
 
@@ -353,11 +381,12 @@ namespace BoxBoxBox
                     else if (_primary == PrimaryAction.Target) MainPrompt = PrimaryPrompt;
                     else MainPrompt = Target != null ? Target.GetInteractPrompt(this) : Prompt.None;
                     if (_primary == PrimaryAction.DropGun) AddHint(PrimaryPrompt);
-                    if (!_gunJob && _gunEngage <= 0f) AddHint(ExtraPrompt);
+                    AddHint(ExtraPrompt);
                     break;
                 case HoldMode.Fuel:
                     MainPrompt = UsePrompt;
                     AddHint(PrimaryPrompt);
+                    AddHint(ExtraPrompt);
                     break;
                 case HoldMode.Wing:
                 case HoldMode.Tires:
@@ -458,15 +487,17 @@ namespace BoxBoxBox
         void Throw()
         {
             Charging = false;
-            if ((stack.Count == 1 && !stack.Top.TryPrepareRelease(transform, true)) || (Gun && !Gun.TryPrepareThrow(transform)))
+            float speed = Mathf.Lerp(minThrowSpeed, maxThrowSpeed, ThrowCharge * ThrowCharge);
+            Vector3 dir = (_camT.forward + Vector3.up * 0.12f).normalized;
+            if ((stack.Count == 1 && !stack.Top.TryPrepareRelease(transform, true)) ||
+                (Gun && !Gun.TryPrepareThrow(transform)) ||
+                (HeldFuel && !HeldFuel.TryThrow(transform, motor.Velocity + dir * speed * .8f)))
             {
                 ThrowCharge = 0f;
                 PitStopSession.I?.Warn("FIRLATMAK İÇİN YER AÇ");
                 return;
             }
-            float speed = Mathf.Lerp(minThrowSpeed, maxThrowSpeed, ThrowCharge * ThrowCharge);
             ReachPoint = _camT.position + _camT.forward * 1.25f; ReachTime = Time.time;
-            Vector3 dir = (_camT.forward + Vector3.up * 0.12f).normalized;
             if (stack.Count == 1)
             {
                 var t = stack.RemoveTop();
@@ -482,6 +513,12 @@ namespace BoxBoxBox
                 var g = Gun; Gun = null;
                 g.SetFree(motor.Velocity + dir * speed * 0.8f, Random.insideUnitSphere * 8f);
                 Sfx.Play(SfxId.Whoosh, g.transform.position, 0.5f, 1.2f);
+            }
+            else if (HeldFuel)
+            {
+                Sfx.Play(SfxId.Whoosh, HeldFuel.transform.position, .5f, 1f);
+                HeldFuel = null;
+                cam.AddKick(new Vector3(1.6f, 0f, 0f));
             }
             ThrowCharge = 0;
         }
@@ -567,7 +604,7 @@ namespace BoxBoxBox
             float bob = Mathf.Sin(motor.StepPhase * 2f) * .008f * Mathf.Clamp01(motor.Velocity.magnitude / 4f);
             if (HeldFuel)
             {
-                HeldFuel.Pose(_camT, bob, dt);
+                HeldFuel.Pose(_camT, bob, dt, Charging ? ThrowCharge : 0f);
                 return;
             }
             if (HeldWing)
@@ -660,6 +697,8 @@ namespace BoxBoxBox
             GrabbedJack.OnReleased();
             GrabbedJack = null;
             motor.TetherCenter = null;
+            motor.TetherMin = 0f;
+            motor.TetherSide = Vector3.zero;
         }
 
         /// <summary>Drop everything (reset).</summary>

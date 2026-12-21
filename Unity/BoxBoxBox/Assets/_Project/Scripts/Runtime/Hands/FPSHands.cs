@@ -45,6 +45,10 @@ namespace BoxBoxBox
             public Vector3 restGripPosInCam;
             public Vector3 palmInGrip;      // palm normal in grip space (from the rest pose: palm down)
             public bool left;
+            public Component part;          // what this hand holds
+            public float t = 1f;            // 0 reaching .. 1 seated on that part
+            public bool switching;          // from one tire to another
+            public Vector3 release;
         }
 
         Hand _l, _r;
@@ -52,12 +56,10 @@ namespace BoxBoxBox
         bool _ready;
         Transform _gunGripR;
         WheelGun _gunCached;
-        Component _lastPart;
         bool _wasPlacing;
         float _jackOrder = 1f;
         bool _jackTipOnLeft;
-        float _modeT = 1f;
-        Vector3 _releaseMotion;
+        float _lowGrip;
 
         void Start()
         {
@@ -163,37 +165,36 @@ namespace BoxBoxBox
             _sway = Vector2.Lerp(_sway, new Vector2(-look.x, -look.y) * (swayFromLook / dt), 1f - Mathf.Exp(-10f * dt));
             _sway = Vector2.ClampMagnitude(_sway, .05f);
 
-            // Transferring ownership to a socket must not restart the grip pose.
-            Component part = hands.Placement;
-            if (!part) part = hands.Mode switch
+            Component held = hands.Mode switch
             {
                 HoldMode.Wing => hands.HeldWing,
                 HoldMode.Fuel => hands.HeldFuel,
+                // Both hands support the bottom tire of a stack.
                 HoldMode.Tires => hands.stack.Tires[0],
                 HoldMode.Gun => hands.Gun,
                 HoldMode.Jack => hands.GrabbedJack,
                 _ => null
             };
-            if (part != _lastPart)
-            {
-                _lastPart = part;
-                _modeT = 0f;
-                _l.start = _l.pos;
-                _r.start = _r.pos;
-                Vector3 centre = (_l.pos + _r.pos) * .5f;
-                _releaseMotion = _wasPlacing ? Vector3.zero
-                    : Vector3.ClampMagnitude(cam.InverseTransformPoint(hands.ReachPoint) - centre, .16f);
-            }
+            // Transferring ownership to a socket must not restart the grip pose.
+            // While the top tire travels, only the right hand goes with it: the
+            // left one never lets go of the tire that is still being carried.
+            Component right = hands.Placement ? hands.Placement : held;
+            bool oneHanded = hands.Placement is Tire && held is Tire;
+            Component left = oneHanded ? held : right;
+            Vector3 centre = (_l.pos + _r.pos) * .5f;
+            Grab(_l, left, centre, dt);
+            Grab(_r, right, centre, dt);
             _wasPlacing = hands.Placement;
-            float duration = !part ? .22f : part is PitWing ? .085f : part is Tire ? .09f : .13f;
-            _modeT = !part && hands.ReachTime < 0f ? 1f : Mathf.Min(1f, _modeT + dt / duration);
+            bool stacked = held is Tire && !hands.Placement && hands.TireCount >= 2;
+            _lowGrip = Mathf.MoveTowards(_lowGrip, stacked ? 1f : 0f, dt / .16f);
 
-            Targets(part, out var pl, out var nl, out var pr, out var nr, out int poseL, out int poseR);
-            if (part)
+            Targets(right, out var pl, out var nl, out var pr, out var nr, out int poseL, out int poseR);
+            if (left != right) Targets(left, out pl, out nl, out _, out _, out poseL, out _);
+            if (right)
             {
                 // Lead with the right hand. The support fingers close a beat later.
-                if (_modeT < .85f) poseL = poseSet.IndexOf("reach");
-                if (_modeT < .68f) poseR = poseSet.IndexOf("reach");
+                if (_l.t < .85f) poseL = poseSet.IndexOf("reach");
+                if (_r.t < .68f) poseR = poseSet.IndexOf("reach");
             }
             else
             {
@@ -201,10 +202,27 @@ namespace BoxBoxBox
                 Vector3 sway = cam.right * _sway.x + cam.up * (_sway.y + bob - hiddenDrop);
                 pl += sway;
                 pr += sway;
-                if (_modeT < .8f) poseL = poseR = poseSet.IndexOf("release");
+                if (_r.t < .8f) poseL = poseR = poseSet.IndexOf("release");
             }
-            Drive(_l, pl, nl, poseL, shoulderL, part, dt);
-            Drive(_r, pr, nr, poseR, shoulderR, part, dt);
+            Drive(_l, pl, nl, poseL, shoulderL, dt);
+            Drive(_r, pr, nr, poseR, shoulderR, dt);
+        }
+
+        void Grab(Hand h, Component part, Vector3 centre, float dt)
+        {
+            if (part != h.part)
+            {
+                h.switching = part is Tire && h.part is Tire;
+                h.part = part;
+                h.t = 0f;
+                h.start = h.pos;
+                h.release = _wasPlacing ? Vector3.zero
+                    : Vector3.ClampMagnitude(cam.InverseTransformPoint(hands.ReachPoint) - centre, .16f);
+            }
+            // Reach for the outgoing tire, then ease back to the single tire.
+            float duration = !part ? .22f : h.switching && !hands.Placement ? .15f
+                : part is PitWing ? .085f : part is Tire ? .09f : .13f;
+            h.t = !part && hands.ReachTime < 0f ? 1f : Mathf.Min(1f, h.t + dt / duration);
         }
 
         // A distant grip can be beyond an arm's length even inside interaction range.
@@ -222,23 +240,24 @@ namespace BoxBoxBox
             return ray * (along + Mathf.Sqrt(chord));
         }
 
-        void Drive(Hand h, Vector3 position, Vector3 palm, int pose, Vector3 shoulder, Component part, float dt)
+        void Drive(Hand h, Vector3 position, Vector3 palm, int pose, Vector3 shoulder, float dt)
         {
+            Component part = h.part;
             float side = h.left ? -1f : 1f;
             Vector3 target = cam.InverseTransformPoint(position);
             shoulder += new Vector3(side * .04f, -.035f, .155f);
             if (part)
             {
-                float grab = Mathf.SmoothStep(0f, 1f, _modeT);
+                float grab = Mathf.SmoothStep(0f, 1f, h.t);
                 // Leave space for the elbows to exit the frame on high grips.
                 float depth = part is FloorJack ? .54f : !h.left && part is FuelCan ? .58f : .625f;
                 h.pos = Vector3.Lerp(h.start, ReachableGrip(target, shoulder, depth), grab);
             }
             else
             {
-                float open = Mathf.SmoothStep(0f, 1f, _modeT / .38f);
-                float lower = Mathf.SmoothStep(0f, 1f, (_modeT - .15f) / .85f);
-                Vector3 release = h.start + (_releaseMotion + Vector3.right * (side * .045f)) * open;
+                float open = Mathf.SmoothStep(0f, 1f, h.t / .38f);
+                float lower = Mathf.SmoothStep(0f, 1f, (h.t - .15f) / .85f);
+                Vector3 release = h.start + (h.release + Vector3.right * (side * .045f)) * open;
                 h.pos = Vector3.Lerp(release, target, lower);
             }
 
@@ -272,7 +291,7 @@ namespace BoxBoxBox
 
             var rots = poseSet.poses[pose].rotations;
             float pk = 1f - Mathf.Exp(-(part ? 32f : 23f) * dt);
-            bool holding = part && _modeT >= (h.left ? .85f : .68f);
+            bool holding = part && h.t >= (h.left ? .85f : .68f);
             Vector3 curl = FingerCurl(part, h.left);
             Vector3 triggerCurl = part is WheelGun gun && !h.left ? TriggerCurl(gun, position) : curl;
             for (int i = 0; i < h.joints.Count; i++)
@@ -312,7 +331,8 @@ namespace BoxBoxBox
         // Joint angles in degrees from the knuckle to the fingertip.
         static Vector3 FingerCurl(Component part, bool left) => part switch
         {
-            FuelCan when left => new Vector3(12f, 31f, 29f),
+            // Wrap the lower corner so the weight rests in the palm.
+            FuelCan when left => new Vector3(34f, 52f, 41f),
             FuelCan => new Vector3(55f, 76f, 57f),
             WheelGun when left => new Vector3(32f, 52f, 39f),
             WheelGun => new Vector3(51f, 72f, 55f),
@@ -373,10 +393,15 @@ namespace BoxBoxBox
                     // Follow the shoulder of the tread from the top of a flat
                     // tire to the near edge as it turns upright on the hub.
                     float upright = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.18f, .76f, Vector3.Dot(axle, cam.forward)));
-                    Vector3 edge = axle * Mathf.Lerp(.116f, -.096f, upright);
-                    Vector3 inward = axle * Mathf.Lerp(-.47f, .34f, upright);
-                    pl = c - right * .327f + edge;
-                    pr = c + right * .327f + edge;
+                    // Slide around the near sides of the bottom tread as a
+                    // pair forms. Keep the gloves below the seam between tires.
+                    float wrap = Mathf.SmoothStep(0f, 1f, _lowGrip) * (1f - upright);
+                    Vector3 near = Vector3.Cross(axle, right) * wrap;
+                    Vector3 edge = axle * Mathf.Lerp(.116f - .008f * wrap, -.096f, upright) + near * .115f;
+                    Vector3 inward = axle * Mathf.Lerp(-.47f + .26f * wrap, .34f, upright) - near * .36f;
+                    float radius = Mathf.Lerp(.327f, .336f, wrap);
+                    pl = c - right * radius + edge;
+                    pr = c + right * radius + edge;
                     nl = (right + inward).normalized;
                     nr = (-right + inward).normalized;
                     poseL = poseR = grip;
@@ -449,9 +474,9 @@ namespace BoxBoxBox
                     Vector3 axis = cam.InverseTransformDirection(along);
                     Vector3 view = cam.InverseTransformPoint(centre);
                     float spread = axis.x - axis.z * view.x / Mathf.Max(.2f, view.z);
-                    if (Mathf.Abs(spread) > .12f || _modeT < 1f) _jackTipOnLeft = spread < 0f;
+                    if (Mathf.Abs(spread) > .12f || _r.t < 1f) _jackTipOnLeft = spread < 0f;
                     float order = _jackTipOnLeft ? -1f : 1f;
-                    _jackOrder = _modeT < 1f ? order : Mathf.MoveTowards(_jackOrder, order, Time.deltaTime * 22f);
+                    _jackOrder = _r.t < 1f ? order : Mathf.MoveTowards(_jackOrder, order, Time.deltaTime * 22f);
                     Vector3 side = Vector3.ProjectOnPlane(cam.right, along).normalized;
                     Vector3 span = along * (.143f * _jackOrder) + side * .018f;
                     pl = centre - span;

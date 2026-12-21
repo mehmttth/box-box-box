@@ -350,8 +350,10 @@ namespace BoxBoxBox
             SetJack(_jackF, _jackFText, car.frontPoint, "ÖN KRİKO");
             SetJack(_jackR, _jackRText, car.rearPoint, "ARKA KRİKO");
             int n = session.LiveNewTires;
-            _statusFoot.text = car.ExitReason ?? (car.WingStop ? (car.Phase == CarPhase.Arriving || car.Phase == CarPhase.Away ? "İKİNCİ ARAÇ" : "SERVİS HAZIR") : $"YENİ LASTİK {n}/4");
-            _statusFoot.color = car.ExitReason != null ? UIKit.Orange : n == 4 ? UIKit.Green : UIKit.Grey;
+            // A blocked exit is announced by the banner alone.
+            string reason = car.ExitBlocked ? null : car.ExitReason;
+            _statusFoot.text = reason ?? (car.WingStop ? (car.Phase == CarPhase.Arriving || car.Phase == CarPhase.Away ? "İKİNCİ ARAÇ" : "SERVİS HAZIR") : $"YENİ LASTİK {n}/4");
+            _statusFoot.color = reason != null ? UIKit.Orange : n == 4 ? UIKit.Green : UIKit.Grey;
         }
 
         void SetJack(Image img, Text t, JackPoint p, string name)
@@ -372,7 +374,7 @@ namespace BoxBoxBox
         {
             bool target = hands.MainPrompt.IsValid && hands.Mode != HoldMode.Jack && (hands.Target != null || hands.HeldFuel);
             var ring = _crossRing.color; ring.a = Mathf.MoveTowards(ring.a, target ? 0.75f : 0f, Time.deltaTime * 6f); _crossRing.color = ring;
-            _crossDot.color = new Color(1, 1, 1, hands.TireCount >= 3 ? 0.35f : 0.9f);
+            _crossDot.color = new Color(1, 1, 1, hands.TireCount >= TireStack.MaxTires ? 0.35f : 0.9f);
 
             _charge.gameObject.SetActive(hands.Charging);
             _charge.fillAmount = hands.ThrowCharge;
@@ -397,14 +399,20 @@ namespace BoxBoxBox
             }
         }
 
+        float _nutLeft = -9f;   // finish time of the job whose notice was dismissed
+
         void UpdateNut()
         {
             // "BİJON SÖKÜLDÜ / SIKILDI" for a moment after a job finishes
             var car = session.car;
-            float bestT = -9f; int job = 0;
-            foreach (var hb in car.hubs) if (hb && hb.LastJobTime > bestT) { bestT = hb.LastJobTime; job = hb.LastJob; }
+            float bestT = -9f; int job = 0; WheelHub finished = null;
+            foreach (var hb in car.hubs) if (hb && hb.LastJobTime > bestT) { bestT = hb.LastJobTime; job = hb.LastJob; finished = hb; }
+            // The notice belongs to that wheel. Drop it for good once the player
+            // turns away or aims the gun at another one.
+            if (finished && ((hands.GunTarget && hands.GunTarget != finished) ||
+                Vector3.Angle(cam.transform.forward, finished.NutPosition - cam.transform.position) > 45f)) _nutLeft = bestT;
             float age = Time.time - bestT;
-            bool done = age < 1.1f;
+            bool done = age < 1.1f && bestT != _nutLeft;
             _nutDone.gameObject.SetActive(done);
             if (done)
             {

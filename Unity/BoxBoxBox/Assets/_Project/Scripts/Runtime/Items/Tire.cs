@@ -227,7 +227,7 @@ namespace BoxBoxBox
             if (State == TireState.Carried) return Prompt.None;
             if (hands.HoldsGun) return new Prompt("E", "ELLERİN DOLU", false);
             if (hands.GrabbedJack) return Prompt.None;
-            if (!hands.CanTakeTire) return new Prompt("E", "EN FAZLA 3 LASTİK", false);
+            if (!hands.CanTakeTire) return new Prompt("E", $"EN FAZLA {TireStack.MaxTires} LASTİK", false);
             if (IsAirborne) return new Prompt("E", "YAKALA");
             return new Prompt("E", IsWorn ? "ESKİ LASTİĞİ AL" : "YENİ LASTİĞİ AL");
         }

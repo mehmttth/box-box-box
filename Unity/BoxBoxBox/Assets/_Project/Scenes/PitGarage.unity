@@ -3451,8 +3451,7 @@ MonoBehaviour:
   baseOffset: {x: 0, y: -0.52, z: 0.62}
   baseByCount:
   - {x: 0, y: -0.42, z: 0.66}
-  - {x: 0, y: -0.7, z: 0.66}
-  - {x: 0, y: -0.74, z: 0.63}
+  - {x: 0, y: -0.42, z: 0.63}
   tireThickness: 0.32
   singleTireLift: 0
   attachTime: 0.24
@@ -3460,12 +3459,10 @@ MonoBehaviour:
   - 0
   - 0
   - 2.2
-  - 5.2
   handHold:
   - 0
   - 9
   - 6.5
-  - 3.6
   damping: 2.4
   accelCoupling: 0.085
   turnCoupling: 0.0016

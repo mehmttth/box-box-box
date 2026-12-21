@@ -126,7 +126,9 @@ namespace BoxBoxBox
                     break;
                 case SessionPhase.Service:
                     PitTime += Time.deltaTime;
-                    if (car.ExitBlocked && Time.unscaledTime - NoticeTime > 2.5f)
+                    // The banner is the only exit warning: let the last completion
+                    // notice be read, then keep the reason up without fading.
+                    if (car.ExitBlocked && Time.unscaledTime - NoticeTime > 1.4f)
                     {
                         Warn(car.ExitReason);
                         _exitWarning = true;

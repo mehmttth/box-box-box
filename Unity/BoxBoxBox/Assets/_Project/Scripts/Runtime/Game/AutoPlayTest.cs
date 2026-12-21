@@ -268,12 +268,20 @@ namespace BoxBoxBox
             Check(H.TireCount == 0, "tek lastik Q ile firlatildi");
         }
 
+        RackSlot NextRackSlot()
+        {
+            // The upper shelf can occlude a lower wheel when aiming up close.
+            RackSlot next = null;
+            foreach (var slot in S.rackSlots)
+                if (slot && slot.Tire && (!next || slot.transform.position.y > next.transform.position.y)) next = slot;
+            return next;
+        }
+
         IEnumerator TakeFromRack(int count)
         {
             for (int n = 0; n < count; n++)
             {
-                RackSlot rs = null;
-                foreach (var r in S.rackSlots) if (r && r.Tire) { rs = r; break; }
+                var rs = NextRackSlot();
                 if (rs == null) { Check(false, "rafta lastik kaldi"); yield break; }
                 Vector3 p = rs.Tire.transform.position;
                 yield return Route(rs.transform.position + new Vector3(-1.0f, 0, 0));
@@ -433,7 +441,7 @@ namespace BoxBoxBox
             yield return FullRound(frontFirst: false, extended: false);
             yield return Results("tur2");
 
-            // ---- carrying 1 / 2 / 3, balance, topple
+            // ---- two-tire capacity, balance, topple
             Log("== istif testi");
             yield return Press(v => _in.reset = v);
             yield return new WaitForSeconds(0.8f);
@@ -443,14 +451,23 @@ namespace BoxBoxBox
             yield return TakeFromRack(1);
             yield return TurnTo(Yaw, 0f, 0.2f);
             yield return Shot("tasima_2");
-            yield return TakeFromRack(1);
+            Check(H.TireCount == 2 && !H.CanTakeTire, "iki lastikle eller dolu");
+            var thirdSlot = NextRackSlot();
+            Check(thirdSlot, "rafta ucuncu lastik var");
+            if (thirdSlot)
+            {
+                var third = thirdSlot.Tire;
+                yield return Route(thirdSlot.transform.position + Vector3.left);
+                yield return AimSmooth(third.transform.position);
+                bool refused = H.Target as Tire == third && !H.PrimaryPrompt.enabled;
+                yield return E();
+                Check(refused && thirdSlot.Tire == third && H.TireCount == 2, "ucuncu lastik rafta kaldi");
+            }
             yield return TurnTo(Yaw, 0f, 0.2f);
-            yield return Shot("tasima_3");
-            Check(H.TireCount == 3, "uc lastik tasiniyor");
             // walk carefully a few metres: should hold
             Vector3 start = M.transform.position;
             yield return Walk(start + new Vector3(0, 0, 2.2f), 0.3f, 5f, true, 0.6f);
-            Check(H.TireCount == 3, "uc lastikle yavas yurume: istif ayakta");
+            Check(H.TireCount == 2, "iki lastikle yavas yurume: istif ayakta");
             // sprint and swerve: should topple
             float tt = 0; _in.sprint = true;
             while (H.TireCount > 0 && tt < 6f)

@@ -38,6 +38,27 @@ namespace BoxBoxBox
         [Range(0f, 1f)] public float assistStrength = 0.95f;
         [Range(0.25f, 1f)] public float assistRange = 0.78f;
 
+        [Header("Cart steering (held, not under the car)")]
+        [Tooltip("Handle end in front of the player's feet, metres.")]
+        public float holdDistance = 0.5f;
+        [Tooltip("Handle end above the floor, metres.")]
+        public float holdHeight = 0.98f;
+        [Tooltip("Seconds for the heading to catch up with the camera yaw.")]
+        [Range(0.02f, 0.3f)] public float turnSmoothing = 0.1f;
+        [Tooltip("Fastest heading change in degrees per second, even on a flick.")]
+        public float maxTurnRate = 720f;
+        [Tooltip("Seconds for the body to swing round to the heading.")]
+        [Range(0.02f, 0.3f)] public float bodyTurnTime = 0.07f;
+        [Tooltip("Seconds for the handle to catch up with the hands.")]
+        [Range(0.02f, 0.3f)] public float followSmoothing = 0.08f;
+        [Tooltip("How directly the velocity follows the target (higher: tighter, lower: heavier).")]
+        public float controlResponse = 26f;
+        public float maxDragSpeed = 6.5f;
+        [Tooltip("How far the player may get from the handle when the jack is blocked.")]
+        public float gripSlack = 0.28f;
+        [Tooltip("The player cannot walk closer than this to a blocked handle.")]
+        public float minHoldDistance = 0.32f;
+
         public float Lift01 { get; private set; }
         public bool IsGrabbed => Holder != null;
         public PlayerHands Holder { get; private set; }
@@ -77,7 +98,6 @@ namespace BoxBoxBox
         float _dockBlend;
         Vector3 _dockFromPos; Quaternion _dockFromRot;
         AudioSource _rollLoop;
-        Vector3 _prevVel;
         Collider[] _carColliders;
         bool _ignoringCar;
         float _armMax;                      // lift-arm angle at full travel for the current dock
@@ -87,6 +107,11 @@ namespace BoxBoxBox
 
         /// <summary>Fixed point the holder is tethered to while the jack is locked (does not move with pumping).</summary>
         public Vector3 TetherPoint => _tetherPoint;
+
+        float _heading;     // smoothed yaw the cart is steered towards
+        Vector3 HeadingForward => Quaternion.Euler(0f, _heading, 0f) * Vector3.forward;
+        /// <summary>Where the hands hold the handle end while steering.</summary>
+        public Vector3 HoldPoint => Holder.transform.position + HeadingForward * holdDistance + Vector3.up * holdHeight;
 
         void Awake()
         {
@@ -175,10 +200,14 @@ namespace BoxBoxBox
         public void OnGrabbed(PlayerHands h)
         {
             Holder = h;
-            _prevVel = body.isKinematic ? Vector3.zero : Flat3(body.linearVelocity);
+            IgnoreHolder(h, true);
+            Rolling(true);
+            // Start from where the handle already is, so taking hold moves nothing.
+            Vector3 toGrip = Flat3(GripPoint - h.transform.position);
+            _heading = toGrip.sqrMagnitude > .01f ? Mathf.Atan2(toGrip.x, toGrip.z) * Mathf.Rad2Deg : h.transform.eulerAngles.y;
             Sfx.Play(SfxId.MetalClank, GripPoint, .35f, 1.4f);
         }
-        public void OnReleased() { Holder = null; _pressing = false; }
+        public void OnReleased() { IgnoreHolder(Holder, false); Rolling(false); Holder = null; _pressing = false; }
 
         /// <summary>LMB prompt while holding the handle.</summary>
         public Prompt UsePrompt
@@ -187,6 +216,17 @@ namespace BoxBoxBox
             {
                 if (Lowering) return new Prompt("SOL TIK", "İNİYOR", false);
                 if (Lift01 >= 0.995f) return new Prompt("SOL TIK", "İNDİR");
+                // Once the car is ready to go, the only job left is hauling the jack out.
+                var car = PitStopSession.I ? PitStopSession.I.car : null;
+                if (car && DockedAt && car.JacksDown && car.WorkDone) return new Prompt("S", "KRİKOYU GERİ ÇEK");
+                if (car && !DockedAt && car.ExitJack == this)
+                {
+                    // Backing up clears the tail. In front of the car the way out is sideways.
+                    bool behind = Holder && Vector3.Dot(transform.position - car.transform.position, car.transform.forward) < 0f
+                        && Vector3.Dot(Holder.transform.forward, car.transform.forward) > .5f;
+                    return behind ? new Prompt("S", "KRİKOYU GERİ ÇEK") : new Prompt("WASD", "KRİKOYU YOLDAN ÇIKAR");
+                }
+                if (car && !DockedAt && (car.WorkDone || car.Phase == CarPhase.Leaving)) return Prompt.None;
                 if (DockedAt == null) return new Prompt("SOL TIK", "ARACIN ALTINA YERLEŞTİR", false);
                 return new Prompt("SOL TIK", Lift01 > .005f && !_pressing
                     ? "TIKLA İNDİR · BASILI TUT KALDIR" : "BASILI TUT · KALDIR");
@@ -272,72 +312,135 @@ namespace BoxBoxBox
                 if (Holder == null || DockedAt == null) return;
             }
 
-            if (Holder != null && !Locked)
+            if (Holder != null && !Locked) Steer(dt);
+        }
+
+        // Shopping-cart steering. The handle end is the reference point: it is
+        // carried by the hands at a fixed spot in front of the player, and the
+        // body turns around it towards the player's heading. Only the camera
+        // yaw counts, so looking up or down and walking backwards change nothing.
+        void Steer(float dt)
+        {
+            // The heading eases after the camera and never turns faster than
+            // the arms could swing the jack, so the handle stays on an arc in
+            // front of the player even on a fast flick.
+            float yaw = Holder.transform.eulerAngles.y;
+            float turn = Mathf.DeltaAngle(_heading, yaw) * (1f - Mathf.Exp(-dt / Mathf.Max(.01f, turnSmoothing)));
+            turn = Mathf.Clamp(turn, -maxTurnRate * dt, maxTurnRate * dt);
+            _heading += turn;
+
+            Vector3 dir = -HeadingForward;                  // the handle side (+Z) faces the player
+            JackPoint guide = null;
+            float weight = 0f;
+            if (assistStrength > 0f && Down && _car && _car.Phase == CarPhase.Stopped)
             {
-                // rigid two-hand hold: the handle only pitches, so the jack sits in
-                // front of the player and points where they face; the angular
-                // spring below makes the body swing in late on turns (weight).
-                Vector3 g = Holder.JackAnchor;
-                Vector3 pivot = handle.position;
-                float elevRad = Mathf.Clamp(_handleElev, 5f, 80f) * Mathf.Deg2Rad;
-                float reach = _gripLocal.magnitude * Mathf.Cos(elevRad);
-                Vector3 toG = g - pivot; toG.y = 0;
-                float dist = toG.magnitude;
-                Vector3 dir = -Flat(Holder.transform.forward);
-                JackPoint guide = null;
-                float weight = 0f;
-                if (assistStrength > 0f && Down && _car && _car.Phase == CarPhase.Stopped)
+                foreach (var point in _points)
                 {
-                    foreach (var point in _points)
-                    {
-                        if (!CanPushInto(point)) continue;
-                        float distance = Flat3(point.transform.position - saddle.position).magnitude;
-                        if (distance >= assistRange) continue;
-                        guide = point;
-                        float near = Mathf.InverseLerp(assistRange, Mathf.Min(snapRange + 0.18f, assistRange * 0.6f), distance);
-                        weight = assistStrength * Mathf.SmoothStep(0f, 1f, near);
-                        dir = Vector3.Slerp(dir, -Flat(point.DockForward), weight);
-                        break;
-                    }
+                    if (!CanPushInto(point)) continue;
+                    float distance = Flat3(point.transform.position - saddle.position).magnitude;
+                    if (distance >= assistRange) continue;
+                    guide = point;
+                    float near = Mathf.InverseLerp(assistRange, Mathf.Min(snapRange + 0.18f, assistRange * 0.6f), distance);
+                    weight = assistStrength * Mathf.SmoothStep(0f, 1f, near);
+                    dir = Vector3.Slerp(dir, -Flat(point.DockForward), weight);
+                    break;
                 }
-                Vector3 targetPivot = g - dir * reach;
-                Vector3 err = targetPivot - pivot; err.y = 0;
-
-                Vector3 v = body.linearVelocity;
-                Vector3 want = Vector3.ClampMagnitude(err * 9f, 5.5f);
-                if (guide)
-                {
-                    // Steer the saddle onto the lifting axis through the existing
-                    // velocity spring. Slow down near the socket to let yaw catch up.
-                    Vector3 inward = Flat(guide.DockForward);
-                    Vector3 toPoint = Flat3(guide.transform.position - saddle.position);
-                    float along = Vector3.Dot(toPoint, inward);
-                    Vector3 side = toPoint - inward * along;
-                    float advance = Mathf.Clamp(Vector3.Dot(want, inward), 0.5f * GameInput.I.Move.y, 2.5f);
-                    var guided = Vector3.ClampMagnitude(side * 7f, 1.55f) + inward * Mathf.Clamp(along * 5f, 0f, advance);
-                    want = Vector3.Lerp(want, guided, weight);
-                }
-                // Build momentum on the move, keep the original quick final approach.
-                float response = 1f - Mathf.Exp(-Mathf.Lerp(24f, 35f, weight) * dt);
-                v.x = Mathf.Lerp(v.x, want.x, response);
-                v.z = Mathf.Lerp(v.z, want.z, response);
-                body.linearVelocity = v;
-
-                // yaw: the handle side (+Z) faces the player
-                float yawErr = Vector3.SignedAngle(Flat(transform.forward), dir, Vector3.up);
-                Vector3 av = body.angularVelocity;
-                av.y = Mathf.Lerp(av.y, Mathf.Clamp(yawErr * Mathf.Deg2Rad * 5.5f, -3.5f, 3.5f), 0.35f);
-                body.angularVelocity = av;
-
-                // weight transfer feel on sudden direction changes
-                Vector3 dv = Vector3.ClampMagnitude(Flat3(v) - _prevVel, 1.3f);
-                if (dv.sqrMagnitude > .09f)
-                    Holder.Cam.AddKick(new Vector3(-dv.magnitude * .17f, 0, -Vector3.Dot(dv, Holder.transform.right) * .32f));
-                _prevVel = Flat3(v);
-
-                // too far (stuck behind something): let go
-                if (dist > 1.6f) Holder.ReleaseJack();
             }
+
+            // Yaw towards the heading. A wall or the car simply stops the body;
+            // the spring brings it back once the obstacle is gone.
+            float yawErr = Vector3.SignedAngle(Flat(transform.forward), dir, Vector3.up);
+            float spin = Mathf.Clamp(yawErr / Mathf.Max(.02f, bodyTurnTime), -maxTurnRate * 1.5f, maxTurnRate * 1.5f) * Mathf.Deg2Rad;
+
+            // Velocity the grip needs to stay in the hands: the player's own
+            // motion plus a short catch-up. The body velocity is what makes the
+            // grip move that way while the jack spins about it.
+            Vector3 grip = Flat3(GripPoint);
+            Vector3 error = Flat3(HoldPoint) - grip;
+            // The hold point also swings round with the heading: lead it.
+            Vector3 swing = Vector3.Cross(Vector3.up * (turn / dt * Mathf.Deg2Rad), HeadingForward * holdDistance);
+            Vector3 gripVelocity = Flat3(Holder.motor.Velocity) + swing + error / Mathf.Max(.02f, followSmoothing);
+            gripVelocity = Vector3.ClampMagnitude(gripVelocity, maxDragSpeed);
+            Vector3 lever = grip - Flat3(body.worldCenterOfMass);
+            Vector3 want = gripVelocity - Vector3.Cross(Vector3.up * spin, lever);
+            if (guide)
+            {
+                // Steer the saddle onto the lifting axis. Slow down near the
+                // socket to let the yaw catch up.
+                Vector3 inward = Flat(guide.DockForward);
+                Vector3 toPoint = Flat3(guide.transform.position - saddle.position);
+                float along = Vector3.Dot(toPoint, inward);
+                Vector3 side = toPoint - inward * along;
+                float advance = Mathf.Clamp(Vector3.Dot(want, inward), 0.5f * GameInput.I.Move.y, 2.5f);
+                var guided = Vector3.ClampMagnitude(side * 7f, 1.55f) + inward * Mathf.Clamp(along * 5f, 0f, advance);
+                want = Vector3.Lerp(want, guided, weight);
+            }
+
+            // Walls, cabinets and the car stop the jack: no driving into them.
+            // The tether in PlayerHands then keeps the player at the handle.
+            want = Unblocked(want, dt);
+
+            // Mostly direct control, with a little lag left as weight.
+            float response = 1f - Mathf.Exp(-Mathf.Lerp(controlResponse, 35f, weight) * dt);
+            Vector3 v = body.linearVelocity;
+            v.x = Mathf.Lerp(v.x, want.x, response);
+            v.z = Mathf.Lerp(v.z, want.z, response);
+            body.linearVelocity = v;
+            Vector3 av = body.angularVelocity;
+            av.y = Mathf.Lerp(av.y, spin, response);
+            body.angularVelocity = av;
+
+            // stuck far behind something: let go
+            if (error.magnitude > 1.6f) Holder.ReleaseJack();
+        }
+
+        Vector3 Unblocked(Vector3 velocity, float dt)
+        {
+            float speed = velocity.magnitude;
+            if (speed < 1e-3f) return velocity;
+            foreach (var hit in body.SweepTestAll(velocity / speed, speed * dt + .03f, QueryTriggerInteraction.Ignore))
+            {
+                var other = hit.collider;
+                // A sweep that starts in contact reports the reverse of its own
+                // direction, not the surface. Leave that case to the solver.
+                if (!other || other.isTrigger || hit.distance <= 0f) continue;
+                if (Mathf.Abs(hit.normal.y) > .7f) continue;                                   // floor and seams
+                if (other.attachedRigidbody && !other.attachedRigidbody.isKinematic) continue; // loose parts get shoved
+                if (Holder && other.transform.IsChildOf(Holder.transform)) continue;
+                if (_ignoringCar && _carColliders != null && System.Array.IndexOf(_carColliders, other) >= 0) continue;
+                Vector3 normal = Flat3(hit.normal).normalized;
+                float into = Vector3.Dot(velocity, normal);
+                if (into < 0f) velocity -= normal * into;
+            }
+            return velocity;
+        }
+
+        // Rollers on a smooth floor: while steered, the frame does not scrub.
+        // The original material comes back on release so a parked jack stays put.
+        static PhysicsMaterial _rolling;
+        PhysicsMaterial[] _materials;
+        void Rolling(bool on)
+        {
+            _rolling ??= new PhysicsMaterial("JackRolling")
+            {
+                dynamicFriction = .02f, staticFriction = .02f,
+                frictionCombine = PhysicsMaterialCombine.Minimum, bounceCombine = PhysicsMaterialCombine.Minimum
+            };
+            if (_materials == null)
+            {
+                _materials = new PhysicsMaterial[colliders.Length];
+                for (int i = 0; i < colliders.Length; i++) if (colliders[i]) _materials[i] = colliders[i].sharedMaterial;
+            }
+            for (int i = 0; i < colliders.Length; i++)
+                if (colliders[i] && !colliders[i].isTrigger) colliders[i].sharedMaterial = on ? _rolling : _materials[i];
+        }
+
+        // The hands hold the handle: the mechanic's capsule neither blocks the
+        // jack nor steps up onto its frame. The tether keeps the two apart.
+        void IgnoreHolder(PlayerHands h, bool ignore)
+        {
+            if (!h || !h.TryGetComponent<CharacterController>(out var cc)) return;
+            foreach (var c in colliders) if (c) Physics.IgnoreCollision(c, cc, ignore);
         }
 
         static Vector3 Flat(Vector3 v) { v.y = 0; return v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.forward; }
@@ -392,7 +495,7 @@ namespace BoxBoxBox
             float target;
             if (Holder != null)
             {
-                Vector3 g = Holder.JackAnchor;
+                Vector3 g = DockedAt ? Holder.JackAnchor : HoldPoint;
                 Vector3 pivot = handle.position;
                 Vector3 local = transform.InverseTransformPoint(g) - transform.InverseTransformPoint(pivot);
                 target = Mathf.Atan2(local.y, Mathf.Max(0.05f, new Vector2(local.x, local.z).magnitude)) * Mathf.Rad2Deg;
@@ -529,11 +632,15 @@ namespace BoxBoxBox
             _armMax = maxLiftAngle;
             if (DockedAt) DockedAt.Docked = null;
             DockedAt = null;
-            if (Holder) Holder.motor.TetherCenter = null;
+            if (Holder)
+            {
+                Holder.motor.TetherCenter = null;
+                _heading = Holder.transform.eulerAngles.y;
+            }
             body.position = transform.position;
             body.rotation = transform.rotation;
             body.isKinematic = false;
-            body.linearVelocity = _prevVel = Vector3.zero;
+            body.linearVelocity = Vector3.zero;
             body.angularVelocity = Vector3.zero;
             Sfx.Play(SfxId.MetalClank, saddle.position, 0.3f, 1.3f);
         }
@@ -580,7 +687,7 @@ namespace BoxBoxBox
         {
             if (DockedAt) { DockedAt.Docked = null; DockedAt = null; }
             Lift01 = 0; Lowering = false; _pressing = false;
-            _clearing = null; _pumpPhase = 0f; _prevVel = Vector3.zero;
+            _clearing = null; _pumpPhase = 0f;
             _armMax = maxLiftAngle;
             _handleElev = _handleRestElev;
             handle.localRotation = _handleRest;

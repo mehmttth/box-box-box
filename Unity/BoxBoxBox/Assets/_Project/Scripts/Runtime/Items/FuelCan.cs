@@ -15,13 +15,15 @@ namespace BoxBoxBox
         public bool OnTarget { get; private set; }
         internal float PourWeight => Mathf.SmoothStep(0f, 1f, _coupling);
         internal bool Lowering => _lower < 1f;
+        internal bool CanThrow => !_box.enabled && _pickup >= 1f && !Connected && !Lowering;
 
         const float FillSeconds = 3.2f;
         static readonly Vector3 Tip = new(-.335f, .485f, 0);
         static readonly Quaternion Pour = Quaternion.Euler(0, 140f, 56f);
         PitCar _car;
         BoxCollider _box;
-        float _coupling, _pickup, _nextFlow;
+        Rigidbody _body;
+        float _coupling, _pickup, _nextFlow, _pull, _lastImpact;
         float _lower = 1f;
         Vector3 _from, _floor;
         Quaternion _fromRotation, _floorRotation;
@@ -72,6 +74,11 @@ namespace BoxBoxBox
             var bounds = model.GetComponent<MeshFilter>().sharedMesh.bounds;
             can._box.center = bounds.center;
             can._box.size = bounds.size;
+            can._body = model.gameObject.AddComponent<Rigidbody>();
+            can._body.mass = 8f;
+            can._body.angularDamping = .45f;
+            can._body.maxDepenetrationVelocity = 3f;
+            can._body.isKinematic = true;
             can.Highlight = model.gameObject.AddComponent<Highlight>();
             can.Highlight.renderers = new Renderer[] { model };
 
@@ -86,7 +93,7 @@ namespace BoxBoxBox
         internal void ResetCan()
         {
             Inlet.gameObject.SetActive(false);
-            Level = _coupling = _nextFlow = 0f;
+            Level = _coupling = _nextFlow = _pull = _pickup = 0f;
             OnTarget = false;
             PutDown(new Vector3(2.8f, .008f, -3.6f), Quaternion.Euler(0, 155f, 0));
         }
@@ -104,8 +111,17 @@ namespace BoxBoxBox
             if (GetInteractPrompt(hands).enabled) hands.TakeFuel(this);
         }
 
+        void StopFlight()
+        {
+            _body.collisionDetectionMode = CollisionDetectionMode.Discrete;
+            _body.interpolation = RigidbodyInterpolation.None;
+            _body.isKinematic = true;
+        }
+
         internal void PickUp(Transform camera)
         {
+            StopFlight();
+            _pull = 0f;
             _box.enabled = false;
             Highlight.Set(false);
             transform.SetParent(camera, true);
@@ -156,12 +172,14 @@ namespace BoxBoxBox
             }
         }
 
-        internal void Pose(Transform camera, float bob, float dt)
+        internal void Pose(Transform camera, float bob, float dt, float charge)
         {
             _pickup = Mathf.Min(1f, _pickup + dt / .24f);
             float t = Mathf.SmoothStep(0f, 1f, _pickup);
-            var p = Vector3.Lerp(_from, new Vector3(.16f, -.47f + bob, .67f), t);
-            var r = Quaternion.Slerp(_fromRotation, Quaternion.Euler(0, 8f, 14f), t);
+            _pull = Mathf.MoveTowards(_pull, charge, dt * 6f);
+            var carry = new Vector3(.16f, -.47f + bob, .67f) + new Vector3(.035f, -.032f, -.1f) * _pull;
+            var p = Vector3.Lerp(_from, carry, t);
+            var r = Quaternion.Slerp(_fromRotation, Quaternion.Euler(-8f * _pull, 8f, 14f + 6f * _pull), t);
             if (Connected)
             {
                 // Guide the nozzle up to the port, then insert it along the coupling.
@@ -192,11 +210,56 @@ namespace BoxBoxBox
 
         void PutDown(Vector3 position, Quaternion rotation)
         {
+            StopFlight();
             _lower = 1f;
             transform.SetParent(null, true);
             transform.SetPositionAndRotation(position, rotation);
+            _body.position = position;
+            _body.rotation = rotation;
             _box.enabled = true;
             OnTarget = false;
+        }
+
+        internal bool TryThrow(Transform player, Vector3 velocity)
+        {
+            if (!CanThrow) return false;
+            // Keep the real mesh pivot at the base. The collision box also
+            // includes the protruding nozzle, so its centre is offset.
+            var rotation = transform.rotation;
+            var center = transform.TransformPoint(_box.center);
+            var half = _box.size * .5f + Vector3.one * .008f;
+            for (int i = 0; i <= 3; i++)
+            {
+                // When aiming down the rear edge can touch the player's capsule.
+                // Only advance into a clear pose reachable from this side of a wall.
+                var p = center + player.forward * (.095f * i);
+                if (!ReleaseSpace.Reachable(player, p, half, rotation) ||
+                    Physics.CheckBox(p, half, rotation, ~0, QueryTriggerInteraction.Ignore)) continue;
+
+                transform.SetParent(null, true);
+                transform.position = p - rotation * _box.center;
+                _body.position = transform.position;
+                _body.rotation = rotation;
+                _box.enabled = true;
+                _body.isKinematic = false;
+                _body.interpolation = RigidbodyInterpolation.Interpolate;
+                _body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+                _body.linearVelocity = velocity;
+                _body.angularVelocity = player.right * 4f + player.up * 1.5f;
+                OnTarget = false;
+                return true;
+            }
+            return false;
+        }
+
+        void OnCollisionEnter(Collision c)
+        {
+            if (_body.isKinematic || c.contactCount == 0 || Time.time - _lastImpact < .12f) return;
+            var hit = c.GetContact(0);
+            float speed = Mathf.Abs(Vector3.Dot(c.relativeVelocity, hit.normal));
+            if (speed < 1f) return;
+            _lastImpact = Time.time;
+            Sfx.Play(SfxId.ToolDrop, hit.point, Mathf.Clamp01(speed / 8f), .85f);
         }
 
         internal bool TryDrop(Transform player)

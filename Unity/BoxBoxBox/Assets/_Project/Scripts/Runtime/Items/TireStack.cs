@@ -4,7 +4,7 @@ using UnityEngine;
 namespace BoxBoxBox
 {
     /// <summary>
-    /// Up to three tires carried flat in front of the player.
+    /// Up to two tires carried flat in front of the player.
     ///
     /// Balance is an inverted pendulum per axis. More tires make it more
     /// unstable; sprinting, turning, sudden stops and hits push it over.
@@ -15,20 +15,19 @@ namespace BoxBoxBox
     /// </summary>
     public sealed class TireStack : MonoBehaviour
     {
-        public const int MaxTires = 3;
+        public const int MaxTires = 2;
 
         [Header("Layout (camera space, metres)")]
         public Vector3 baseOffset = new Vector3(0f, -0.52f, 0.62f);   // legacy (obstacle probe length)
-        [Tooltip("Base of the stack by tire count (1, 2, 3). One tire rides higher so it is seen; " +
-                 "two sit low enough to see over; three block the view on purpose.")]
-        public Vector3[] baseByCount = { new(0f, -0.42f, 0.66f), new(0f, -0.70f, 0.66f), new(0f, -0.74f, 0.63f) };
+        [Tooltip("Base for one or two tires. The second tire rises into the centre of the view.")]
+        public Vector3[] baseByCount = { new(0f, -0.42f, 0.66f), new(0f, -0.42f, 0.63f) };
         public float tireThickness = 0.32f;
         public float singleTireLift = 0f;
         public float attachTime = 0.24f;
 
         [Header("Balance")]
-        public float[] instability = { 0f, 0f, 2.2f, 5.2f };     // pendulum gain by count
-        public float[] handHold = { 0f, 9f, 6.5f, 3.6f };        // stabilising stiffness by count
+        public float[] instability = { 0f, 0f, 2.2f };     // pendulum gain by count
+        public float[] handHold = { 0f, 9f, 6.5f };        // stabilising stiffness by count
         public float damping = 2.4f;
         public float accelCoupling = 0.085f;
         public float turnCoupling = 0.0016f;
@@ -49,7 +48,6 @@ namespace BoxBoxBox
         readonly List<float> _attach = new();          // seconds, negative during extraction from a hub
         readonly List<Vector3> _fromPos = new();
         readonly List<Quaternion> _fromRot = new();
-        Vector3 _base, _baseVel;                       // the stack base springs between count layouts
 
         public Vector2 Lean;        // x: roll (+ right), y: pitch (+ forward)
         Vector2 _leanVel;
@@ -60,13 +58,14 @@ namespace BoxBoxBox
         public Tire Top => _tires.Count > 0 ? _tires[^1] : null;
         /// <summary>0..1 how close to toppling (for the HUD gauge).</summary>
         public float Danger => Count < 2 ? 0f : Mathf.Clamp01(Lean.magnitude / fallAngle);
-        public float SpeedMultiplier => Count switch { 0 => 1f, 1 => 0.94f, 2 => 0.86f, _ => 0.8f };
+        public float SpeedMultiplier => Count switch { 0 => 1f, 1 => 0.94f, _ => 0.86f };
         public float ThrowPull { get; set; } // 0..1 wind-up for the throw pose
 
         public event System.Action<List<Tire>> Toppled;
 
         public void Add(Tire t, Vector3 incomingVelocity, bool pullFromCar = false)
         {
+            if (Count >= MaxTires) return;
             t.SetCarried(transform);
             _tires.Add(t);
             _pos.Add(t.transform.position);
@@ -76,7 +75,6 @@ namespace BoxBoxBox
             _attach.Add(pullFromCar ? -PullTime : incomingVelocity.sqrMagnitude > 1f ? attachTime * .6f : 0f);
             _fromPos.Add(t.transform.position - (pullFromCar ? t.transform.right * .19f : Vector3.zero));
             _fromRot.Add(t.transform.rotation);
-            if (_tires.Count == 1) { _base = baseByCount[0]; _baseVel = Vector3.zero; }
             // a caught tire hits the stack: shove the balance
             Vector3 local = anchor.InverseTransformDirection(incomingVelocity);
             _leanVel += new Vector2(local.x, local.z) * 0.12f;
@@ -100,18 +98,23 @@ namespace BoxBoxBox
 
         Vector3 SlotPosition(int i, out Quaternion rot)
         {
-            // flat tire: axle along the anchor's up. Our wheel mesh axle is local X.
-            Quaternion flat = anchor.rotation * Quaternion.Euler(0, 0, 90f);
-            Vector3 basePos = anchor.TransformPoint(_base + (Count == 1 ? Vector3.up * singleTireLift : Vector3.zero)
-                                                    + Vector3.back * ThrowPull * 0.18f + Vector3.down * ThrowPull * 0.05f);
-            float h = i * tireThickness;
-            // lean rotates the stack around its base
-            Quaternion leanRot = Quaternion.AngleAxis(-Lean.x * Mathf.Rad2Deg, anchor.forward) * Quaternion.AngleAxis(Lean.y * Mathf.Rad2Deg, anchor.right);
-            Vector3 up = leanRot * anchor.up;
-            rot = leanRot * flat;
-            // upper tires also slide a little relative to the one below
-            Vector3 slide = (anchor.right * Lean.x + anchor.forward * Lean.y) * (i * i * 0.05f);
-            return basePos + up * h + slide;
+            if (i == 0)
+            {
+                // The bottom tire's spring eases the small depth change when
+                // taking or removing the second one.
+                var offset = baseByCount[Count - 1] + (Count == 1 ? Vector3.up * singleTireLift : Vector3.zero)
+                    + Vector3.back * ThrowPull * .18f + Vector3.down * ThrowPull * .05f;
+                var lean = Quaternion.AngleAxis(-Lean.x * Mathf.Rad2Deg, anchor.forward)
+                    * Quaternion.AngleAxis(Lean.y * Mathf.Rad2Deg, anchor.right);
+                rot = lean * anchor.rotation * Quaternion.Euler(0, 0, 90f);
+                return anchor.TransformPoint(offset);
+            }
+
+            // The upper tire follows the actual moving face below it.
+            rot = _rot[0];
+            Vector3 up = rot * Vector3.right;
+            Vector3 slide = (anchor.right * Lean.x + anchor.forward * Lean.y) * .05f;
+            return _pos[0] + up * tireThickness + Vector3.ProjectOnPlane(slide, up);
         }
 
         void Update()
@@ -127,7 +130,7 @@ namespace BoxBoxBox
                 Vector3 vel = motor.transform.InverseTransformDirection(motor.Velocity);
                 float speed = new Vector2(vel.x, vel.z).magnitude;
                 _noiseT += dt * (1.2f + speed * 0.6f);
-                float noise = (motor.IsSprinting ? sprintNoise : 0.35f) * (0.25f + speed * 0.25f) * (n - 1);
+                float noise = (motor.IsSprinting ? sprintNoise : 0.35f) * (0.25f + speed * 0.25f);
                 Vector2 rnd = new Vector2(Mathf.PerlinNoise(_noiseT, 3.1f) - 0.5f, Mathf.PerlinNoise(9.2f, _noiseT) - 0.5f) * noise;
 
                 Vector2 a = Vector2.zero;
@@ -161,11 +164,6 @@ namespace BoxBoxBox
                 playerCamera.AddKick(new Vector3(-2f, 0, Random.Range(-2f, 2f)));
             }
 
-            // ---------------- base layout eases between 1 / 2 / 3 tire positions
-            Vector3 baseTarget = baseByCount[Mathf.Clamp(Count, 1, 3) - 1];
-            _baseVel += (-(_base - baseTarget) * 120f - _baseVel * 20f) * dt;
-            _base += _baseVel * dt;
-
             // ---------------- each tire springs to its slot
             for (int i = 0; i < Count; i++)
             {
@@ -184,32 +182,50 @@ namespace BoxBoxBox
                     Vector3 tgt = SlotPosition(i, out var tr0);
                     Vector3 p = Vector3.Lerp(_fromPos[i], tgt, e) + Vector3.up * Mathf.Sin(u * Mathf.PI) * 0.08f;
                     Quaternion q = Quaternion.Slerp(_fromRot[i], tr0, e);
+                    if (i > 0)
+                    {
+                        // Raise and flatten an incoming tire before sliding it
+                        // across the stack, then settle it onto the moving rim.
+                        var up = tr0 * Vector3.right;
+                        float lift = Mathf.SmoothStep(0f, 1f, u / .48f);
+                        float slide = Mathf.SmoothStep(0f, 1f, (u - .32f) / .68f);
+                        float rise = Mathf.Max(0f, Vector3.Dot(tgt - _fromPos[i], up));
+                        p = Vector3.Lerp(_fromPos[i], tgt, slide)
+                            + up * (rise * (lift - slide) + Mathf.Sin(u * Mathf.PI) * .12f);
+                        q = Quaternion.Slerp(_fromRot[i], tr0, lift);
+                    }
                     _pos[i] = p; _vel[i] = Vector3.zero; _rot[i] = q;
                     _tires[i].transform.SetPositionAndRotation(p, q);
                     continue;
                 }
                 Vector3 target = SlotPosition(i, out var trot);
-                float freq = i == 0 ? 15f : i == 1 ? 10f : 8f;     // higher tires lag more
+                float freq = i == 0 ? 15f : 10f;     // higher tires lag more
                 float zeta = 0.62f;
                 Vector3 x = _pos[i], v = _vel[i];
                 float w = freq;
-                v += (-(x - target) * w * w - v * 2f * zeta * w) * dt;
+                // Damp the carried tire mostly against the walking body. Against the
+                // world it trails the camera and sinks below the view on the move.
+                Vector3 carry = i == 0 ? motor.Velocity * .75f : Vector3.zero;
+                v += (-(x - target) * w * w - (v - carry) * 2f * zeta * w) * dt;
                 x += v * dt;
-                // never let the hands lose the tire completely
-                Vector3 off = x - target;
-                if (off.magnitude > 0.25f) x = target + off.normalized * 0.25f;
-                // tires never sink into the one below
-                if (i > 0)
+                Quaternion r;
+                if (i == 0)
                 {
-                    Vector3 up = _rot[i - 1] * Vector3.right;           // flat tire: axle (local X) points up
-                    if (Vector3.Dot(up, Vector3.up) < 0) up = -up;
-                    float gap = Vector3.Dot(x - _pos[i - 1], up);
-                    float min = tireThickness * 0.97f;
-                    if (gap < min) { x += up * (min - gap); float vn = Vector3.Dot(v, up); if (vn < 0) v -= up * vn; }
+                    x = target + Vector3.ClampMagnitude(x - target, .25f);
+                    r = Quaternion.Slerp(_rot[i], trot, 1f - Mathf.Exp(-18f * dt));
+                }
+                else
+                {
+                    // Allow inertial slip along the tread, never a gap along
+                    // its axle. Share the lower tire's motion along that axle.
+                    Vector3 up = trot * Vector3.right;
+                    Vector3 slip = Vector3.ProjectOnPlane(x - target, up);
+                    x = target + Vector3.ClampMagnitude(slip, .045f);
+                    v += up * Vector3.Dot(_vel[i - 1] - v, up);
+                    r = trot;
                 }
                 _pos[i] = x; _vel[i] = v;
 
-                Quaternion r = Quaternion.Slerp(_rot[i], trot, 1f - Mathf.Exp(-(i == 0 ? 18f : 11f) * dt));
                 _rot[i] = r;
                 _tires[i].transform.SetPositionAndRotation(x, r);
             }

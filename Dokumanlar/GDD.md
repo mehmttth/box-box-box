@@ -3,7 +3,7 @@
 **v0.1 · 19 Aralık 2026 · Konsept aşaması**  
 PC • 4–6 kişilik çevrimiçi takım oyunu • Birinci şahıs • Klavye ve fare • 5–8 dakika
 
-Bir pilot botların arasından sıyrılmaya çalışırken mühendis ve mekanikerler onu yarışta tutar. Takımın hedefi yarışı olabildiğince önde bitirmek. Komedi oyuncuların verdiği kararlardan doğar. Garajdan üç lastikle çıkmak bir sefer kazandırır ama pilot çizgiyi kaçırınca yön değiştirmek zorlaşır.
+Bir pilot botların arasından sıyrılmaya çalışırken mühendis ve mekanikerler onu yarışta tutar. Takımın hedefi yarışı olabildiğince önde bitirmek. Komedi oyuncuların verdiği kararlardan doğar. Garajdan iki lastikle çıkmak bir sefer kazandırır ama pilot çizgiyi kaçırınca yön değiştirmek zorlaşır.
 
 ## 01 / Yarış boyunca
 
@@ -37,7 +37,7 @@ Garajın önü açık kalır. Mekanikerler dışarı çıkabilir, geçen araçla
 | Ağırlık | Aynı kuvvetle atılan ağır parça daha kısa gider. Darbenin etkisi kütleye ve çarpma hızına bağlıdır. |
 | Denge | En önemli etken lastik sayısıdır. Hızın etkisi için ilk deneme yaklaşık %20. Dönüşler, ani duruş ve darbeler istifi sallar. |
 
-**Denenecek eşik.** İlk lastik sabit, ikincisi hafif oynak, üçüncüden itibaren aktif denge. İstif görüşü kapatır. Devrilince lastikler ayrı ayrı yuvarlanır. Oyuncu hız ile görüş arasında seçim yapar.
+**Denenecek eşik.** En fazla iki lastik taşınır. Tek lastik sabit kalır. İkinci lastik görüşü kısıtlar ve dengeyi korumayı gerektirir. Devrilince lastikler ayrı ayrı yuvarlanır. Oyuncu hız ile görüş arasında seçim yapar.
 
 ## 04 / Kontrol taslağı
 
@@ -63,7 +63,7 @@ Yağda kayma, hava tabancasıyla havalanma, yangın söndürücünün geri tepme
 
 ## 06 / İlk testte cevap aranacak sorular
 
-- Bir lastiği arkadaşına atmak ile üç lastiği yürüyerek götürmek farklı durumlarda avantaj sağlıyor mu?
+- Bir lastiği arkadaşına atmak ile iki lastiği yürüyerek götürmek farklı durumlarda avantaj sağlıyor mu?
 - Pilot çizgiyi kaçırdığında ekip araca ulaşabiliyor mu? Zemindeki eşyalar E ile yakalamayı engelliyor mu?
 - Dört mekaniker varken herkesin işi var mı? Mühendisin uyarıları pilotun kararlarını değiştiriyor mu?
 - Eksik tekerlek aracı durduruyor mu? Dört tekerleği takılı araç eski lastikle çıkabiliyor mu?
