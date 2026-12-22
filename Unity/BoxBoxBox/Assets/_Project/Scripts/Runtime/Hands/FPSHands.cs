@@ -276,10 +276,17 @@ namespace BoxBoxBox
                 if (h.left) elbow.x -= .34f * can.PourWeight;
                 else elbow = new Vector3(h.pos.x + .39f, -.27f + .29f * can.PourWeight, -.075f);
             }
-            else if (part is FloorJack)
+            else if (part is FloorJack fj)
             {
-                // Flare both elbows away from the shaft, even on a head-on stroke.
-                elbow = new Vector3(h.pos.x + side * .345f, -.53f, -.06f);
+                // On the T-bar the forearms come up almost parallel, like pushing
+                // a cart. A plain shaft still flares the elbows away from it.
+                elbow = fj.HasBar ? new Vector3(h.pos.x + side * .22f, -.55f, -.03f)
+                    : new Vector3(h.pos.x + side * .345f, -.53f, -.06f);
+            }
+            else if (part is PitWing)
+            {
+                // Carrying from below: forearms rise from low and close to the body.
+                elbow = new Vector3(h.pos.x + side * .045f, -.58f, .03f);
             }
             else if (h.left && part is WheelGun) elbow.x -= .24f;
             Vector3 arm = (h.pos - elbow).normalized;
@@ -343,8 +350,11 @@ namespace BoxBoxBox
             FuelCan => new Vector3(55f, 76f, 57f),
             WheelGun when left => new Vector3(32f, 52f, 39f),
             WheelGun => new Vector3(51f, 72f, 55f),
+            // Wrap the T-bar ends a little tighter than a round shaft.
+            FloorJack fj when fj.HasBar => new Vector3(67f, 88f, 67f),
             FloorJack => new Vector3(55f, 76f, 57f),
-            PitWing => new Vector3(48f, 73f, 51f),
+            // Palms under the near edge, fingers along the underside, tips pressing up.
+            PitWing => new Vector3(9f, 13f, 8f),
             Tire => new Vector3(32f, 47f, 32f),
             _ => Vector3.zero
         };
@@ -368,7 +378,7 @@ namespace BoxBoxBox
             else if (part is FuelCan can)
                 fingers = left ? can.transform.forward : arm;
             else if (part is FloorJack jack)
-                fingers = Vector3.ProjectOnPlane(arm, jack.GripPoint - jack.handle.position);
+                fingers = Vector3.ProjectOnPlane(arm, jack.HasBar ? jack.GripRight : jack.GripPoint - jack.handle.position);
 
             fingers = Vector3.ProjectOnPlane(fingers, palm);
             if (fingers.sqrMagnitude < .01f) return Quaternion.identity;
@@ -428,16 +438,24 @@ namespace BoxBoxBox
                     // of the chord so the gloves stay apart on the same foil.
                     Vector3 Grip(float side)
                     {
-                        float x = side * Mathf.Clamp(alignment * 1.8f, -1f, 1f) * (front ? .427f : .39f);
+                        float x = side * Mathf.Clamp(alignment * 1.8f, -1f, 1f) * (front ? .34f : .31f);
                         float z = Mathf.Clamp(-alignment * .19f + side * localRight.z * .18f, -.187f, .17f);
                         float leading = Mathf.InverseLerp(-.187f, .17f, z);
                         float y = front ? Mathf.Lerp(.065f, -.088f, leading) : Mathf.Lerp(.187f, .094f, leading);
                         if (front) y = Mathf.Lerp(.1f, y, Mathf.InverseLerp(.105f, .18f, Mathf.Abs(x)));
                         return wt.TransformPoint(x, y, z);
                     }
-                    pl = Grip(-1f);
-                    pr = Grip(1f);
-                    nl = nr = -wt.up;
+                    // Support the near edge from below like a heavy tray: palms up and
+                    // slightly inwards, the hands just under the lip.
+                    Vector3 under = Vector3.ProjectOnPlane(cam.forward, wt.up).normalized;
+                    // Palms flat under the lip with nearly straight fingers, so no
+                    // fingertip curls up through the foil; the heels of the hands
+                    // stay just in front of the edge. The two wrists differ by a few degrees.
+                    Vector3 drop = -wt.up * .07f + under * .005f;
+                    pl = Grip(-1f) + drop;
+                    pr = Grip(1f) + drop;
+                    nl = (wt.up * .9f + right * .34f + under * .2f).normalized;
+                    nr = (wt.up * .9f - right * .26f + under * .3f).normalized;
                     poseL = poseR = grip;
                     break;
                 }
@@ -478,6 +496,22 @@ namespace BoxBoxBox
                     nl = (gt.up - gt.right * .22f).normalized;
                     poseR = g.Running ? trig : tool;
                     poseL = grip;
+                    break;
+                }
+                case FloorJack j when j.HasBar:
+                {
+                    // Cart-style grip on the two rubber ends of the T-bar,
+                    // palms down and a little forward, wrists straight.
+                    Vector3 bar = j.GripRight;
+                    if (Vector3.Dot(bar, cam.right) < 0f) bar = -bar;
+                    Vector3 c = j.BarCentre;
+                    pl = c - bar * j.BarGripOffset;
+                    pr = c + bar * j.BarGripOffset;
+                    Vector3 down = Vector3.ProjectOnPlane(-cam.up + cam.forward * .35f, bar).normalized;
+                    // Slightly different wrist rolls read as two real hands.
+                    nl = (down + bar * .08f).normalized;
+                    nr = (down - bar * .115f).normalized;
+                    poseL = poseR = grip;
                     break;
                 }
                 case FloorJack j:

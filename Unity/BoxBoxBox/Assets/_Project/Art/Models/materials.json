@@ -428,12 +428,12 @@
   {
    "name": "M_JACK_Vermilion",
    "color": [
-    0.8148,
-    0.1559,
-    0.0144
+    0.5776,
+    0.0319,
+    0.0242
    ],
-   "roughness": 0.36,
-   "metallic": 0.16,
+   "roughness": 0.42,
+   "metallic": 0.0,
    "emission": [
     0,
     0,
@@ -445,12 +445,12 @@
   {
    "name": "M_JACK_Inset",
    "color": [
-    0.521,
-    0.0437,
-    0.0044
+    0.1559,
+    0.0103,
+    0.0086
    ],
-   "roughness": 0.54,
-   "metallic": 0.24,
+   "roughness": 0.5,
+   "metallic": 0.0,
    "emission": [
     0,
     0,
@@ -462,12 +462,12 @@
   {
    "name": "M_JACK_Graphite",
    "color": [
-    0.107,
-    0.117,
-    0.1356
+    0.0273,
+    0.0307,
+    0.0356
    ],
-   "roughness": 0.46,
-   "metallic": 0.54,
+   "roughness": 0.45,
+   "metallic": 0.5,
    "emission": [
     0,
     0,
@@ -479,12 +479,12 @@
   {
    "name": "M_JACK_ToolSteel",
    "color": [
-    0.4287,
-    0.4452,
-    0.4621
+    0.3712,
+    0.3916,
+    0.4125
    ],
    "roughness": 0.38,
-   "metallic": 0.65,
+   "metallic": 1.0,
    "emission": [
     0,
     0,
@@ -496,12 +496,12 @@
   {
    "name": "M_JACK_BlackOxide",
    "color": [
-    0.0409,
-    0.0395,
-    0.0437
+    0.011,
+    0.0116,
+    0.013
    ],
    "roughness": 0.5,
-   "metallic": 0.41,
+   "metallic": 0.4,
    "emission": [
     0,
     0,
@@ -513,12 +513,12 @@
   {
    "name": "M_JACK_Rubber",
    "color": [
-    0.0222,
-    0.0212,
-    0.0242
+    0.013,
+    0.0137,
+    0.0144
    ],
-   "roughness": 0.73,
-   "metallic": 0.01,
+   "roughness": 0.78,
+   "metallic": 0.0,
    "emission": [
     0,
     0,
@@ -530,12 +530,12 @@
   {
    "name": "M_WG_BlackOxide",
    "color": [
-    0.0222,
-    0.0284,
-    0.0409
+    0.0103,
+    0.011,
+    0.0123
    ],
-   "roughness": 0.44,
-   "metallic": 0.48,
+   "roughness": 0.5,
+   "metallic": 0.4,
    "emission": [
     0,
     0,
@@ -547,12 +547,12 @@
   {
    "name": "M_WG_Graphite",
    "color": [
-    0.0529,
-    0.0595,
-    0.0666
+    0.0242,
+    0.0284,
+    0.0343
    ],
-   "roughness": 0.45,
-   "metallic": 0.48,
+   "roughness": 0.42,
+   "metallic": 0.55,
    "emission": [
     0,
     0,
@@ -581,12 +581,12 @@
   {
    "name": "M_WG_Recess",
    "color": [
-    0.0056,
-    0.0086,
-    0.0144
+    0.004,
+    0.0044,
+    0.0052
    ],
-   "roughness": 0.68,
-   "metallic": 0.12,
+   "roughness": 0.7,
+   "metallic": 0.0,
    "emission": [
     0,
     0,
@@ -598,12 +598,12 @@
   {
    "name": "M_WG_Navy",
    "color": [
-    0.0203,
-    0.0409,
-    0.1248
+    0.0123,
+    0.0497,
+    0.1946
    ],
-   "roughness": 0.46,
-   "metallic": 0.24,
+   "roughness": 0.38,
+   "metallic": 0.1,
    "emission": [
     0,
     0,
@@ -615,12 +615,12 @@
   {
    "name": "M_WG_Grip",
    "color": [
-    0.016,
-    0.0203,
-    0.0307
+    0.0144,
+    0.0152,
+    0.016
    ],
-   "roughness": 0.71,
-   "metallic": 0.04,
+   "roughness": 0.8,
+   "metallic": 0.0,
    "emission": [
     0,
     0,
@@ -632,12 +632,12 @@
   {
    "name": "M_WG_Aluminium",
    "color": [
-    0.2961,
-    0.3467,
-    0.402
+    0.5457,
+    0.5711,
+    0.5972
    ],
-   "roughness": 0.53,
-   "metallic": 0.48,
+   "roughness": 0.3,
+   "metallic": 1.0,
    "emission": [
     0,
     0,
@@ -649,12 +649,12 @@
   {
    "name": "M_WG_SafetyOrange",
    "color": [
-    0.9131,
+    0.8879,
     0.147,
-    0.0086
+    0.0123
    ],
-   "roughness": 0.42,
-   "metallic": 0.08,
+   "roughness": 0.45,
+   "metallic": 0.0,
    "emission": [
     0,
     0,
@@ -1998,6 +1998,244 @@
    ],
    "roughness": 0.56,
    "metallic": 0.03,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_WH_Letter",
+   "color": [
+    0.69,
+    0.46,
+    0.045
+   ],
+   "roughness": 0.5,
+   "metallic": 0.0,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_JACK_Hazard",
+   "color": [
+    0.8148,
+    0.4793,
+    0.0176
+   ],
+   "roughness": 0.5,
+   "metallic": 0.0,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_JACK_White",
+   "color": [
+    0.9047,
+    0.9047,
+    0.8714
+   ],
+   "roughness": 0.45,
+   "metallic": 0.0,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_JACK_Chrome",
+   "color": [
+    0.6724,
+    0.6939,
+    0.7157
+   ],
+   "roughness": 0.16,
+   "metallic": 1.0,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_JACK_Gauge",
+   "color": [
+    0.8796,
+    0.855,
+    0.7758
+   ],
+   "roughness": 0.4,
+   "metallic": 0.0,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_JACK_Needle",
+   "color": [
+    0.6584,
+    0.0232,
+    0.013
+   ],
+   "roughness": 0.4,
+   "metallic": 0.0,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_JACK_Tape",
+   "color": [
+    0.552,
+    0.3231,
+    0.0273
+   ],
+   "roughness": 0.55,
+   "metallic": 0.0,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_WG_Chrome",
+   "color": [
+    0.6867,
+    0.7084,
+    0.7305
+   ],
+   "roughness": 0.14,
+   "metallic": 1.0,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_WG_Hazard",
+   "color": [
+    0.8148,
+    0.4793,
+    0.0176
+   ],
+   "roughness": 0.5,
+   "metallic": 0.0,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_WG_White",
+   "color": [
+    0.8879,
+    0.8879,
+    0.855
+   ],
+   "roughness": 0.45,
+   "metallic": 0.0,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_GLOVE_Main",
+   "color": [
+    0.0176,
+    0.0953,
+    0.5776
+   ],
+   "roughness": 0.62,
+   "metallic": 0.0,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_GLOVE_Tip",
+   "color": [
+    0.9131,
+    0.5583,
+    0.0091
+   ],
+   "roughness": 0.55,
+   "metallic": 0.0,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_GLOVE_Accent",
+   "color": [
+    0.9131,
+    0.5583,
+    0.0091
+   ],
+   "roughness": 0.55,
+   "metallic": 0.0,
+   "emission": [
+    0,
+    0,
+    0
+   ],
+   "emissionStrength": 0.0,
+   "alpha": 1.0
+  },
+  {
+   "name": "M_GLOVE_Dark",
+   "color": [
+    0.0097,
+    0.011,
+    0.0152
+   ],
+   "roughness": 0.8,
+   "metallic": 0.0,
    "emission": [
     0,
     0,

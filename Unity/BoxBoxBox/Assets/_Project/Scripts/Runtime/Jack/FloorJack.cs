@@ -25,13 +25,13 @@ namespace BoxBoxBox
         public Highlight highlight;
 
         [Header("Tuning")]
-        public float maxLiftAngle = 47f;
+        public float maxLiftAngle = 30f;
         public float strokesToFull = 4f;
         public float strokeRate = 3.3f;        // pump strokes per second
         public float lowerTime = 0.85f;
         public float dockRange = 0.75f;
         public float snapRange = 0.24f;
-        public float rollerRadius = 0.054f;
+        public float rollerRadius = 0.085f;
 
         [Header("Final alignment")]
         [Tooltip("Only while pushing towards an open lifting point. Set strength to zero for manual steering.")]
@@ -74,14 +74,20 @@ namespace BoxBoxBox
         /// <summary>World point the hands hold (end of the handle).</summary>
         public Vector3 GripPoint => handle.TransformPoint(_gripLocal);
         public Vector3 GripRight => handle.right;
+        /// <summary>Centre of the T-bar across the end of the handle (the hands hold its two ends).</summary>
+        public Vector3 BarCentre => handle.TransformPoint(_barLocal);
+        /// <summary>Half-width from the bar centre to the middle of each rubber grip, in metres.</summary>
+        public float BarGripOffset { get; private set; }
+        public bool HasBar { get; private set; }
 
-        Vector3 _gripLocal;
+        Vector3 _gripLocal, _barLocal;
         float _saddleTopOffset;
+        float _dockReach = 0.95f;
         float _liftSign = 1f;
         Quaternion _liftArmRest, _handleRest;
         // Distal hinge in the imported LiftArm mesh. Its pin is 231 mm
         // from the chassis pivot, not at the exported Saddle child origin.
-        static readonly Vector3 SaddlePin = new(0f, -0.020f, -0.231f);
+        static readonly Vector3 SaddlePin = new(0f, -0.045f, -0.700f);   // saddle seat on the lift-arm tip
         const float SaddleSeat = 0.012f;
         float _handleRestElev;              // elevation of the handle axis at rest (deg)
         float _handleElev;                  // current elevation (deg)
@@ -161,8 +167,22 @@ namespace BoxBoxBox
                 foreach (var v in vertices)
                     if (v.magnitude >= far - 0.004f) { sum += v; n++; }
                 if (n > 0) _gripLocal = sum / n;
+                // A T-bar shows up as vertices far to the side of the shaft. Its
+                // two end caps are symmetric about the bar axis.
+                Vector3 caps = Vector3.zero;
+                float wide = 0;
+                int k = 0;
+                foreach (var v in vertices) wide = Mathf.Max(wide, Mathf.Abs(v.x));
+                if (wide > 0.12f)
+                    foreach (var v in vertices)
+                        if (Mathf.Abs(v.x) >= wide - 0.03f) { caps += new Vector3(0f, v.y, v.z); k++; }
+                HasBar = k > 0;
+                if (HasBar) { _barLocal = caps / k; BarGripOffset = (wide - 0.03f) * 0.62f; }
             }
             _gripLocal *= 0.95f;
+            // While docked the player stands behind the grip, whatever the handle length.
+            Vector3 gripRoot = transform.InverseTransformPoint(handle.TransformPoint(_gripLocal));
+            _dockReach = new Vector2(gripRoot.x, gripRoot.z).magnitude + holdDistance - 0.2f;
             _handleAxisLocal = _gripLocal.normalized;
             Vector3 axisRoot = transform.InverseTransformDirection(handle.TransformDirection(_handleAxisLocal));
             _handleRestElev = Mathf.Atan2(axisRoot.y, new Vector2(axisRoot.x, axisRoot.z).magnitude) * Mathf.Rad2Deg;
@@ -603,7 +623,7 @@ namespace BoxBoxBox
             _armMax = SolveArmAngle(want, out float reached);
             if (reached < want - 0.01f) Debug.LogWarning($"[BBB] {name}: {p.name} icin kaldirma yetersiz ({reached:0.000} < {want:0.000})");
             GetDockPose(p, out var dpos, out _);
-            _tetherPoint = dpos + Flat(-p.DockForward) * 0.95f;
+            _tetherPoint = dpos + Flat(-p.DockForward) * _dockReach;
             Holder?.Cam.AddKick(new Vector3(0.3f, 0, 0));
         }
 

@@ -12,7 +12,7 @@ namespace BoxBoxBox
         internal bool Reversed { get; private set; }
         internal Quaternion CarryRotation => Reversed ? Quaternion.Euler(0, 180f, 0) : Quaternion.identity;
         internal Vector3 CarryPosition => new Vector3(0f, End == Axle.Front
-            ? (Reversed ? -.23f : -.317f) : (Reversed ? -.315f : -.385f), .68f);
+            ? (Reversed ? -.26f : -.347f) : (Reversed ? -.345f : -.415f), .68f);
         internal MeshRenderer Model { get; private set; }
         internal Mesh Shape => _loose.sharedMesh;
         public bool Moving => _travel < 1f;

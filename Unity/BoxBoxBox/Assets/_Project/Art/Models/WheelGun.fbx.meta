@@ -17,6 +17,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: M_WG_Chrome
+    second: {fileID: 2100000, guid: 55c3cbb83de3964488aeaf07797f5da6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: M_WG_Graphite
     second: {fileID: 2100000, guid: dfd24c36fb89bd64a9b4b16bdefabac9, type: 2}
   - first:
@@ -24,6 +29,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: M_WG_Grip
     second: {fileID: 2100000, guid: 699320b6ec1e259449dc2e5e21121910, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_WG_Hazard
+    second: {fileID: 2100000, guid: 806ad21820c8b7147902e900c969b7f5, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -44,6 +54,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: M_WG_ToolSteel
     second: {fileID: 2100000, guid: a805ca4209b93da49a16399b2453d204, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_WG_White
+    second: {fileID: 2100000, guid: 73dea6fb5c68a414bb3e4835b600416a, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

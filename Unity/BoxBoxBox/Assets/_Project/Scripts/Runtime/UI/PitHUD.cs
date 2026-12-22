@@ -4,10 +4,12 @@ using UnityEngine.UI;
 namespace BoxBoxBox
 {
     /// <summary>
-    /// Mechanic HUD after the AGY-HUD references: pit timer top-left, car
-    /// top view with four tire states and two jack marks top-right, a
-    /// minimal crosshair, prompts next to the target, the nut ring, a
-    /// balance level that only shows with 2+ tires, results and pause.
+    /// Mechanic HUD. A bottom strip after the arcade style reference: a
+    /// context bar (time left to the target, or fuel) bottom-left, the job
+    /// counter, a balance bar in the centre that only shows with 2 tires,
+    /// and the pit clock. Session notices are not shown.
+    /// The car top view with four tire states stays top-right; the crosshair,
+    /// prompts, nut ring, results and pause are unchanged.
     /// Turkish text. Built in code so it is easy to iterate.
     /// </summary>
     public sealed class PitHUD : MonoBehaviour
@@ -21,11 +23,10 @@ namespace BoxBoxBox
         Canvas _canvas;
         RectTransform _root;
 
-        // timer
-        Text _timerTitle, _timer, _timerSub, _wingState, _fuelState;
-        Image _jobs, _fuelBar, _marker;
+        // bottom strip
+        Text _ctxLabel, _ctxValue, _count, _clock;
+        Image _ctxFill, _countIcon, _marker;
         Text _markerText;
-        Image _timerAccent;
         // status
         Image[] _tireBox = new Image[4];
         Text[] _tireText = new Text[4];
@@ -43,9 +44,8 @@ namespace BoxBoxBox
         // nut ring
         RectTransform _nutRoot; Image _nutBg, _nutFill; Text _nutText;
         // balance
-        RectTransform _balRoot; Image _balRing, _balDot; Text _balText;
+        RectTransform _balRoot, _balTrack; Image _balDot; Text _balText;
         // notice / results / pause
-        Text _notice; Image _noticeBg;
         RectTransform _results; Text _resTitle, _resTime, _resBest, _resTires, _resBadge;
         RectTransform _pause;
 
@@ -104,7 +104,6 @@ namespace BoxBoxBox
             BuildCenter();
             BuildNutRing();
             BuildBalance();
-            BuildNotice();
             BuildResults();
             BuildPause();
         }
@@ -112,20 +111,25 @@ namespace BoxBoxBox
         // ------------------------------------------------------------ build
         void BuildTimer()
         {
-            var p = UIKit.Panel("Timer", _root, new Vector2(0, 1), new Vector2(0, 1), new Vector2(36, -36), new Vector2(300, 132), UIKit.Navy);
-            _timerAccent = UIKit.Panel("Accent", p.transform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0), new Vector2(6, 104), UIKit.Orange);
-            _timerTitle = UIKit.Label("Title", p.transform, fontBold, 19, UIKit.Orange, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(0, 1), new Vector2(26, -14), new Vector2(260, 24));
-            _timer = UIKit.Label("Time", p.transform, fontBlack, 62, UIKit.White, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -36), new Vector2(260, 70));
-            _timerSub = UIKit.Label("Sub", p.transform, fontMedium, 17, UIKit.Grey, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(0, 1), new Vector2(26, -102), new Vector2(260, 22));
+            var bl = new Vector2(0, 0);
+            // context bar: the reference's stamina slot
+            _ctxLabel = UIKit.Outlined(UIKit.Label("CtxLabel", _root, fontBlack, 21, UIKit.White, TextAnchor.LowerLeft, bl, bl, new Vector2(50, 84), new Vector2(320, 26)), 1.5f);
+            var frame = UIKit.Panel("CtxBar", _root, bl, bl, new Vector2(46, 40), new Vector2(312, 40), UIKit.Ink);
+            var inner = UIKit.Panel("Track", frame.transform, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(5, 0), new Vector2(302, 28), new Color(1, 1, 1, .10f));
+            _ctxFill = UIKit.Panel("Fill", inner.transform, new Vector2(0, .5f), new Vector2(0, .5f), Vector2.zero, new Vector2(302, 28), UIKit.Amber);
+            _ctxFill.type = Image.Type.Filled;
+            _ctxFill.fillMethod = Image.FillMethod.Horizontal;
+            _ctxValue = UIKit.Outlined(UIKit.Label("Value", frame.transform, fontBlack, 20, UIKit.White, TextAnchor.MiddleRight, new Vector2(1, .5f), new Vector2(1, .5f), new Vector2(-14, 1), new Vector2(200, 30)), 1.5f);
 
-            var corner = new Vector2(0, 1);
-            _jobs = UIKit.Panel("Jobs", _root, corner, corner, new Vector2(36, -179), new Vector2(300, 100), UIKit.Navy);
-            _wingState = UIKit.Label("FrontWing", _jobs.transform, fontBold, 18, UIKit.White, TextAnchor.UpperLeft, corner, corner, new Vector2(22, -12), new Vector2(262, 24));
-            _fuelState = UIKit.Label("Fuel", _jobs.transform, fontBold, 18, UIKit.White, TextAnchor.UpperLeft, corner, corner, new Vector2(22, -42), new Vector2(262, 24));
-            var track = UIKit.Panel("Gauge", _jobs.transform, corner, corner, new Vector2(22, -73), new Vector2(256, 10), UIKit.Slot);
-            _fuelBar = UIKit.Panel("Level", track.transform, corner, corner, Vector2.zero, new Vector2(256, 10), UIKit.Amber);
-            _fuelBar.type = Image.Type.Filled;
-            _fuelBar.fillMethod = Image.FillMethod.Horizontal;
+            // job counter: tires (first stop) or the front wing (second stop)
+            _countIcon = UIKit.IconImage("CountIcon", _root, UIKit.TireIcon, bl, bl, new Vector2(398, 40), 44);
+            _count = UIKit.Outlined(UIKit.Label("Count", _root, fontBlack, 34, UIKit.White, TextAnchor.MiddleLeft, bl, new Vector2(0, .5f), new Vector2(454, 62), new Vector2(260, 44)));
+
+            // pit clock, right of the balance bar
+            var bc = new Vector2(.5f, 0);
+            UIKit.IconImage("ClockIcon", _root, UIKit.ClockIcon, bc, bl, new Vector2(286, 40), 42);
+            _clock = UIKit.Outlined(UIKit.Label("Clock", _root, fontBlack, 38, UIKit.White, TextAnchor.MiddleLeft, bc, new Vector2(0, .5f), new Vector2(338, 61), new Vector2(240, 46)));
+
             var mid = new Vector2(.5f, .5f);
             _marker = UIKit.Panel("Marker", _root, mid, mid, Vector2.zero, new Vector2(182, 32), UIKit.NavySolid);
             _markerText = UIKit.Label("Label", _marker.transform, fontBold, 16, UIKit.Amber, TextAnchor.MiddleCenter, mid, mid, Vector2.zero, new Vector2(180, 32));
@@ -175,7 +179,7 @@ namespace BoxBoxBox
             _promptRoot = UIKit.Rect("Prompts", _root, new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(46, -40), new Vector2(10, 10));
             _main = MakeChip("Main", _promptRoot, new Vector2(0, 1), new Vector2(0, 1), 44f, 17, 21, UIKit.Navy);
             // secondary controls: small, bottom centre
-            _hintRoot = UIKit.Rect("Hints", _root, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 34), new Vector2(10, 30));
+            _hintRoot = UIKit.Rect("Hints", _root, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 178), new Vector2(10, 30));
             for (int i = 0; i < _hints.Length; i++)
                 _hints[i] = MakeChip("Hint" + i, _hintRoot, new Vector2(0, 0.5f), new Vector2(0, 0.5f), 30f, 12, 14, new Color(UIKit.Navy.r, UIKit.Navy.g, UIKit.Navy.b, 0.6f));
         }
@@ -194,22 +198,23 @@ namespace BoxBoxBox
 
         void BuildBalance()
         {
-            _balRoot = UIKit.Rect("Balance", _root, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 150), new Vector2(120, 120));
-            var bg = UIKit.Panel("Bg", _balRoot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(120, 120), new Color(0.05f, 0.08f, 0.15f, 0.6f), UIKit.Dot);
-            bg.type = Image.Type.Simple;
-            _balRing = UIKit.Panel("Ring", _balRoot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(120, 120), UIKit.Grey, UIKit.ThinRing);
-            _balRing.type = Image.Type.Simple;
-            var center = UIKit.Panel("Center", _balRoot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(34, 34), new Color(1, 1, 1, 0.25f), UIKit.ThinRing);
-            center.type = Image.Type.Simple;
-            _balDot = UIKit.Panel("Dot", _balRoot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(20, 20), UIKit.White, UIKit.Dot);
-            _balDot.type = Image.Type.Simple;
-            _balText = UIKit.Label("Text", _balRoot, fontBold, 15, UIKit.White, TextAnchor.UpperCenter, new Vector2(0.5f, 0), new Vector2(0.5f, 1), new Vector2(0, -6), new Vector2(220, 22));
-        }
-
-        void BuildNotice()
-        {
-            _noticeBg = UIKit.Panel("Notice", _root, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(520, 50), UIKit.Navy);
-            _notice = UIKit.Label("Text", _noticeBg.transform, fontBlack, 24, UIKit.White, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(520, 50));
+            // a level bar: red edges, green middle, a white pill for the lean
+            var bc = new Vector2(.5f, 0);
+            _balRoot = UIKit.Rect("Balance", _root, bc, bc, new Vector2(-10, 44), new Vector2(470, 90));
+            var frame = UIKit.Panel("Frame", _balRoot, new Vector2(.5f, 1), new Vector2(.5f, 1), Vector2.zero, new Vector2(470, 40), UIKit.Ink);
+            _balTrack = UIKit.Rect("Track", frame.transform, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(454, 24));
+            (float w, Color c)[] bands = { (.17f, UIKit.Red), (.17f, UIKit.Amber), (.32f, UIKit.Green), (.17f, UIKit.Amber), (.17f, UIKit.Red) };
+            float x = 0f;
+            foreach (var (w, c) in bands)
+            {
+                var band = UIKit.Panel("Band", _balTrack, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(x * 454f, 0), new Vector2(w * 454f, 24), c);
+                band.type = Image.Type.Simple; band.sprite = null;
+                x += w;
+            }
+            _balDot = UIKit.Panel("Pill", _balTrack, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(16, 46), UIKit.White);
+            var o = _balDot.gameObject.AddComponent<Outline>(); o.effectColor = UIKit.Ink; o.effectDistance = new Vector2(2, -2);
+            _balText = UIKit.Outlined(UIKit.Label("Text", _balRoot, fontBlack, 26, UIKit.White, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -46), new Vector2(470, 34)));
+            _balText.fontStyle = FontStyle.Italic;
         }
 
         void BuildResults()
@@ -261,32 +266,51 @@ namespace BoxBoxBox
 
         void UpdateTimer()
         {
+            var car = session.car;
+            bool second = car.WingStop;
             bool running = session.Phase == SessionPhase.Service;
-            _timer.text = UIKit.FormatTime(session.PitTime);
-            _timer.color = running ? UIKit.White : session.Phase == SessionPhase.WaitingForCar ? UIKit.Grey : UIKit.Green;
-            string best = session.BestTime > 0 ? UIKit.FormatTime(session.BestTime) : "--.--";
-            bool second = session.car.WingStop;
-            _timerTitle.text = second ? "2/2  ·  KANAT VE YAKIT" : "1/2  ·  LASTİK SERVİSİ";
-            _timerSub.text = second ? $"İLK PİT   {UIKit.FormatTime(session.TireTime)}   ·   {session.TiresChanged}/4 LASTİK"
-                : $"HEDEF {UIKit.FormatTime(session.targetTime)}   ·   REKOR {best}";
-            _timerAccent.color = !second && running && session.PitTime > session.targetTime ? new Color(0.9f, 0.25f, 0.2f) : UIKit.Orange;
+            bool late = !second && running && session.PitTime > session.targetTime;
+            _clock.text = UIKit.FormatTime(session.PitTime);
+            _clock.color = late ? UIKit.Red : running ? UIKit.White : session.Phase == SessionPhase.WaitingForCar ? UIKit.Grey : UIKit.Green;
+
+            if (second)
+            {
+                var can = car.Fuel;
+                _ctxLabel.text = "2/2  ·  YAKIT";
+                _ctxFill.fillAmount = can ? can.Level : 0f;
+                _ctxFill.color = can && can.Full ? UIKit.Green : UIKit.Amber;
+                _ctxValue.text = !can ? "" : can.Full ? "DOLU" : $"%{Mathf.FloorToInt(can.Level * 100f)}";
+                _ctxValue.color = UIKit.White;
+                var front = car.FrontWing;
+                bool ready = front && front.Ready;
+                _countIcon.sprite = UIKit.WingIcon;
+                _count.text = ready ? "KANAT 1/1" : "KANAT 0/1";
+                _count.color = ready ? UIKit.Green : UIKit.White;
+            }
+            else
+            {
+                // time left to the target drains like a stamina bar
+                float target = Mathf.Max(1f, session.targetTime);
+                float left = session.Phase == SessionPhase.WaitingForCar ? target : target - session.PitTime;
+                _ctxLabel.text = "1/2  ·  HEDEF " + UIKit.FormatTime(target);
+                _ctxFill.fillAmount = Mathf.Clamp01(left / target);
+                _ctxFill.color = left < target * .25f ? UIKit.Red : UIKit.Amber;
+                _ctxValue.text = left >= 0f ? UIKit.FormatTime(left) : "+" + UIKit.FormatTime(-left);
+                _ctxValue.color = late ? UIKit.Red : UIKit.White;
+                int n = session.LiveNewTires;
+                _countIcon.sprite = UIKit.TireIcon;
+                _count.text = $"LASTİK {n}/4";
+                _count.color = n == 4 ? UIKit.Green : UIKit.White;
+            }
         }
 
         void UpdateJobs()
         {
             var car = session.car;
             bool show = car.WingStop && !session.Paused && session.Phase != SessionPhase.Results;
-            _jobs.gameObject.SetActive(show);
             if (!show) { _marker.gameObject.SetActive(false); return; }
             var front = car.FrontWing;
             var can = car.Fuel;
-            _wingState.text = front.Ready ? "ÖN KANAT  ·  HAZIR"
-                : !front.Wing ? "ÖN KANAT  ·  YEDEĞİ TAK"
-                : front.Wing.Damaged ? "ÖN KANAT  ·  HASARLI" : "ÖN KANAT  ·  TAKILIYOR";
-            _wingState.color = front.Ready ? UIKit.Green : UIKit.Amber;
-            _fuelBar.fillAmount = can.Level;
-            _fuelBar.color = _fuelState.color = can.Full ? UIKit.Green : UIKit.Amber;
-            _fuelState.text = can.Full ? "YAKIT  ·  DEPO DOLU" : $"YAKIT  ·  %{Mathf.FloorToInt(can.Level * 100f)}";
             if (session.Phase != SessionPhase.Service || car.ExitBlocked) { _marker.gameObject.SetActive(false); return; }
 
             if (hands.HeldFuel && !can.Full && !can.OnTarget)
@@ -335,7 +359,7 @@ namespace BoxBoxBox
                 {
                     case HubStatus.NewTight: c = UIKit.Green; label = "YENİ\nSIKI"; break;
                     case HubStatus.NewLoose: c = UIKit.Amber; label = "YENİ\nSIK"; break;
-                    case HubStatus.Empty: c = UIKit.Slot; label = up ? "BOŞ\nTAK" : "BOŞ"; tc = UIKit.Orange; outline = true; break;
+                    case HubStatus.Empty: c = UIKit.Slot; label = up && hands.TireCount <= 1 ? "BOŞ\nTAK" : "BOŞ"; tc = UIKit.Orange; outline = true; break;
                     case HubStatus.OldLoose: c = up ? UIKit.Orange : UIKit.Slot; label = up ? "ESKİ\nÇIKAR" : "GEVŞEK\nKALDIR"; if (!up) { tc = UIKit.Orange; outline = true; } break;
                     default: c = UIKit.Grey; label = "ESKİ\nSIKI"; break;
                 }
@@ -350,8 +374,8 @@ namespace BoxBoxBox
             SetJack(_jackF, _jackFText, car.frontPoint, "ÖN KRİKO");
             SetJack(_jackR, _jackRText, car.rearPoint, "ARKA KRİKO");
             int n = session.LiveNewTires;
-            // A blocked exit is announced by the banner alone.
-            string reason = car.ExitBlocked ? null : car.ExitReason;
+            // With no notice banner, the exit warning lives here.
+            string reason = car.ExitReason;
             _statusFoot.text = reason ?? (car.WingStop ? (car.Phase == CarPhase.Arriving || car.Phase == CarPhase.Away ? "İKİNCİ ARAÇ" : "SERVİS HAZIR") : $"YENİ LASTİK {n}/4");
             _statusFoot.color = reason != null ? UIKit.Orange : n == 4 ? UIKit.Green : UIKit.Grey;
         }
@@ -447,29 +471,21 @@ namespace BoxBoxBox
         void UpdateBalance()
         {
             var s = hands.stack;
-            bool show = s.Count >= 2;
-            _balRoot.gameObject.SetActive(show);
+            bool show = s.Count >= 2 && !session.Paused;
+            if (_balRoot.gameObject.activeSelf != show) _balRoot.gameObject.SetActive(show);
             if (!show) return;
             Vector2 l = s.Lean / s.fallAngle;
-            _balDot.rectTransform.anchoredPosition = new Vector2(l.x, l.y) * 50f;
             float d = s.Danger;
-            Color c = d < 0.45f ? UIKit.Green : d < 0.75f ? UIKit.Orange : new Color(0.95f, 0.25f, 0.2f);
-            _balDot.color = c;
-            _balRing.color = Color.Lerp(UIKit.Grey, c, d);
-            _balText.text = d > 0.6f ? (l.x > 0.25f ? "D  ▶  DENGELE" : l.x < -0.25f ? "DENGELE  ◀  A" : "YAVAŞLA") : $"{s.Count} LASTİK";
-            _balText.color = d > 0.6f ? c : UIKit.Grey;
+            // side lean moves the pill; a forward or backward lean shows as a shake
+            float shake = d > .5f ? Mathf.Sin(Time.time * 38f) * 4f * (d - .5f) * 2f : 0f;
+            _balDot.rectTransform.anchoredPosition = new Vector2(Mathf.Clamp(l.x, -1f, 1f) * 219f + shake, 0f);
+            _balDot.color = d < .75f ? UIKit.White : Color.Lerp(UIKit.White, UIKit.Red, .5f + .5f * Mathf.Sin(Time.time * 20f));
+            _balText.text = d > .6f ? (l.x > .25f ? "DENGELE  >  D" : l.x < -.25f ? "A  <  DENGELE" : "YAVAŞLA!") : "DENGEDE TUT!";
+            _balText.color = d > .6f ? (d < .8f ? UIKit.Amber : UIKit.Red) : UIKit.White;
         }
 
         void UpdateOverlays()
         {
-            float age = Time.unscaledTime - session.NoticeTime;
-            float a = Mathf.Clamp01(2.6f - age);
-            _noticeBg.gameObject.SetActive(a > 0.01f && !session.Paused && session.Phase != SessionPhase.Results);
-            _notice.text = session.Notice;
-            _noticeBg.color = new Color(UIKit.Navy.r, UIKit.Navy.g, UIKit.Navy.b, UIKit.Navy.a * a);
-            _notice.color = new Color(1, 1, 1, a);
-            _noticeBg.rectTransform.sizeDelta = new Vector2(Mathf.Max(320, _notice.preferredWidth + 60), 50);
-
             bool results = session.Phase == SessionPhase.Results;
             _results.gameObject.SetActive(results && !session.Paused);
             if (results)

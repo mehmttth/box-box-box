@@ -17,6 +17,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: M_WH_Letter
+    second: {fileID: 2100000, guid: 64f5c77f18999ab4ebe30ec71b8bf7c4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: M_WH_MachinedEdge
     second: {fileID: 2100000, guid: 4f2699d0c17e87841bc9af429e8b5ed4, type: 2}
   - first:
@@ -38,6 +43,26 @@ ModelImporter:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: M_WH_ToolSteel
+    second: {fileID: 2100000, guid: de811c6ab85fe1e4785a09cc78720316, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: WH_BlackOxide
+    second: {fileID: 2100000, guid: 58110c80ff84d624498161dac42e4be1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: WH_CastGraphite
+    second: {fileID: 2100000, guid: 93003a076a85b6a46850ae2303e34d7c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: WH_MachinedEdge
+    second: {fileID: 2100000, guid: 4f2699d0c17e87841bc9af429e8b5ed4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: WH_ToolSteel
     second: {fileID: 2100000, guid: de811c6ab85fe1e4785a09cc78720316, type: 2}
   materials:
     materialImportMode: 2

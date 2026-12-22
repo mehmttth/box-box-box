@@ -12,8 +12,23 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: M_JACK_Chrome
+    second: {fileID: 2100000, guid: a6047553e9deb334a84989236f27d087, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_JACK_Gauge
+    second: {fileID: 2100000, guid: fdb0ba339767add4294228a52e39ef56, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: M_JACK_Graphite
     second: {fileID: 2100000, guid: 164d3179785cd6a4fb6ea9ae4f423c95, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_JACK_Hazard
+    second: {fileID: 2100000, guid: c4d72a22df641214683aad51d9a2907d, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -22,8 +37,18 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: M_JACK_Needle
+    second: {fileID: 2100000, guid: 017bda2d79f7ee64886c53135ec65857, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: M_JACK_Rubber
     second: {fileID: 2100000, guid: 676b8e140383768409c5d0d5aec57412, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_JACK_Tape
+    second: {fileID: 2100000, guid: c37f71fb25463654caa7ead28c41342a, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -34,6 +59,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: M_JACK_Vermilion
     second: {fileID: 2100000, guid: 37773a73a73bd074eaad361b6baef199, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_JACK_White
+    second: {fileID: 2100000, guid: ff4e21d762217844bafd6d30f9e0bb31, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

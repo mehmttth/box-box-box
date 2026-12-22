@@ -3,7 +3,27 @@ guid: 23c3c839218cb0f43bb883819456f193
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_GLOVE_Accent
+    second: {fileID: 2100000, guid: 5cc56a054b832ee4da7e56934cbe2d3f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_GLOVE_Dark
+    second: {fileID: 2100000, guid: 22fd804df63e5d7498e5a5b0b7ed00d9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_GLOVE_Main
+    second: {fileID: 2100000, guid: 52d7d55e37d1c3f47983f96fd60a379d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_GLOVE_Tip
+    second: {fileID: 2100000, guid: b17b4d2393c5faf41b885c13fbf64354, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
