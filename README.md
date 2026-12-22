@@ -38,8 +38,8 @@ git lfs pull
 | --- | --- |
 | WASD ve fare | Yürü ve etrafa bak |
 | Sol Shift / Space / C veya Sol Ctrl | Koş / zıpla / çömel |
-| E | Hedefteki parçayı veya aleti al, etkileşime gir |
-| Sol tık | Aleti kullan, lastiği tak veya bırak |
+| E | Hedefle etkileşime gir, aleti veya parçayı al, elindeki tek lastiği boş yuvaya tak |
+| Sol tık | Aleti kullan veya üstteki lastiği yere bırak |
 | Q basılı tutup bırak | Tek lastiği, bijon tabancasını veya yakıt bidonunu fırlat |
 | R | Antrenmanı baştan başlat |
 | Esc | Duraklat veya devam et |

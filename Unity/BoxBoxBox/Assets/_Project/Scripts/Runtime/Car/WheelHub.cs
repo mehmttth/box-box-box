@@ -42,7 +42,7 @@ namespace BoxBoxBox
         public bool AxleLifted => car && car.IsAxleLifted(axle);
         /// <summary>E would take the tire off now (same rule the HUD shows).</summary>
         public bool CanRemove => Tire != null && !Fitting && !NutTight && AxleLifted;
-        /// <summary>E would fit a carried tire now.</summary>
+        /// <summary>The empty hub is high enough to receive a single tire.</summary>
         public bool CanFit => Tire == null && AxleLifted;
         /// <summary>Last finished nut job: -1 loosened, +1 tightened, with its time.</summary>
         public int LastJob { get; private set; }
@@ -136,6 +136,7 @@ namespace BoxBoxBox
                 return new Prompt("E", Tire.IsWorn ? "ESKİ LASTİĞİ ÇIKAR" : "LASTİĞİ ÇIKAR");
             }
             if (hands.TireCount == 0) return hands.HoldsGun ? Prompt.None : new Prompt("E", "BOŞ GÖBEK", false);
+            if (hands.TireCount > 1) return new Prompt("E", "ÖNCE BİR LASTİK BIRAK", false);
             if (!AxleLifted) return new Prompt("E", axle == Axle.Front ? "ÖNCE ÖN KRİKOYU KALDIR" : "ÖNCE ARKA KRİKOYU KALDIR", false);
             return new Prompt("E", hands.stack.Top && hands.stack.Top.IsWorn ? "ESKİ LASTİĞİ TAK" : "YENİ LASTİĞİ TAK");
         }
@@ -149,7 +150,7 @@ namespace BoxBoxBox
                 hands.TakeTire(t, false, pullFromCar: true);
                 Sfx.Play(SfxId.RubberThud, transform.position, 0.6f, 1.1f);
             }
-            else if (hands.TireCount > 0 && CanFit)
+            else if (hands.TireCount == 1 && CanFit)
             {
                 var t = hands.TakeTopTireForPlacement();
                 if (t == null) return;

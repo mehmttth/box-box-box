@@ -121,7 +121,10 @@ namespace BoxBoxBox
             FindTarget();
             BuildPrompts();
 
-            // ---------------- E
+            // Resolve the E action against the original load. A simultaneous
+            // click may drop a tire when E is disabled, but never do both.
+            bool carryingPair = stack.Count > 1;
+            bool interacting = input.InteractDown && _primary == PrimaryAction.Target;
             if (input.InteractDown)
             {
                 switch (_primary)
@@ -153,7 +156,7 @@ namespace BoxBoxBox
                     else if (PitStopSession.I) PitStopSession.I.Warn("KANAT İÇİN YER AÇ");
                 }
             }
-            else if (stack.Count > 0 && input.UseDown && !Charging)
+            else if (stack.Count > 0 && input.UseDown && !Charging && !interacting)
             {
                 DropTopTire();
             }
@@ -161,8 +164,8 @@ namespace BoxBoxBox
             // A press begun while pouring or carrying a stack cannot arm a
             // throw as the nozzle detaches or a second tire leaves the hands.
             bool canThrow = CanThrow;
-            bool blockedPress = input.ThrowHeld && !canThrow &&
-                (Charging || stack.Count > 1 || Placement || (HeldFuel && HeldFuel.Connected));
+            bool blockedPress = input.ThrowHeld && (carryingPair || (!canThrow &&
+                (Charging || Placement || (HeldFuel && HeldFuel.Connected))));
             if (blockedPress || (input.CancelDown && (Charging || input.ThrowHeld)))
             {
                 _throwCancelled = true;

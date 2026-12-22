@@ -250,7 +250,14 @@ namespace BoxBoxBox
             {
                 float grab = Mathf.SmoothStep(0f, 1f, h.t);
                 // Leave space for the elbows to exit the frame on high grips.
-                float depth = part is FloorJack ? .54f : !h.left && part is FuelCan ? .58f : .625f;
+                float depth = part is FloorJack ? .54f : .625f;
+                if (part is FuelCan fuel)
+                {
+                    // Pass in front of the lower corner during the turn without
+                    // changing the grip's screen position or stretching the arm.
+                    depth = h.left ? depth - .18f * Mathf.Sin(fuel.PourWeight * Mathf.PI)
+                        : Mathf.Lerp(.58f, .50f, fuel.PourWeight);
+                }
                 h.pos = Vector3.Lerp(h.start, ReachableGrip(target, shoulder, depth), grab);
             }
             else
@@ -267,7 +274,7 @@ namespace BoxBoxBox
             if (part is FuelCan can)
             {
                 if (h.left) elbow.x -= .34f * can.PourWeight;
-                else elbow = new Vector3(h.pos.x + .39f, -.27f + .29f * can.PourWeight, .04f);
+                else elbow = new Vector3(h.pos.x + .39f, -.27f + .29f * can.PourWeight, -.075f);
             }
             else if (part is FloorJack)
             {
@@ -331,8 +338,8 @@ namespace BoxBoxBox
         // Joint angles in degrees from the knuckle to the fingertip.
         static Vector3 FingerCurl(Component part, bool left) => part switch
         {
-            // Wrap the lower corner so the weight rests in the palm.
-            FuelCan when left => new Vector3(34f, 52f, 41f),
+            // Keep the support fingers almost straight along the underside.
+            FuelCan when left => new Vector3(6f, 12f, 8f),
             FuelCan => new Vector3(55f, 76f, 57f),
             WheelGun when left => new Vector3(32f, 52f, 39f),
             WheelGun => new Vector3(51f, 72f, 55f),
@@ -359,7 +366,7 @@ namespace BoxBoxBox
             if (part is WheelGun gun)
                 fingers = left ? -gun.transform.right - gun.transform.forward * .43f : -gun.transform.forward;
             else if (part is FuelCan can)
-                fingers = left ? Vector3.Lerp(arm, can.transform.forward, can.PourWeight) : arm;
+                fingers = left ? can.transform.forward : arm;
             else if (part is FloorJack jack)
                 fingers = Vector3.ProjectOnPlane(arm, jack.GripPoint - jack.handle.position);
 
@@ -442,10 +449,19 @@ namespace BoxBoxBox
                     // Slide under the bottom rim as the nozzle rises. Both the
                     // support point and the palm turn with the can on return.
                     float lift = Mathf.SmoothStep(0f, 1f, fuel.PourWeight / .65f);
-                    Vector3 support = Vector3.Lerp(new Vector3(-.17f, .084f, -.075f),
-                        new Vector3(-.07f, -.043f, -.068f), lift);
+                    // As the base turns edge-on, seat the palm closer to the
+                    // lower rim so it remains in contact from the rear as well.
+                    float facing = Mathf.InverseLerp(0f, .2f, Vector3.Dot(can.up, cam.forward));
+                    float rim = Mathf.SmoothStep(-.08f, -.019f, facing);
+                    Vector3 support = Vector3.Lerp(new Vector3(-.228f, .080f, -.075f),
+                        new Vector3(-.126f, rim, -.04f), lift);
+                    // Draw the fingertips clear of the near side first, then
+                    // sweep in under the base without cutting through the rim.
+                    float clear = Mathf.Sin(Mathf.PI * Mathf.Clamp01(fuel.PourWeight / .48f));
+                    support.x -= .045f * Mathf.Sin(lift * Mathf.PI) + .026f * clear;
+                    support.z -= .196f * clear;
                     pl = can.TransformPoint(support);
-                    nl = Vector3.Slerp((can.right * .75f + can.up * .66f).normalized, can.up, lift);
+                    nl = Vector3.Slerp((can.right + can.up).normalized, can.up, lift);
                     poseL = poseR = grip;
                     break;
                 }

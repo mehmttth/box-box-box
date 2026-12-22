@@ -645,13 +645,12 @@ namespace BoxBoxBox
             for (int i = 1; i < 4; i++) { yield return RemoveTire(order[i]); yield return ThrowAway(); }
             if (extended) yield return Shot("hud_hepsi_bos");
 
-            // new tires: two trips (2 + 2)
-            yield return TakeFromRack(2);
-            yield return FitTire(order[0]);
-            yield return FitTire(order[1]);
-            yield return TakeFromRack(2);
-            yield return FitTire(order[2]);
-            yield return FitTire(order[3]);
+            // Fitting a tire requires both hands.
+            foreach (var hub in order)
+            {
+                yield return TakeFromRack(1);
+                yield return FitTire(hub);
+            }
 
             // ---- tighten
             yield return TakeGun();

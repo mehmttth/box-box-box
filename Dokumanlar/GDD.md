@@ -32,7 +32,7 @@ Garajın önü açık kalır. Mekanikerler dışarı çıkabilir, geçen araçla
 | Durum | Kural |
 |---|---|
 | Tek lastik | İki elle taşınır. Oyuncu lastiği fırlatabilir veya yerine takabilir. |
-| İki veya daha fazla lastik | Fırlatma kapanır. İstifin üstünden de lastik atılamaz. Tek lastik kalana kadar fazlalıkları bırakmak gerekir. |
+| İki lastik | Fırlatma ve montaj kapanır. Sol tıkla üstteki lastiği bırak, sonra boş yuvaya bakıp E ile kalan lastiği tak. |
 | Havada eşya | Yeterli eli boş olan oyuncu eşyaya bakıp E ile yakalamayı dener. Kaçırırsa eşya fiziksel yoluna devam eder. |
 | Ağırlık | Aynı kuvvetle atılan ağır parça daha kısa gider. Darbenin etkisi kütleye ve çarpma hızına bağlıdır. |
 | Denge | En önemli etken lastik sayısıdır. Hızın etkisi için ilk deneme yaklaşık %20. Dönüşler, ani duruş ve darbeler istifi sallar. |
