@@ -41,6 +41,51 @@ Temel istif ve denge sistemi prototipte var. Buradaki amaç hissini iyileştirme
 | Fiziksel şakalar | Tek lastiği arkadaşına atma, kafasına geçirme, itişme ve basınçlı havanın geri tepmesi gibi etkileşimleri kısa süreli dene. |
 | Hasarlı araç çağrısı | Mühendis hasarı önceden bildirir. Ekip ön veya arka kanadı hazırlar, yanlış parçayı getirdiyse birbirine paslayarak süre kazanabilir. |
 
+## Yarıştan pite — önerilen geliştirme sırası
+
+**Ana karar** — Her yarışta pilot ekipten biri. Pit ekibi aynı aracın yarışta yaşadıklarının sonucunu görüyor. Mevcut iki sabit pit, mekanikleri karşılaştırmak için antrenman olarak kalsın. Aşağıdaki genişletmeler henüz oyun testi bekliyor.
+
+### Faz 4 · Servis ihtiyacını araçtan oku
+
+Önce antrenmanda araç durumlarını elle seç, ardından karıştır. Örneğin sağ ön patlak ve kırık ön kanatla gelen araçta sadece o köşe ve kanat iş istesin. Sağlam parçalar korunur. Hasarı önceden bildirilen araçla, teşhis gerektiren aracı karşılaştır. Bir mekaniker kontrol ederken diğeri doğru parçayı hazırlayabiliyor mu?
+
+- İki tabanca aynı kompresörü paylaşsın. İkisi birden çalışınca basınç düşerse ekip sırayla çalışmayı veya basıncı toparlamayı seçebilir.
+- Yağlı ayakkabı birkaç adım iz bıraksın, yağlı eldiven tutuşu zorlaştırsın. Düşen bijon bulunabilsin. Ekipman arızası, elektrik kesintisi ve acil aydınlatmayı ayrı dene.
+
+### Faz 5 · Birbirine yardım ve fizik şakaları
+
+Kasktaki lastik bugün yaklaşık iki saniyede kendiliğinden çıkar. Alternatif denemede takım arkadaşı E ile erken çıkarsın, yardım gelmezse beş saniyede düşsün. Mevcut ve yeni sürümü sırayla oynayıp rolleri değiştir. Yardım çağrısını, tekrar şaka yapma isteğini ve sıfırlamaları karşılaştır.
+
+- Büyük kanadı birlikte kaldırma, sıkışan tabancayı çekme ve dolaşan hortumu açma. Tek kişilik antrenmanda alternatif yol bırak.
+- Köpüklü vizör, hava ile arkadaşını itme, krikoya binme ve yardımla hızlı ayağa kalkmayı tek tek dene. Kontrol kaybı kısa sürsün.
+- İki oyuncudan birine teşhis, diğerine ekipman bilgisi ver. Hangi bilgi gerçekten konuşmalarını sağlıyor?
+
+### Faz 6 · Pilotun sürüşü ve servis sonucu
+
+| Pistteki neden | Pilot ne hisseder? | Pit ekibinin kararı |
+|---|---|---|
+| Temiz sürüş, doğal aşınma ve yakıt tüketimi | Tutuş ve menzil yavaşça azalır | Isıtılmış lastiği ve gereken yakıtı önceden hazırla |
+| Hızlı viraj, sert fren veya teker kilitlenmesi | Isınma, düzleşme ve titreşim | Etkilenen lastiği kontrol et |
+| Bariyere sürtme veya öndeki araca temas | Kanat sallanır, burun hasarı yön tutmayı zorlaştırır | Darbe yönüne göre doğru kanadı veya burnu getir |
+| Sert kerb geçişi | Süspansiyon hasarıyla araç yana çeker | İlgili köşeyi onar |
+| Uzun süre tam gaz veya agresif sürüş | Hararet ve yüksek tüketim | Soğutma ile yakıt miktarını planla |
+| Pist dışına çıkma | Çim ve çamur radyatörü tıkar | Basınçlı havayla temizle |
+
+**İlk zincirleme olay** — Bot geç frenler, çarpışır ve kanat parçası kopar. Mühendis virajı ve güvenli tarafı söyler. Pilot kaçarsa ek servis çıkmaz. Parçanın üzerinden geçerse sağ ön lastik patlayabilir. Araç sağa çeker. Pilot toparlayamaz ve bariyere sürterse kanat da hasar görür. Ekip telsizden son durumu alır. Aynı olayı kaçınma, toparlama ve ikinci darbe ile üç kez dene. Sonuçlar farklı olmalı.
+
+**İkinci deneme** — Havalanan parça kaska çarparsa kısa ses, hafif kamera eğimi ve geçici görüş kaybı ver. Direksiyon pilotta kalsın. Etiket, kauçuk, yağ, çamur, böcek veya poşet vizöre yapışabilir. Vizörü tek elle temizlemenin zamanlamasını pilot seçer. Kamera sarsıntısı azaltılabilsin.
+
+**Sonra** — Botlar spin atabilir, piste geri dönebilir veya pilotu sıkıştırabilir. Aynı hasar kurallarını botlara uygula. Yuvarlanan lastik, yağ, motor dumanı, kıvılcım, eğri direksiyon, fren yangını ve pitte dumanı ayrı ayrı dene. Pilot erken durabilir veya çizgiyi aşabilir. Mekanikerler yer değiştirir ya da telsizle düzeltme ister.
+
+**Bilgi paylaşımı** — Pilot sıcaklık, lastik ve hasarı görür. Mühendis pist haritasında tehlikeyi, hasarlı köşeyi, tahmini gelişi ve gereken yakıtı izler. Telsizle lastik türünü ve miktarı iletir. Fazla yakıt ağırlık, eksik yakıt yeni pit riski getirir. Telsiz kesintisi denenirse yedek görsel işaret bırak.
+
+### Faz 7 · Koşullar ve tekrar oynanabilirlik
+
+- Güvenlik aracı erken pit fırsatı açsın. Ani yağmur, su birikintileri ve yan rüzgâr hazırlanan lastik seçimini değiştirebilsin.
+- İlk denemede aynı anda en fazla bir büyük ve bir küçük olay kullan. Yüzde 60 sürüş, 25 rakip, 15 çevre dağılımı yalnızca gözlem hedefi. Kaza kotası koyma.
+- Garaj yerleşimi ve yatırımlarda hız ile risk arasında seçim sun. Hızlı tabanca daha çabuk ısınır, büyük bidon ağırlaşır, güçlü kompresör geri teper, hızlı krikoyu yönlendirmek zorlaşır. Isıtıcı, kaymaz zemin, yedek rafı, hızlı dolum ve otomatik söndürmeyi ayrı dene.
+- 5–8 dakikalık yarış sonunda bekleme süresini, son dakika görev değişimlerini, yardım çağrılarını ve tekrar yarışmak isteyenleri kaydet.
+
 ## Prototipte karşılaştıracağımız akış
 
 1. İlk araçta lastik servisini yap. Krikoları geri çekip yolu aç.

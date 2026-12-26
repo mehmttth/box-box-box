@@ -170,7 +170,8 @@ git lfs pull
 - [ ] Garaj monitörlerini çalıştır.
 - [ ] Pit giriş uyarı ışıklarını ekle.
 - [ ] Farklı hasar kombinasyonları hazırla.
-- [ ] Rastgele servis ihtiyaçlarını dene.
+- [ ] Antrenmanda araç durumlarını önce elle seç, sonra karıştır. Servis listesini hasar, aşınma ve yakıttan üret.
+- [ ] Teşhis, ortak kompresör ve ekipman arızalarını tek tek dene.
 - [ ] Sonsuz pit antrenmanı ekle.
 - [ ] Servis süresini ve tamamlanan işleri sonuç ekranında göster.
 - [ ] **Kapanış** — Art arda farklı araçlara servis ver. Gerekli ekipmanlar erişilebilir kalıyor ve sıradaki iş anlaşılabiliyor.
@@ -187,6 +188,8 @@ git lfs pull
 - [ ] İki kişi aynı nesneyi almaya çalıştığında tek kişide kaldığını doğrula.
 - [ ] Oyuncuların birbirini itmesini dene.
 - [ ] Düşen arkadaşı kaldırma ekle.
+- [ ] Kask lastiğini E ile çıkarma, köpüklü vizör ve hava ile itme denemelerini yap.
+- [ ] İki kişiyle kanat taşıma ve sıkışan aleti kurtarmayı dene. Konuşma ve bekleme sürelerini karşılaştır.
 - [ ] Yakınlık bazlı sesli sohbeti dene.
 - [ ] Dört ve altı oyuncuyla performansı ölç.
 - [ ] **Kapanış** — İki oyuncu aynı araca servis verebiliyor. Tekerlek, bijon, kriko ve yakıt durumu herkes için aynı.
@@ -196,13 +199,19 @@ git lfs pull
 <details>
 <summary><strong>Faz 6 — Yarış ve roller</strong></summary>
 
+[Olaylar ve servis sonuçları](Dokumanlar/ekstra-mekanikler.md)
+
 - [ ] Birinci şahıs kokpit sürüşünü hazırla.
 - [ ] Arcade araç fiziğini ayarla.
 - [ ] Bot rakipler ekle.
-- [ ] Motor sıcaklığı, lastik aşınması ve hasarı sürüşe bağla.
+- [ ] Ekipten bir pilotla temiz turu dene. Doğal aşınma, yakıt tüketimi ve motor sıcaklığını ölç.
+- [ ] Fren, viraj, kerb, temas ve pist dışına çıkmayı bölgesel hasara bağla. Yarıştaki her pit aynı aracın güncel durumunu kullansın.
 - [ ] Manuel pit girişi ve parkı dene. Pilot çizgiyi kaçırabilsin.
 - [ ] Mühendis istasyonuna pist haritası, araç verileri ve oturarak serbest bakış ekle.
-- [ ] Pilot ve mühendis arasında telsizi kur.
+- [ ] Telsizle geliş zamanı, hasarlı parça, lastik seçimi ve yakıt miktarını ilet. Pilotun ekranını sade tut.
+- [ ] Bot kazasından kopan parçayı dene. Mühendis uyarsın, pilot kaçabilsin. Patlak sonrası toparlanma ve bariyere temas farklı servisler doğursun.
+- [ ] Kask darbesi, vizör temizleme ve kısa görüş kaybını dene. Pilotun kontrolünü koru.
+- [ ] Bot spinleri, piste dönüş, yağ, yuvarlanan lastik, duman ve fren yangınını sırayla dene.
 - [ ] Gönüllü pilot değişimini dene. Mekaniker ve pilot önceden anlaşır, araç durduğunda yer değiştirir.
 - [ ] 5–8 dakikalık yarış döngüsünü kur.
 - [ ] **Kapanış** — Dört oyuncu starttan finişe yarışı tamamlıyor. Pilot pistteyken ekibin boşta kaldığı süreyi ölç.
@@ -216,7 +225,8 @@ git lfs pull
 - [ ] Ekipman geliştirmelerini dene.
 - [ ] Takım renkleri ve kıyafet seçeneklerini ekle.
 - [ ] Farklı pistler hazırla.
-- [ ] Hava koşullarını yarışa bağla.
+- [ ] Güvenlik aracı, yağmur, su birikintileri ve rüzgârla son dakika pit kararlarını dene.
+- [ ] Ekipman kazançlarını ısı, ağırlık, geri tepme ve yönlendirme zorluğuyla dengele.
 - [ ] Ekonomi ve yatırım sistemini değerlendir.
 - [ ] Steam entegrasyonunu planla ve test et.
 - [ ] **Kapanış** — Farklı ekip düzenlerini aynı yarışta karşılaştır. Hangi kararların tekrar oynama isteğini artırdığını kaydet.
