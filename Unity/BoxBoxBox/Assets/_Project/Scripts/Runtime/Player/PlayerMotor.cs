@@ -37,6 +37,12 @@ namespace BoxBoxBox
         public Vector3 LocalAcceleration { get; private set; }
         public float YawRate { get; private set; }
         public bool Grounded => _cc.isGrounded;
+        internal GameInput Controls => _input ? _input : GameInput.I;
+        GameInput _input;
+        public Vector3 PressureRecoil { get; set; }
+        public bool IsSlipping => Time.time < _slipEnd;
+        float _slipEnd, _nextImpact;
+        PlayerCamera _camera;
         public bool IsSprinting { get; private set; }
         public bool IsCrouching { get; private set; }
         public float EyeHeight => head ? head.localPosition.y : _eye;
@@ -63,9 +69,20 @@ namespace BoxBoxBox
 
         void Awake()
         {
+            _input = GetComponent<GameInput>();
             _cc = GetComponent<CharacterController>();
+            _camera = GetComponentInChildren<PlayerCamera>();
             _eye = standEye;
             _lastYaw = transform.eulerAngles.y;
+        }
+
+        public void SlipOnOil()
+        {
+            if (IsSlipping) return;
+            _slipEnd = Time.time + .6f;
+            // Slide in the direction of travel, even if the player turns mid-skid.
+            _planar = Vector3.ProjectOnPlane(Velocity, Vector3.up);
+            if (_camera) _camera.AddKick(new Vector3(-1f, 0, 2.5f));
         }
 
         public void Teleport(Vector3 pos, float yaw)
@@ -75,6 +92,8 @@ namespace BoxBoxBox
             _cc.enabled = true;
             _planar = Vector3.zero; _vy = 0; Velocity = Vector3.zero; _lastVel = Vector3.zero;
             _lastYaw = yaw;
+            _slipEnd = _nextImpact = 0f;
+            PressureRecoil = Vector3.zero;
             _eye = standEye;
             LocalAcceleration = Vector3.zero;
             YawRate = 0f;
@@ -88,7 +107,8 @@ namespace BoxBoxBox
 
         void Update()
         {
-            var input = GameInput.I;
+            if (Time.timeScale == 0f) return;
+            var input = Controls;
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
             Vector2 move = input ? input.Move : Vector2.zero;
 
@@ -108,6 +128,7 @@ namespace BoxBoxBox
             float speed = (IsCrouching ? crouchSpeed : IsSprinting ? sprintSpeed : walkSpeed) * SpeedMultiplier;
             Vector3 wish = (transform.right * move.x + transform.forward * move.y) * speed;
             float accel = _cc.isGrounded ? (wish.sqrMagnitude > 0.01f ? acceleration : deceleration) : airAcceleration;
+            if (IsSlipping) accel *= Mathf.Lerp(1f, .04f, Mathf.Clamp01((_slipEnd - Time.time) / .2f));
             _planar = Vector3.MoveTowards(_planar, wish, accel * dt);
 
             // gravity / jump
@@ -115,12 +136,12 @@ namespace BoxBoxBox
             {
                 if (_vy < -2f) Landed?.Invoke(-_vy);
                 _vy = -2f;
-                if (AllowJump && input && input.JumpDown && !IsCrouching)
+                if (AllowJump && !IsSlipping && input && input.JumpDown && !IsCrouching)
                     _vy = Mathf.Sqrt(2f * gravity * jumpHeight);
             }
             else _vy -= gravity * dt;
 
-            Vector3 delta = (_planar + Vector3.up * _vy) * dt;
+            Vector3 delta = (_planar + PressureRecoil + Vector3.up * _vy) * dt;
             if (TetherCenter.HasValue)
             {
                 Vector3 next = transform.position + delta;
@@ -175,6 +196,19 @@ namespace BoxBoxBox
         // Kick loose physics objects (tires!) when walking into them.
         void OnControllerColliderHit(ControllerColliderHit hit)
         {
+            // Use actual entry speed so pushing against the same wall cannot repeat the kick.
+            float impact = -Vector3.Dot(Velocity, hit.normal);
+            if (Mathf.Abs(hit.normal.y) < .45f && impact > 3.6f && Time.time >= _nextImpact)
+            {
+                _nextImpact = Time.time + .45f;
+                _planar = Vector3.ProjectOnPlane(_planar, hit.normal);
+                _planar.y = 0f;
+                if (_camera)
+                {
+                    _camera.AddKick(new Vector3(1.6f, 0, Vector3.Dot(hit.normal, transform.right)));
+                    _camera.AddTrauma(.12f);
+                }
+            }
             var rb = hit.rigidbody;
             if (rb == null || rb.isKinematic) return;
             if (hit.moveDirection.y < -0.3f) return;

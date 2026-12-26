@@ -208,9 +208,10 @@ namespace BoxBoxBox
             }
         }
 
-        void PutDown(Vector3 position, Quaternion rotation)
+        internal void PutDown(Vector3 position, Quaternion rotation)
         {
             StopFlight();
+            _coupling = 0f;
             _lower = 1f;
             transform.SetParent(null, true);
             transform.SetPositionAndRotation(position, rotation);

@@ -1,0 +1,176 @@
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace BoxBoxBox
+{
+    [DefaultExecutionOrder(500)]
+    public sealed class PitMenu : MonoBehaviour
+    {
+        PitStopSession session;
+        SteamPit net;
+        Canvas hud;
+        Font font;
+        Texture2D shade;
+        bool visible, playing, connected;
+        int tab, page;
+        Vector3 parked;
+        Quaternion direction;
+        static readonly Color Orange = new(1,.42f,.075f);
+        static readonly Color Dark = new(.034f,.062f,.115f,.96f);
+        static readonly Color Pale = new(.73f,.8f,.91f);
+        public bool Visible => visible;
+
+        void Start()
+        {
+            session=GetComponent<PitStopSession>();
+            net=GetComponent<SteamPit>();
+            var ui=FindAnyObjectByType<PitHUD>();
+            font=ui.fontBlack;
+            hud=ui.GetComponentInChildren<Canvas>();
+            shade=new Texture2D(128,1);
+            for(int i=0;i<128;i++) shade.SetPixel(i,0,new Color(.025f,.055f,.11f,Mathf.Lerp(.99f,.03f,Mathf.SmoothStep(0,1,(i-25)/65f))));
+            shade.Apply();
+            AudioListener.volume=PlayerPrefs.GetFloat("pit.volume",1);
+            GameInput.I.mouseSensitivity=PlayerPrefs.GetFloat("pit.look",.075f);
+            parked=session.car.transform.position;
+            direction=session.car.transform.rotation;
+            session.car.transform.SetPositionAndRotation(session.car.boxPosition,Quaternion.LookRotation(Vector3.left));
+            Open();
+        }
+
+        void Open()
+        {
+            visible=true; tab=0;
+            session.SetPaused(true);
+            GameInput.I.Blocked=true;
+            hud.enabled=false;
+        }
+
+        void Play()
+        {
+            if(!playing) session.car.transform.SetPositionAndRotation(parked,direction);
+            playing=true;
+            visible=false;
+            hud.enabled=true;
+            GameInput.I.Blocked=false;
+            if(!session.ViewingGuestStream) session.SetPaused(false);
+            else GameInput.LockCursor(true);
+        }
+
+        void Update()
+        {
+            if(net.InRoom && !connected) { connected=true; Play(); }
+            if(!net.InRoom && connected) { connected=false; Open(); }
+            if(!GameInput.I.PauseDown) return;
+            if(!visible) Open();
+            else if(tab!=0) tab=0;
+            else if(playing) Play();
+        }
+
+        void LateUpdate()
+        {
+            if(!visible || playing) return;
+            var eye=session.playerCamera.cam.transform;
+            var p=session.car.boxPosition;
+            eye.position=p+new Vector3(-4.4f,1.52f,-3.85f);
+            eye.LookAt(p+new Vector3(-1.2f,.5f,1.26f));
+        }
+
+        void Fill(Rect r,Color c)
+        {
+            GUI.color=c; GUI.DrawTexture(r,Texture2D.whiteTexture); GUI.color=Color.white;
+        }
+        void Label(Rect r,string text,int size,Color c,bool italic=false)
+        {
+            var style=new GUIStyle(GUI.skin.label){font=font,fontSize=size,alignment=TextAnchor.MiddleLeft,
+                fontStyle=italic?FontStyle.Italic:FontStyle.Normal,clipping=TextClipping.Clip};
+            style.normal.textColor=c;
+            GUI.Label(r,text,style);
+        }
+        bool Button(float x,float y,float w,string text,bool selected=false)
+        {
+            var r=new Rect(x,y,w,52);
+            bool hot=r.Contains(Event.current.mousePosition);
+            Fill(r,hot?Orange:selected?new Color(.16f,.23f,.33f):new Color(.09f,.14f,.23f,.88f));
+            if(selected) Fill(new Rect(x,y,6,52),Orange);
+            Label(new Rect(x+18,y,w-30,52),text,22,hot?Dark:Color.white,true);
+            return GUI.Button(r,"",GUIStyle.none);
+        }
+
+        void OnGUI()
+        {
+            if(!visible || !shade) return;
+            GUI.depth=-200;
+            float scale=Mathf.Min(Screen.width/1280f,Screen.height/720f);
+            GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),shade);
+            GUI.matrix=Matrix4x4.TRS(new Vector3((Screen.width-1280*scale)/2,(Screen.height-720*scale)/2),Quaternion.identity,Vector3.one*scale);
+            Label(new Rect(64,30,360,28),"PIT CREW    /    01",16,Orange);
+            for(int i=0;i<3;i++) Label(new Rect(55,42+i*68,380,108),i==2?"BOX!":"BOX",96,i==2?Orange:Color.white,true);
+            for(int i=0;i<20;i++)Fill(new Rect(66+i*12,311+12*(i%2),12,12),Color.white);
+            if(Button(64,380,340,playing?"DEVAM ET":"OYNA",tab==0) && !net.Busy) Play();
+            if(Button(64,444,340,"MULTIPLAYER",tab==1))
+            {
+                tab=1; page=0;
+                if(!net.InRoom) net.RefreshRooms();
+            }
+            if(Button(64,508,340,"AYARLAR",tab==2))tab=2;
+            if(net.InRoom)
+            {
+                if(Button(64,572,340,"ODADAN AYRIL"))net.LeaveRoom();
+            }
+            else if(Button(64,572,340,"ÇIKIŞ")) Application.Quit();
+            Label(new Rect(64,658,1100,32),tab!=0?"ESC   /   GERİ":net.Status??"",17,Pale);
+            if(tab==0)return;
+            Fill(new Rect(480,86,730,540),Dark);
+            Fill(new Rect(480,86,730,5),Orange);
+            Label(new Rect(515,110,650,52),tab==1?"MULTIPLAYER":"AYARLAR",36,Color.white,true);
+            if(tab==1) Rooms();
+            else
+            {
+                var level=AudioListener.volume;
+                var sens=GameInput.I.mouseSensitivity;
+                Label(new Rect(520,198,620,45),"SES     %"+Mathf.RoundToInt(level*100),23,Pale);
+                var v=GUI.HorizontalSlider(new Rect(520,258,610,30),level,0,1);
+                Label(new Rect(520,313,620,45),"FARE HASSASİYETİ     "+sens.ToString("F3"),23,Pale);
+                var m=GUI.HorizontalSlider(new Rect(520,373,610,30),sens,.02f,.2f);
+                if(v!=level) PlayerPrefs.SetFloat("pit.volume",AudioListener.volume=v);
+                if(m!=sens) PlayerPrefs.SetFloat("pit.look",GameInput.I.mouseSensitivity=m);
+                if(Button(520,535,230,"GERİ"))tab=0;
+            }
+        }
+
+        void Rooms()
+        {
+            Label(new Rect(520,162,655,40),net.InRoom?"ORTAK PİT    /    "+(net.HasPeer?"2/2":"1/2"):"STEAM ARKADAŞLARININ ODALARI",18,Orange);
+            if(net.InRoom)
+            {
+                Label(new Rect(520,252,645,50),net.HasPeer?"Ekip hazır":"Arkadaşının katılması bekleniyor",23,Color.white);
+                if(Button(520,535,300,"PİTE DÖN"))Play();
+                return;
+            }
+            int count=net.Rooms.Count;
+            page=Mathf.Clamp(page,0,Mathf.Max(0,(count-1)/4));
+            if(count==0)Label(new Rect(520,270,650,45),net.Online?"Açık oda bulunamadı":"Steam bağlantısı bekleniyor",22,Pale);
+            GUI.enabled=!net.Busy;
+            for(int i=0;i<4 && page*4+i<count;i++)
+            {
+                var room=net.Rooms[page*4+i];
+                int y=212+i*60;
+                Label(new Rect(520,y,362,52),room.Item1,22,Color.white);
+                Label(new Rect(895,y,80,52),"1/2",20,Pale);
+                if(Button(985,y,174,"KATIL"))net.JoinRoom(room.Item2);
+            }
+            if(page>0 && Button(520,456,130,"ÖNCEKİ"))page--;
+            if((page+1)*4<count && Button(680,456,145,"SONRAKİ"))page++;
+            if(Button(520,535,245,"ODA KUR",true))net.HostRoom();
+            if(Button(790,535,195,"YENİLE"))net.RefreshRooms();
+            GUI.enabled=true;
+            if(Button(1010,535,150,"GERİ"))tab=0;
+            Label(new Rect(490,639,725,40),net.Status??"",16,Color.white);
+        }
+
+        void OnDestroy(){if(shade)Destroy(shade);}
+    }
+}
+#endif

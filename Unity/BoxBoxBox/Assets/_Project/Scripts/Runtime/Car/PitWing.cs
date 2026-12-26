@@ -160,7 +160,7 @@ namespace BoxBoxBox
                     || hit.normal.y < .98f || hit.rigidbody || Mathf.Abs(hit.point.y) > .08f
                     || hit.collider.GetComponentInParent<PitWing>()) return false;
                 var p = hit.point + Vector3.up * (_half.y + .008f);
-                if (!ReleaseSpace.Reachable(player, p, _half, turn) ||
+                if (PitStopSession.OutsideGarage(p) || !ReleaseSpace.Reachable(player, p, _half, turn) ||
                     Physics.CheckBox(p, _half, turn, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
                 MoveTo(null, p - turn * _center, turn, Motion.Lower);
                 return true;

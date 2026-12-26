@@ -20,6 +20,9 @@ namespace BoxBoxBox
         public PlayerMotor player;
         public PlayerCamera playerCamera;
         public PlayerHands hands;
+        internal bool ViewingGuestStream { get; set; }
+        internal PlayerHands Guest { get; set; }
+        CoopRig _coop;
         public FloorJack[] jacks;
         public WheelGun gun;
         public Tire tirePrefab;
@@ -37,6 +40,8 @@ namespace BoxBoxBox
         public int TiresChanged { get; private set; }
         public bool Paused { get; private set; }
         public string Notice { get; private set; }
+        public string ActionNotice => !_exitWarning && Time.unscaledTime - NoticeTime < 1.4f &&
+            (_warning || _feedback) ? Notice : null;
         public float NoticeTime { get; private set; } = -9f;
 
         readonly List<Tire> _spawned = new();
@@ -45,13 +50,16 @@ namespace BoxBoxBox
         Vector3 _gunStart; Quaternion _gunStartRot;
         float _timer;
         bool _nextCar;
-        bool _warning, _exitWarning;
+        bool _warning, _exitWarning, _feedback;
+        float _nextRecovery;
         float _warningReach;
         const string BestKey = "bbb.best.4tires";
 
         void Awake()
         {
             I = this;
+            _coop = gameObject.AddComponent<CoopRig>();
+            if (!TryGetComponent<OilSpill>(out _)) gameObject.AddComponent<OilSpill>();
             BestTime = NoSave ? 0f : PlayerPrefs.GetFloat(BestKey, 0f);
         }
 
@@ -70,8 +78,15 @@ namespace BoxBoxBox
 
         public void Say(string text)
         {
-            _warning = _exitWarning = false;
+            _feedback = _warning = _exitWarning = false;
             Notice = text; NoticeTime = Time.unscaledTime;
+        }
+
+        // Short physical feedback can coexist with the persistent service checklist.
+        public void Feedback(string text)
+        {
+            Say(text);
+            _feedback = true;
         }
 
         // A blocked placement belongs to the current action. Service instructions
@@ -87,7 +102,7 @@ namespace BoxBoxBox
         {
             if (!_warning || Paused) return;
             bool newAction = hands.ReachTime > _warningReach || hands.GunJob || hands.Charging
-                || (hands.HeldFuel && hands.HeldFuel.Connected);
+                || (hands.HeldFuel && hands.HeldFuel.Connected) || (hands.HeldPressure && hands.HeldPressure.Spraying);
             if (!newAction && (!_exitWarning || (car.ExitBlocked && car.ExitReason == Notice))) return;
             _warning = _exitWarning = false;
             Notice = string.Empty;
@@ -99,9 +114,15 @@ namespace BoxBoxBox
             var input = GameInput.I;
             if (input == null) return;
 
-            if (input.PauseDown) SetPaused(!Paused);
+            if (ViewingGuestStream) return;
+            if (input.PauseDown && !GetComponent("PitMenu")) SetPaused(!Paused);
             if (Paused) return;
             if (input.ResetDown) { ResetRound(); return; }
+            if (Time.time >= _nextRecovery)
+            {
+                _nextRecovery = Time.time + .4f;
+                RecoverLooseItems();
+            }
 
             switch (Phase)
             {
@@ -134,6 +155,60 @@ namespace BoxBoxBox
                         _exitWarning = true;
                     }
                     break;
+            }
+        }
+
+        // PitGarage's work lane ends at the divider and the closed neighbouring
+        // garages. A high lob inside this area is recoverable until it settles.
+        internal static bool OutsideGarage(Vector3 p) => p.y < -1f || p.z > 5.55f || p.z < -7f || Mathf.Abs(p.x) > 13f;
+
+        static bool Lost(Rigidbody body)
+        {
+            var p = body.position;
+            return OutsideGarage(p) || (p.y > 3f && body.IsSleeping());
+        }
+
+        // Keep returned items apart, clear of the player and out of the car's path.
+        internal static bool ReturnSpot(out Vector3 spot, bool jack = false, bool wing = false)
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                spot = new Vector3((i % 4 - 1.5f) * 1.1f, .02f, -1.35f - i / 4 * .95f);
+                var half = jack ? new Vector3(.45f, .75f, 1.25f)
+                    : wing ? new Vector3(1.1f, .5f, .55f) : Vector3.one * .47f;
+                if (!Physics.CheckBox(spot + Vector3.up * half.y, half, Quaternion.identity,
+                        ~0, QueryTriggerInteraction.Ignore)) return true;
+            }
+            spot = default;
+            return false;
+        }
+
+        void RecoverLooseItems()
+        {
+            foreach (var jack in jacks)
+            {
+                if (jack.Locked || jack.IsGrabbed || !Lost(jack.body) || !ReturnSpot(out var home, true)) continue;
+                jack.ResetTo(home, Quaternion.identity);
+                Feedback("KRİKO GARAJA DÖNDÜ");
+            }
+            if (gun && !gun.IsHeld && Lost(gun.body) && ReturnSpot(out var p))
+            {
+                gun.transform.SetPositionAndRotation(p + Vector3.up * .25f, Quaternion.identity);
+                gun.SetFree(Vector3.zero, Vector3.zero);
+                Feedback("TABANCA GARAJA DÖNDÜ");
+            }
+            var fuel = car.Fuel;
+            if (fuel && !hands.HeldFuel && !(Guest && Guest.HeldFuel) && !fuel.Lowering && Lost(fuel.GetComponent<Rigidbody>()) && ReturnSpot(out p))
+            {
+                fuel.PutDown(p, Quaternion.identity);
+                Feedback("BİDON GARAJA DÖNDÜ");
+            }
+            foreach (var t in _spawned)
+            {
+                if (!t || t.State != TireState.Free || !Lost(t.body) || !ReturnSpot(out p)) continue;
+                t.transform.SetPositionAndRotation(p + Vector3.up * .23f, Quaternion.Euler(0, 0, 90));
+                t.SetFree(Vector3.zero, Vector3.zero);
+                Feedback("LASTİK GARAJA DÖNDÜ");
             }
         }
 
@@ -192,6 +267,8 @@ namespace BoxBoxBox
         {
             if (Paused) SetPaused(false);
             hands.ClearHands();
+            if (Guest) Guest.ClearHands();
+            PressureStation.ResetProps();
             foreach (var t in _spawned) if (t) Destroy(t.gameObject);
             _spawned.Clear();
 
@@ -214,12 +291,14 @@ namespace BoxBoxBox
             for (int i = 0; i < jacks.Length; i++) jacks[i].ResetTo(_jackStart[i].p, _jackStart[i].r);
             if (gun)
             {
+                gun.ResetHeat();
                 gun.SetFree(Vector3.zero, Vector3.zero);
                 gun.transform.SetPositionAndRotation(_gunStart, _gunStartRot);
                 gun.body.position = _gunStart; gun.body.rotation = _gunStartRot;
             }
             player.Teleport(_playerStart, _playerYaw);
             playerCamera.SetYawPitch(_playerYaw, 4f);
+            if (Guest) _coop.Respawn();
 
             _nextCar = false;
             car.ResetAway();

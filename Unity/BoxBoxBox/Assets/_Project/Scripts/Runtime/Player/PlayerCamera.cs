@@ -63,7 +63,7 @@ namespace BoxBoxBox
         void LateUpdate()
         {
             float dt = Time.deltaTime;
-            Vector2 look = GameInput.I ? GameInput.I.Look * LookScale : Vector2.zero;
+            Vector2 look = motor.Controls ? motor.Controls.Look * LookScale : Vector2.zero;
             if (Time.timeScale > 0f)
             {
                 _yaw += look.x;

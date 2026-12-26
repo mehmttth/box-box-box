@@ -247,7 +247,7 @@ namespace BoxBoxBox
                     return behind ? new Prompt("S", "KRİKOYU GERİ ÇEK") : new Prompt("WASD", "KRİKOYU YOLDAN ÇIKAR");
                 }
                 if (car && !DockedAt && (car.WorkDone || car.Phase == CarPhase.Leaving)) return Prompt.None;
-                if (DockedAt == null) return new Prompt("SOL TIK", "ARACIN ALTINA YERLEŞTİR", false);
+                if (DockedAt == null) return new Prompt("W", "ARACIN ALTINA İT");
                 return new Prompt("SOL TIK", Lift01 > .005f && !_pressing
                     ? "TIKLA İNDİR · BASILI TUT KALDIR" : "BASILI TUT · KALDIR");
             }
@@ -391,7 +391,7 @@ namespace BoxBoxBox
                 Vector3 toPoint = Flat3(guide.transform.position - saddle.position);
                 float along = Vector3.Dot(toPoint, inward);
                 Vector3 side = toPoint - inward * along;
-                float advance = Mathf.Clamp(Vector3.Dot(want, inward), 0.5f * GameInput.I.Move.y, 2.5f);
+                float advance = Mathf.Clamp(Vector3.Dot(want, inward), 0.5f * Holder.motor.Controls.Move.y, 2.5f);
                 var guided = Vector3.ClampMagnitude(side * 7f, 1.55f) + inward * Mathf.Clamp(along * 5f, 0f, advance);
                 want = Vector3.Lerp(want, guided, weight);
             }
@@ -540,8 +540,8 @@ namespace BoxBoxBox
 
         bool CanPushInto(JackPoint p)
         {
-            if (!p || p.Docked || p == _clearing || !Holder || !GameInput.I || !Down || Time.timeScale <= 0f) return false;
-            Vector2 input = GameInput.I.Move;
+            if (!p || p.Docked || p == _clearing || !Holder || !Holder.motor.Controls || !Down || Time.timeScale <= 0f) return false;
+            Vector2 input = Holder.motor.Controls.Move;
             if (input.y <= 0.15f || input.y < Mathf.Abs(input.x) * 0.75f) return false;
             Vector3 inward = Flat(p.DockForward);
             Vector3 toPoint = Flat3(p.transform.position - saddle.position);
@@ -591,9 +591,9 @@ namespace BoxBoxBox
                 }
                 // Pull intent works even at the motor tether limit. The handle also
                 // moves while pumping, so its distance alone cannot signal a pull.
-                if (IsGrabbed && Down && GameInput.I && Time.timeScale > 0f)
+                if (IsGrabbed && Down && Holder.motor.Controls && Time.timeScale > 0f)
                 {
-                    Vector2 move = GameInput.I.Move;
+                    Vector2 move = Holder.motor.Controls.Move;
                     Vector3 wish = Holder.transform.forward * move.y + Holder.transform.right * move.x;
                     if (Vector3.Dot(wish, -DockedAt.DockForward) > 0.2f) Undock();
                 }

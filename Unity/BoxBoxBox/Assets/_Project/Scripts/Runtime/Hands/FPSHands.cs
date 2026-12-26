@@ -161,13 +161,14 @@ namespace BoxBoxBox
         {
             float dt = Time.deltaTime;
             if (!_ready || dt <= 0f) return;
-            Vector2 look = GameInput.I ? GameInput.I.Look : Vector2.zero;
+            Vector2 look = motor.Controls ? motor.Controls.Look : Vector2.zero;
             _sway = Vector2.Lerp(_sway, new Vector2(-look.x, -look.y) * (swayFromLook / dt), 1f - Mathf.Exp(-10f * dt));
             _sway = Vector2.ClampMagnitude(_sway, .05f);
 
             Component held = hands.Mode switch
             {
                 HoldMode.Wing => hands.HeldWing,
+                HoldMode.Pressure => hands.HeldPressure,
                 HoldMode.Fuel => hands.HeldFuel,
                 // Both hands support the bottom tire of a stack.
                 HoldMode.Tires => hands.stack.Tires[0],
@@ -346,8 +347,9 @@ namespace BoxBoxBox
         static Vector3 FingerCurl(Component part, bool left) => part switch
         {
             // Keep the support fingers almost straight along the underside.
-            FuelCan when left => new Vector3(6f, 12f, 8f),
+            FuelCan when left => new Vector3(9f, 17f, 11f),
             FuelCan => new Vector3(55f, 76f, 57f),
+            PressureTool => new Vector3(42f, 62f, 48f),
             WheelGun when left => new Vector3(32f, 52f, 39f),
             WheelGun => new Vector3(51f, 72f, 55f),
             // Wrap the T-bar ends a little tighter than a round shaft.
@@ -459,6 +461,10 @@ namespace BoxBoxBox
                     poseL = poseR = grip;
                     break;
                 }
+                case PressureTool nozzle:
+                    nozzle.GetGrips(out pl, out nl, out pr, out nr);
+                    poseL = poseR = grip;
+                    break;
                 case FuelCan fuel:
                 {
                     var can = fuel.transform;
@@ -470,7 +476,7 @@ namespace BoxBoxBox
                     // As the base turns edge-on, seat the palm closer to the
                     // lower rim so it remains in contact from the rear as well.
                     float facing = Mathf.InverseLerp(0f, .2f, Vector3.Dot(can.up, cam.forward));
-                    float rim = Mathf.SmoothStep(-.08f, -.019f, facing);
+                    float rim = Mathf.SmoothStep(-.064f, -.014f, facing);
                     Vector3 support = Vector3.Lerp(new Vector3(-.228f, .080f, -.075f),
                         new Vector3(-.126f, rim, -.04f), lift);
                     // Draw the fingertips clear of the near side first, then

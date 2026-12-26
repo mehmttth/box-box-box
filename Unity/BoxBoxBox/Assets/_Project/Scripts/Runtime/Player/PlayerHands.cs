@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace BoxBoxBox
 {
-    public enum HoldMode { Empty, Tires, Gun, Jack, Wing, Fuel }
+    public enum HoldMode { Empty, Tires, Gun, Jack, Wing, Fuel, Pressure }
 
     /// <summary>
     /// What the player is holding and what the crosshair points at.
@@ -26,12 +26,13 @@ namespace BoxBoxBox
         public float chargeTime = 0.75f;
 
         public PlayerCamera Cam => cam;
-        public HoldMode Mode => HeldFuel ? HoldMode.Fuel : HeldWing ? HoldMode.Wing : GrabbedJack ? HoldMode.Jack : Gun ? HoldMode.Gun : stack.Count > 0 ? HoldMode.Tires : HoldMode.Empty;
+        public HoldMode Mode => HeldPressure ? HoldMode.Pressure : HeldFuel ? HoldMode.Fuel : HeldWing ? HoldMode.Wing : GrabbedJack ? HoldMode.Jack : Gun ? HoldMode.Gun : stack.Count > 0 ? HoldMode.Tires : HoldMode.Empty;
         public bool HandsFree => Mode == HoldMode.Empty;
         public bool HoldsGun => Gun != null;
         public int TireCount => stack.Count;
-        public bool CanTakeTire => !HeldFuel && !HeldWing && !GrabbedJack && !Gun && stack.Count < TireStack.MaxTires;
+        public bool CanTakeTire => !HeldPressure && !HeldFuel && !HeldWing && !GrabbedJack && !Gun && stack.Count < TireStack.MaxTires;
         public WheelGun Gun { get; private set; }
+        public PressureTool HeldPressure { get; private set; }
         public FuelCan HeldFuel { get; private set; }
         public PitWing HeldWing { get; private set; }
         public FloorJack GrabbedJack { get; private set; }
@@ -60,11 +61,13 @@ namespace BoxBoxBox
         // moving part until its actual seat frame, even with a tire left in the stack.
         internal Component Placement { get; private set; }
         bool _seated;
-        bool _throwCancelled;
+        bool _throwCancelled, _useBlocked;
 
         void BeginPickup(Vector3 point, bool dip = true)
         {
             Placement = null;
+            _lastFound = null;
+            _useBlocked = motor.Controls && motor.Controls.UseHeld;
             ReachPoint = point;
             ReachTime = Time.time;
             if (dip) cam.DipForPickup(point);
@@ -104,7 +107,7 @@ namespace BoxBoxBox
         public event System.Action<Tire> TireTaken;
 
         Highlight _lit;
-        readonly RaycastHit[] _hits = new RaycastHit[16];
+        readonly Collider[] _catchHits = new Collider[32];
         Transform _camT;
         Vector2 _wingSway;
         bool _dropWing;
@@ -113,23 +116,31 @@ namespace BoxBoxBox
 
         void Update()
         {
-            var input = GameInput.I;
+            var input = motor.Controls;
             if (input == null || Time.timeScale == 0f) return;
             float dt = Time.deltaTime;
 
-            if (HeldFuel) HeldFuel.Tick(_camT, input.UseHeld, dt);
+            // A button held through a pickup or a cancelled throw must be released
+            // before it can operate the new tool.
+            if (!input.UseHeld) _useBlocked = false;
+            if (input.ThrowHeld && !CanThrow) _throwCancelled = true;
+            bool winding = Charging || (input.ThrowHeld && !_throwCancelled);
+            if (winding && input.UseHeld) _useBlocked = true;
+            bool use = input.UseHeld && !_useBlocked;
+            if (HeldFuel) HeldFuel.Tick(_camT, use, dt);
+            if (HeldPressure) HeldPressure.Tick(use && !input.InteractDown, dt);
             FindTarget();
             BuildPrompts();
 
             // Resolve the E action against the original load. A simultaneous
             // click may drop a tire when E is disabled, but never do both.
-            bool carryingPair = stack.Count > 1;
-            bool interacting = input.InteractDown && _primary == PrimaryAction.Target;
-            if (input.InteractDown)
+            bool interacting = input.InteractDown && !winding && _primary != PrimaryAction.None;
+            if (interacting)
             {
                 switch (_primary)
                 {
                     case PrimaryAction.ReleaseJack: ReleaseJack(); break;
+                    case PrimaryAction.ReturnPressure: ReturnPressure(); break;
                     case PrimaryAction.DropGun: DropGun(); break;
                     case PrimaryAction.DropFuel: DropFuel(); break;
                     case PrimaryAction.Target: Target.Interact(this); break;
@@ -139,16 +150,16 @@ namespace BoxBoxBox
             // ---------------- LMB
             if (GrabbedJack)
             {
-                GrabbedJack.TickUse(input.UseDown, input.UseHeld, input.UseUp, dt);
+                GrabbedJack.TickUse(input.UseDown && !interacting, use && !_useBlocked, input.UseUp, dt);
             }
             else if (Gun)
             {
-                UseGun(input.UseHeld, dt);
+                UseGun(use && !interacting, dt);
             }
             else if (HeldWing)
             {
-                // Keep a quick click made while the wing is travelling to the grips.
-                _dropWing |= input.UseDown;
+                // Keep an intentional click during pickup, never the one used to grab it.
+                _dropWing |= input.UseDown && !interacting;
                 if (_dropWing && !HeldWing.Moving)
                 {
                     _dropWing = false;
@@ -156,7 +167,7 @@ namespace BoxBoxBox
                     else if (PitStopSession.I) PitStopSession.I.Warn("KANAT İÇİN YER AÇ");
                 }
             }
-            else if (stack.Count > 0 && input.UseDown && !Charging && !interacting)
+            else if (stack.Count > 0 && input.UseDown && !winding && !interacting)
             {
                 DropTopTire();
             }
@@ -164,8 +175,7 @@ namespace BoxBoxBox
             // A press begun while pouring or carrying a stack cannot arm a
             // throw as the nozzle detaches or a second tire leaves the hands.
             bool canThrow = CanThrow;
-            bool blockedPress = input.ThrowHeld && (carryingPair || (!canThrow &&
-                (Charging || Placement || (HeldFuel && HeldFuel.Connected))));
+            bool blockedPress = input.ThrowHeld && !canThrow;
             if (blockedPress || (input.CancelDown && (Charging || input.ThrowHeld)))
             {
                 _throwCancelled = true;
@@ -198,8 +208,15 @@ namespace BoxBoxBox
                 motor.GunEye = cam.GunFocus + outwards * 0.69f + Vector3.up * 0.51f + Vector3.Cross(Vector3.up, outwards) * 0.12f;
             }
             var car = FindCar();
-            if (car) foreach (var h in car.hubs)
-                if (h && !(GunEngaged && h == _gunJob)) h.DecayNut(dt);
+            // Decay each shared hub only once, even with a guest.
+            var session = PitStopSession.I;
+            if (car && (!session || session.hands == this))
+            {
+                var guest = session ? session.Guest : null;
+                foreach (var h in car.hubs)
+                    if (h && !(GunEngaged && h == _gunJob) && !(guest && guest.GunEngaged && h == guest.GunJob))
+                        h.DecayNut(dt);
+            }
 
             // ---------------- load affects movement
             float mul = stack.SpeedMultiplier;
@@ -220,6 +237,15 @@ namespace BoxBoxBox
             // The handle side (+Z) faces the player: stay on that side.
             Vector3 side = steering ? j.transform.forward : Vector3.zero; side.y = 0;
             motor.TetherSide = side.normalized;
+
+            // Publish the resulting state this frame, including cancelled throws and
+            // completed jobs. Never retain the old pickup through a change of hands.
+            if (interacting || input.UseDown || input.ThrowUp)
+            {
+                _lastFound = null;
+                FindTarget();
+            }
+            BuildPrompts();
         }
 
         // ------------------------------------------------------------ targeting
@@ -231,12 +257,20 @@ namespace BoxBoxBox
             // airborne tires get a generous cone so catching feels fair
             if (CanTakeTire)
             {
-                int n = Physics.SphereCastNonAlloc(origin, 0.38f, dir, _hits, catchReach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                float best = 99f;
+                // Unlike a sweep this also finds a returning wheel already near the eye.
+                int n = Physics.OverlapCapsuleNonAlloc(origin, origin + dir * catchReach, .54f,
+                    _catchHits, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                float best = catchReach * catchReach;
                 for (int i = 0; i < n; i++)
                 {
-                    var t = _hits[i].collider.GetComponentInParent<Tire>();
-                    if (t && t.IsAirborne && _hits[i].distance < best) { best = _hits[i].distance; found = t; }
+                    var t = _catchHits[i].GetComponentInParent<Tire>();
+                    if (!t || !t.IsAirborne) continue;
+                    var offset = t.transform.position - origin;
+                    if (offset.sqrMagnitude > best || Vector3.Dot(dir, offset) < 0f) continue;
+                    if (Physics.Linecast(origin, t.transform.position, out var obstruction, Physics.DefaultRaycastLayers,
+                        QueryTriggerInteraction.Ignore) && obstruction.rigidbody != t.body) continue;
+                    best = offset.sqrMagnitude;
+                    found = t;
                 }
             }
 
@@ -249,6 +283,8 @@ namespace BoxBoxBox
             else if (_lastFound != null && Time.time - _lastFoundTime < 0.18f && _lastFound is Component lc && lc
                      && Vector3.Angle(dir, lc.transform.position - origin) < 14f && Vector3.Distance(origin, lc.transform.position) < reach + 0.6f)
                 found = _lastFound;
+
+            if (found is Tire flying && (flying.JustThrown || flying.State == TireState.OnHelmet)) found = null;
 
             // Acquire from the outside face only. Once seated the camera itself
             // is looking at the nut, so lock validation uses the player's body.
@@ -274,7 +310,7 @@ namespace BoxBoxBox
                 }
             }
 
-            if (HeldFuel || GrabbedJack || (HeldWing && found is not WingSocket)) found = null;
+            if (HeldPressure || Gun || HeldFuel || GrabbedJack || (HeldWing && found is not WingSocket)) found = null;
             if (found is WingSocket && !HandsFree && !HeldWing) found = null;
             // Nor may a stray E take off the wing that was just fitted.
             if (found is WingSocket && !HeldWing && FindCar() && _car.WorkDone) found = null;
@@ -321,7 +357,7 @@ namespace BoxBoxBox
         PitCar _car;
         PitCar FindCar() { if (_car == null) _car = FindAnyObjectByType<PitCar>(); return _car; }
 
-        enum PrimaryAction { None, Target, DropGun, DropFuel, ReleaseJack }
+        enum PrimaryAction { None, Target, DropGun, DropFuel, ReleaseJack, ReturnPressure }
         PrimaryAction _primary;
 
         bool CanThrow => Mode switch
@@ -339,8 +375,17 @@ namespace BoxBoxBox
             if (Placement && !PrimaryPrompt.enabled) PrimaryPrompt = Prompt.None;
             _primary = PrimaryPrompt.IsValid && PrimaryPrompt.enabled ? PrimaryAction.Target : PrimaryAction.None;
             UsePrompt = Prompt.None;
-            ExtraPrompt = !CanThrow ? Prompt.None :
-                Charging ? new Prompt("SAĞ TIK", "İPTAL") : new Prompt("Q", "FIRLAT");
+            ExtraPrompt = CanThrow && !_throwCancelled ? new Prompt("Q", "BASILI TUT · FIRLAT") : Prompt.None;
+            HintCount = 0;
+            if (Charging)
+            {
+                _primary = PrimaryAction.None;
+                PrimaryPrompt = Prompt.None;
+                MainPrompt = new Prompt("Q", "TUŞU BIRAK · FIRLAT");
+                ExtraPrompt = new Prompt("SAĞ TIK", "İPTAL");
+                AddHint(ExtraPrompt);
+                return;
+            }
             switch (Mode)
             {
                 case HoldMode.Jack:
@@ -349,10 +394,16 @@ namespace BoxBoxBox
                     UsePrompt = GrabbedJack.UsePrompt;
                     break;
                 case HoldMode.Gun:
-                    if (GunTarget && GunTarget.GunAction != 0)
-                        UsePrompt = _gunLatched ? new Prompt("SOL TIK", "BIRAK, TEKRAR BAS", false)
+                    if (GunTarget && GunTarget.GunAction != 0 && !Gun.Overheated)
+                        UsePrompt = _gunLatched || _useBlocked ? new Prompt("SOL TIK", "BIRAK, TEKRAR BAS", false)
                                                 : new Prompt("SOL TIK", GunTarget.GunAction < 0 ? "SÖK" : "SIK");
-                    if (_primary != PrimaryAction.Target) { PrimaryPrompt = new Prompt("E", "TABANCAYI BIRAK"); _primary = PrimaryAction.DropGun; }
+                    PrimaryPrompt = new Prompt("E", "TABANCAYI BIRAK");
+                    _primary = PrimaryAction.DropGun;
+                    break;
+                case HoldMode.Pressure:
+                    PrimaryPrompt = new Prompt("E", "TEZGÂHA KOY");
+                    _primary = PrimaryAction.ReturnPressure;
+                    UsePrompt = HeldPressure.UsePrompt;
                     break;
                 case HoldMode.Fuel:
                     if (!HeldFuel.Connected)
@@ -372,20 +423,14 @@ namespace BoxBoxBox
             }
 
             // ---- one main action, the rest as small hints
-            HintCount = 0;
             switch (Mode)
             {
+                case HoldMode.Pressure:
                 case HoldMode.Jack:
                     MainPrompt = UsePrompt;
                     AddHint(PrimaryPrompt);
                     break;
                 case HoldMode.Gun:
-                    if (UsePrompt.IsValid) MainPrompt = UsePrompt;
-                    else if (_primary == PrimaryAction.Target) MainPrompt = PrimaryPrompt;
-                    else MainPrompt = Target != null ? Target.GetInteractPrompt(this) : Prompt.None;
-                    if (_primary == PrimaryAction.DropGun) AddHint(PrimaryPrompt);
-                    AddHint(ExtraPrompt);
-                    break;
                 case HoldMode.Fuel:
                     MainPrompt = UsePrompt;
                     AddHint(PrimaryPrompt);
@@ -406,6 +451,20 @@ namespace BoxBoxBox
         void AddHint(Prompt p) { if (p.IsValid && HintCount < Hints.Length) Hints[HintCount++] = p; }
 
         // ------------------------------------------------------------ fuel
+        internal void TakePressure(PressureTool tool)
+        {
+            HeldPressure = tool;
+            BeginPickup(tool.transform.position);
+            tool.PickUp(this);
+        }
+
+        void ReturnPressure()
+        {
+            if (!HeldPressure) return;
+            HeldPressure.ReturnToStand();
+            HeldPressure = null;
+        }
+
         internal void TakeFuel(FuelCan can)
         {
             HeldFuel = can;
@@ -448,7 +507,7 @@ namespace BoxBoxBox
         // ------------------------------------------------------------ tires
         public void TakeTire(Tire t, bool caught, bool pullFromCar = false)
         {
-            if (!CanTakeTire) return;
+            if (!CanTakeTire || t.State == TireState.Carried || t.State == TireState.OnHelmet) return;
             Vector3 v = t.body && !t.body.isKinematic ? t.body.linearVelocity : Vector3.zero;
             BeginPickup(t.transform.position, !caught);
             stack.Add(t, caught ? v : Vector3.zero, pullFromCar);
@@ -529,12 +588,13 @@ namespace BoxBoxBox
         // ------------------------------------------------------------ gun
         public void TakeGun(WheelGun g)
         {
+            if (!HandsFree || g.IsHeld) return;
             Gun = g;
             g.SetHeld(gunHold);
             BeginPickup(g.transform.position);
             _gunFromPos = gunHold.InverseTransformPoint(g.transform.position);
             _gunFromRot = Quaternion.Inverse(gunHold.rotation) * g.transform.rotation;
-            _gunPickT = 0f; _gunLatched = GameInput.I && GameInput.I.UseHeld; _gunJob = null;
+            _gunPickT = 0f; _gunLatched = motor.Controls && motor.Controls.UseHeld; _gunJob = null;
             _gunPos = CarryPos(); _gunRot = CarryRot();
             Sfx.Play(SfxId.MetalClank, g.transform.position, 0.35f, 1.5f);
         }
@@ -542,6 +602,7 @@ namespace BoxBoxBox
         void UseGun(bool held, float dt)
         {
             if (!held) _gunLatched = false;
+            else if (Gun.Overheated || (!motor.Controls.UseDown && !_gunJob)) _gunLatched = true;
             if (held && !_gunLatched && !_gunJob && GunTarget && _gunEngage <= 0f && !Charging)
             {
                 _gunJob = GunTarget;
@@ -549,7 +610,7 @@ namespace BoxBoxBox
                 _gunStartPitch = cam.Pitch;
                 Gun.Direction = _gunJobDir;
             }
-            if (_gunJob && (!held || GunTarget != _gunJob || _gunJob.GunAction != _gunJobDir))
+            if (_gunJob && (Gun.Overheated || !held || GunTarget != _gunJob || _gunJob.GunAction != _gunJobDir))
             {
                 _gunJob = null;
                 _gunLatched = held;
@@ -603,7 +664,7 @@ namespace BoxBoxBox
             if (dt <= 0f) return;
             TrackPlacement();
             if (!Gun && !HeldWing && !HeldFuel) return;
-            var look = GameInput.I ? GameInput.I.Look : Vector2.zero;
+            var look = motor.Controls ? motor.Controls.Look : Vector2.zero;
             float bob = Mathf.Sin(motor.StepPhase * 2f) * .008f * Mathf.Clamp01(motor.Velocity.magnitude / 4f);
             if (HeldFuel)
             {
@@ -688,6 +749,7 @@ namespace BoxBoxBox
         // ------------------------------------------------------------ jack
         public void GrabJack(FloorJack j)
         {
+            if (!HandsFree || j.IsGrabbed) return;
             GrabbedJack = j;
             j.OnGrabbed(this);
             BeginPickup(j.GripPoint, false);
@@ -704,10 +766,43 @@ namespace BoxBoxBox
             motor.TetherSide = Vector3.zero;
         }
 
+        // The guest may leave while using a tool, even halfway through a fill.
+        // Keep every shared item in the running round and preserve fuel and heat.
+        internal void LeavePit()
+        {
+            if (HeldWing)
+            {
+                if (!PitStopSession.ReturnSpot(out var spot, wing: true)) spot = transform.position;
+                var wing = HeldWing;
+                wing.Place(null, spot + Vector3.up * (.01f - wing.Shape.bounds.min.y + wing.Shape.bounds.center.y),
+                    Quaternion.identity, true);
+            }
+            if (HeldFuel)
+            {
+                if (!PitStopSession.ReturnSpot(out var spot)) spot = transform.position;
+                HeldFuel.PutDown(spot, Quaternion.identity);
+            }
+            while (stack.Count > 0)
+            {
+                var t = stack.RemoveTop();
+                if (!PitStopSession.ReturnSpot(out var spot)) spot = transform.position;
+                t.transform.SetPositionAndRotation(spot + Vector3.up * .25f, Quaternion.Euler(0, 0, 90));
+                t.SetFree(Vector3.zero, Vector3.zero);
+            }
+            if (Gun)
+            {
+                if (!PitStopSession.ReturnSpot(out var spot)) spot = transform.position;
+                Gun.transform.SetPositionAndRotation(spot + Vector3.up * .3f, Quaternion.identity);
+            }
+            ClearHands();
+        }
+
         /// <summary>Drop everything (reset).</summary>
         public void ClearHands()
         {
             ReleaseJack();
+            ReturnPressure();
+            _useBlocked = false;
             HeldWing = null; // PitCar.ResetAway returns both pairs to their starting positions.
             HeldFuel = null;
             _dropWing = false;

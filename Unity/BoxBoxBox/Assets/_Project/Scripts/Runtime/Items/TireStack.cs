@@ -33,6 +33,7 @@ namespace BoxBoxBox
         public float turnCoupling = 0.0016f;
         public float sprintNoise = 1.4f;
         public float fallAngle = 0.55f;                          // radians at the top of the stack
+        [Range(0f, 1f)] public float speedInfluence = .2f;
         public float playerCorrection = 0.05f;
 
         public PlayerMotor motor;
@@ -51,7 +52,7 @@ namespace BoxBoxBox
 
         public Vector2 Lean;        // x: roll (+ right), y: pitch (+ forward)
         Vector2 _leanVel;
-        float _noiseT;
+        float _noiseT, _nextImpact;
 
         public int Count => _tires.Count;
         public IReadOnlyList<Tire> Tires => _tires;
@@ -113,7 +114,7 @@ namespace BoxBoxBox
             // The upper tire follows the actual moving face below it.
             rot = _rot[0];
             Vector3 up = rot * Vector3.right;
-            Vector3 slide = (anchor.right * Lean.x + anchor.forward * Lean.y) * .05f;
+            Vector3 slide = (anchor.right * Lean.x + anchor.forward * Lean.y) * Mathf.Lerp(.05f, .32f, Danger * Danger);
             return _pos[0] + up * tireThickness + Vector3.ProjectOnPlane(slide, up);
         }
 
@@ -129,22 +130,29 @@ namespace BoxBoxBox
                 Vector3 acc = motor.LocalAcceleration;
                 Vector3 vel = motor.transform.InverseTransformDirection(motor.Velocity);
                 float speed = new Vector2(vel.x, vel.z).magnitude;
-                _noiseT += dt * (1.2f + speed * 0.6f);
-                float noise = (motor.IsSprinting ? sprintNoise : 0.35f) * (0.25f + speed * 0.25f);
-                Vector2 rnd = new Vector2(Mathf.PerlinNoise(_noiseT, 3.1f) - 0.5f, Mathf.PerlinNoise(9.2f, _noiseT) - 0.5f) * noise;
-
-                Vector2 a = Vector2.zero;
-                a += Lean * instability[n];                     // gravity tips it further
-                a -= Lean * handHold[n];                        // hands fight back (strong for 2)
-                a -= _leanVel * damping;
-                a -= new Vector2(acc.x, acc.z) * accelCoupling; // inertia: accelerate under it to recover
-                a += new Vector2(motor.YawRate * speed * turnCoupling, 0f); // centrifugal on turns
-                a += rnd;
-                if (!motor.Grounded) a += new Vector2(0, -0.6f);
+                float fullSpeed = Mathf.Max(.01f, motor.sprintSpeed * SpeedMultiplier);
+                float pace = Mathf.Clamp01(speed / fullSpeed);
+                // Only the pair can topple. Speed accounts for the last fifth of the
+                // disturbance, so a slow, sharp turn can still slide the upper tire.
+                float gain = Mathf.Lerp(1f - speedInfluence, 1f, pace);
+                _noiseT += dt * 2f;
+                var noise = new Vector2(Mathf.PerlinNoise(_noiseT, 3.1f) - .5f, Mathf.PerlinNoise(9.2f, _noiseT) - .5f);
+                Vector2 acceleration = Vector2.ClampMagnitude(new Vector2(acc.x, acc.z), 24f);
+                Vector2 a = Lean * (instability[n] - handHold[n]) - _leanVel * damping;
+                // A right turn leaves the load behind on the left. A small step
+                // under the lean or slowing to a stop helps arrest that motion.
+                float yaw = Mathf.Clamp(motor.YawRate, -850f, 850f);
+                Vector2 inertia = -acceleration * accelCoupling - Vector2.right * (yaw * turnCoupling * fullSpeed * 1.65f);
+                a += gain * (inertia + noise * (sprintNoise * .35f));
+                float catchUp = Mathf.Max(0f, Vector2.Dot(acceleration, Lean.normalized));
+                a -= Lean.normalized * (catchUp * playerCorrection);
+                if (speed < .8f && acceleration.sqrMagnitude < 4f)
+                    a -= Lean * 7f + _leanVel * 2f;
+                if (!motor.Grounded) a += new Vector2(0, -.6f);
                 _leanVel += a * dt;
                 Lean += _leanVel * dt;
 
-                if (Lean.magnitude > fallAngle) { Topple(); return; }
+                if (Lean.magnitude > fallAngle) { Topple(onlyTop: true); return; }
             }
             else
             {
@@ -156,9 +164,10 @@ namespace BoxBoxBox
             }
 
             // ---------------- obstacles in front of the stack push it back
-            if (Physics.SphereCast(anchor.position, 0.18f, anchor.forward, out var hit, baseOffset.z + 0.3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            if (Time.time >= _nextImpact && Physics.SphereCast(anchor.position, 0.18f, anchor.forward, out var hit, baseOffset.z + 0.3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 && hit.rigidbody == null && motor.Velocity.magnitude > 1.5f && Vector3.Dot(motor.Velocity, anchor.forward) > 1f)
             {
+                _nextImpact = Time.time + .35f;
                 _leanVel += new Vector2(Random.Range(-0.4f, 0.4f), -0.9f) * (n >= 2 ? 1f : 0.3f);
                 Sfx.Play(SfxId.RubberThud, hit.point, 0.5f, 0.9f);
                 playerCamera.AddKick(new Vector3(-2f, 0, Random.Range(-2f, 2f)));
@@ -231,7 +240,9 @@ namespace BoxBoxBox
             }
         }
 
-        public void Topple()
+        public void Topple() => Topple(onlyTop: false);
+
+        void Topple(bool onlyTop)
         {
             var fallen = new List<Tire>(Count);
             Vector3 leanDir = (anchor.right * Lean.x + anchor.forward * Lean.y).normalized;
@@ -243,16 +254,19 @@ namespace BoxBoxBox
                 Vector3 spin = Random.insideUnitSphere * 7f;
                 fallen.Add(RemoveTop());
                 t.SetFree(v, spin);
+                if (onlyTop) break;
             }
             Lean = Vector2.zero; _leanVel = Vector2.zero;
             if (fallen.Count == 0) return;
             Sfx.Play(SfxId.RubberThud, anchor.position + anchor.forward * 0.6f, 1f, 0.8f);
             playerCamera.AddTrauma(0.35f);
+            if (onlyTop && PitStopSession.I) PitStopSession.I.Feedback("ÜST LASTİK KAYDI");
             Toppled?.Invoke(fallen);
         }
 
         public void Clear()
         {
+            _noiseT = _nextImpact = 0f;
             _tires.Clear(); _pos.Clear(); _vel.Clear(); _rot.Clear(); _angVel.Clear();
             _attach.Clear(); _fromPos.Clear(); _fromRot.Clear();
             Lean = Vector2.zero; _leanVel = Vector2.zero;

@@ -22,6 +22,103 @@ namespace BoxBoxBox
         public Highlight Highlight => highlight;
         public Transform PromptAnchor => transform;
 
+        // Four consecutive 0.85 s jobs fit in one cold start, even with no breaks.
+        const float HeatSeconds = 4.5f, Warning = .72f, RestartHeat = .35f, LockoutSeconds = 2.2f;
+        public float Heat { get; private set; }
+        public bool Overheated { get; private set; }
+        public bool HeatWarning => Heat >= Warning || Overheated;
+        public float CooldownSeconds => Overheated
+            ? LockoutSeconds * Mathf.InverseLerp(RestartHeat, 1f, Heat) : 0f;
+        MeshRenderer _chrome;
+        MaterialPropertyBlock _hotMetal;
+        Color _coldColor;
+        ParticleSystem _steam;
+        float _nextPuff;
+
+        public void ResetHeat()
+        {
+            Heat = 0f;
+            Overheated = false;
+            if (_chrome) _chrome.SetPropertyBlock(null, 0);
+            if (_steam) _steam.Clear();
+        }
+
+        void TickHeat(float dt)
+        {
+            if (!Running && Heat <= 0f) return;
+            bool warning = HeatWarning;
+            if (Overheated)
+            {
+                Heat = Mathf.MoveTowards(Heat, RestartHeat, dt * (1f - RestartHeat) / LockoutSeconds);
+                if (Heat <= RestartHeat)
+                {
+                    Overheated = false;
+                    if (IsHeld) Sfx.Play(SfxId.UiTick, transform.position, .35f, 1.3f);
+                }
+            }
+            else
+            {
+                Heat = Mathf.Clamp01(Heat + (Running ? dt / HeatSeconds : -dt * .18f));
+                if (Heat >= 1f)
+                {
+                    Overheated = true;
+                    Running = Working = false;
+                    Sfx.Play(SfxId.AirHiss, transform.position, .72f, .75f);
+                }
+            }
+
+            if (!HeatWarning)
+            {
+                if (warning && _chrome) _chrome.SetPropertyBlock(null, 0);
+                return;
+            }
+            if (!warning) Sfx.Play(SfxId.UiTick, transform.position, .55f, .67f);
+            if (_chrome)
+            {
+                float glow = Overheated ? 1f : Mathf.InverseLerp(Warning, 1f, Heat);
+                _hotMetal.SetColor("_BaseColor", Color.Lerp(_coldColor, new Color(1f, .12f, .015f), .45f + .55f * glow));
+                _chrome.SetPropertyBlock(_hotMetal, 0);
+            }
+            if (!sparks || Time.time < _nextPuff) return;
+            _nextPuff = Time.time + (Overheated ? .045f : .11f);
+            if (!_steam)
+            {
+                var vent = new GameObject("Steam");
+                vent.transform.SetParent(socket ? socket : transform, false);
+                _steam = vent.AddComponent<ParticleSystem>();
+                var emission = _steam.emission;
+                emission.enabled = false;
+                var shape = _steam.shape;
+                shape.enabled = false;
+                var main = _steam.main;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.maxParticles = 20;
+                var renderer = _steam.GetComponent<ParticleSystemRenderer>();
+                renderer.sharedMaterial = sparks.GetComponent<ParticleSystemRenderer>().sharedMaterial;
+                var color = new MaterialPropertyBlock();
+                color.SetColor("_BaseColor", Color.white);
+                renderer.SetPropertyBlock(color);
+                var fade = _steam.colorOverLifetime;
+                fade.enabled = true;
+                fade.color = new ParticleSystem.MinMaxGradient(GradientToClear());
+            }
+            _steam.Emit(new ParticleSystem.EmitParams
+            {
+                position = _steam.transform.position,
+                velocity = Vector3.up * .25f + Random.insideUnitSphere * .065f,
+                startLifetime = .5f, startSize = .032f, rotation = Time.time * 90f,
+                startColor = new Color(.88f, .92f, 1f, .23f)
+            }, 1);
+        }
+
+        static Gradient GradientToClear()
+        {
+            var gradient = new Gradient();
+            gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            return gradient;
+        }
+
         WheelGunVoice _voice;
         /// <summary>Progress of the nut job in hand (0..1), shapes the gun sound.</summary>
         public float Progress { get; set; }
@@ -55,6 +152,11 @@ namespace BoxBoxBox
 
         void Start()
         {
+            if (socket && socket.TryGetComponent(out _chrome))
+            {
+                _coldColor = _chrome.sharedMaterial.GetColor("_BaseColor");
+                _hotMetal = new MaterialPropertyBlock();
+            }
             if (Sfx.I) _voice = Sfx.AttachWheelGun(gameObject);
         }
 
@@ -95,7 +197,7 @@ namespace BoxBoxBox
                 || support.normal.y < 0.75f || support.rigidbody || support.collider.GetComponentInParent<PitCar>()) return false;
             // Keep the centre of the tool over the support instead of balancing on an edge.
             if (!Physics.Raycast(above, Vector3.down, out var center, support.distance + half.y + 0.035f, ~0, QueryTriggerInteraction.Ignore)
-                || center.normal.y < 0.75f) return false;
+                || center.normal.y < 0.75f || center.rigidbody || center.collider.GetComponentInParent<PitCar>()) return false;
             Vector3 boxCenter = above + Vector3.down * (support.distance - 0.015f);
             var holder = GetComponentInParent<PlayerHands>();
             if (holder && !ReleaseSpace.Reachable(holder.transform, boxCenter, half, rotation)) return false;
@@ -160,6 +262,7 @@ namespace BoxBoxBox
         {
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
+            TickHeat(dt);
             _triggerPull = Mathf.MoveTowards(_triggerPull, Running ? 1f : 0f, dt * 14f);
             float load = Working ? Load(Direction, Progress) : 0f;
             _hammerPhase = Working ? Mathf.Repeat(_hammerPhase + dt * (Direction > 0 ? 12.7f : 10.4f), 1f) : 0f;

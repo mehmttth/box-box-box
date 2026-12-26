@@ -141,7 +141,8 @@ namespace BoxBoxBox
             {
                 // With empty hands, aiming through a vacant nose must still
                 // reach a low jack. Activate the fitting target only for wings.
-                bool fitting = PitStopSession.I && PitStopSession.I.hands.HeldWing;
+                var game = PitStopSession.I;
+                bool fitting = game && (game.hands.HeldWing || (game.Guest && game.Guest.HeldWing));
                 if (_empty.enabled != fitting) _empty.enabled = fitting;
             }
             else if (!_solid.enabled && !Wing.Moving)

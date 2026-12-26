@@ -2,6 +2,7 @@
     "name": "BoxBoxBox.Runtime",
     "rootNamespace": "BoxBoxBox",
     "references": [
+        "com.rlabrecque.steamworks.net",
         "Unity.InputSystem",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Core.Runtime",

@@ -25,26 +25,69 @@ namespace BoxBoxBox
             public bool sprint, interact, use, throwKey, cancel, reset;
         }
         public static SimInput Sim;
+        internal bool Remote { get; set; }
+        int _held, _pressed, _previous, _down;
+        Vector2 _moveRemote, _lookPending, _lookRemote;
+        float _lastPacket;
+
+        internal void Feed(Vector2 move, Vector2 look, int held, int pressed)
+        {
+            _moveRemote = Vector2.ClampMagnitude(move, 1f);
+            _lookPending += look;
+            _pressed |= pressed;
+            _held = held;
+            _lastPacket = Time.unscaledTime;
+        }
+
+        internal void Flush()
+        {
+            _held = _previous = _pressed = _down = 0;
+            _moveRemote = _lookPending = _lookRemote = Vector2.zero;
+            _eInteract = _eUseDown = _eUseUp = _eThrowUp = _eCancel = false;
+        }
+
+        void SampleRemote()
+        {
+            if (Time.unscaledTime - _lastPacket > .4f)
+            {
+                // A lost connection must cancel an armed Q rather than throwing it.
+                if ((_previous & 32) != 0) _pressed |= 64;
+                _held = 0;
+                _moveRemote = Vector2.zero;
+            }
+            _down = _pressed | (_held & ~_previous);
+            int up = _previous & ~_held;
+            _eInteract = (_down & 8) != 0;
+            _eUseDown = (_down & 16) != 0;
+            _eUseUp = (up & 16) != 0;
+            _eThrowUp = (up & 32) != 0;
+            _eCancel = (_down & 64) != 0;
+            _previous = _held;
+            _pressed = 0;
+            _lookRemote = _lookPending;
+            _lookPending = Vector2.zero;
+        }
         bool _pInteract, _pUse, _pThrow, _pCancel, _pReset;
         bool _eInteract, _eUseDown, _eUseUp, _eThrowUp, _eCancel, _eReset;
 
-        public Vector2 Move => Blocked ? Vector2.zero : Sim != null ? Vector2.ClampMagnitude(Sim.move, 1f) : Vector2.ClampMagnitude(_move.ReadValue<Vector2>(), 1f);
-        public Vector2 Look => Blocked ? Vector2.zero : Sim != null ? Sim.look : _look.ReadValue<Vector2>() * mouseSensitivity;
-        public bool Sprint => !Blocked && (Sim != null ? Sim.sprint : _sprint.IsPressed());
-        public bool JumpDown => !Blocked && Sim == null && _jump.WasPressedThisFrame();
-        public bool Crouch => !Blocked && Sim == null && _crouch.IsPressed();
-        public bool InteractDown => !Blocked && (Sim != null ? _eInteract : _interact.WasPressedThisFrame());
-        public bool UseDown => !Blocked && (Sim != null ? _eUseDown : _use.WasPressedThisFrame());
-        public bool UseHeld => !Blocked && (Sim != null ? Sim.use : _use.IsPressed());
-        public bool UseUp => !Blocked && (Sim != null ? _eUseUp : _use.WasReleasedThisFrame());
-        public bool ThrowHeld => !Blocked && (Sim != null ? Sim.throwKey : _throw.IsPressed());
-        public bool ThrowUp => !Blocked && (Sim != null ? _eThrowUp : _throw.WasReleasedThisFrame());
-        public bool CancelDown => !Blocked && (Sim != null ? _eCancel : _cancel.WasPressedThisFrame());
-        public bool ResetDown => Sim != null ? _eReset : _reset.WasPressedThisFrame();
-        public bool PauseDown => Sim == null && _pause.WasPressedThisFrame();
+        public Vector2 Move => Blocked ? Vector2.zero : Remote ? _moveRemote : Sim != null ? Vector2.ClampMagnitude(Sim.move, 1f) : Vector2.ClampMagnitude(_move.ReadValue<Vector2>(), 1f);
+        public Vector2 Look => Blocked ? Vector2.zero : Remote ? _lookRemote : Sim != null ? Sim.look : _look.ReadValue<Vector2>() * mouseSensitivity;
+        public bool Sprint => !Blocked && (Remote ? (_previous & 1) != 0 : Sim != null ? Sim.sprint : _sprint.IsPressed());
+        public bool JumpDown => !Blocked && (Remote ? (_down & 2) != 0 : Sim == null && _jump.WasPressedThisFrame());
+        public bool Crouch => !Blocked && (Remote ? (_previous & 4) != 0 : Sim == null && _crouch.IsPressed());
+        public bool InteractDown => !Blocked && (Remote || Sim != null ? _eInteract : _interact.WasPressedThisFrame());
+        public bool UseDown => !Blocked && (Remote || Sim != null ? _eUseDown : _use.WasPressedThisFrame());
+        public bool UseHeld => !Blocked && (Remote ? (_previous & 16) != 0 : Sim != null ? Sim.use : _use.IsPressed());
+        public bool UseUp => !Blocked && (Remote || Sim != null ? _eUseUp : _use.WasReleasedThisFrame());
+        public bool ThrowHeld => !Blocked && (Remote ? (_previous & 32) != 0 : Sim != null ? Sim.throwKey : _throw.IsPressed());
+        public bool ThrowUp => !Blocked && (Remote || Sim != null ? _eThrowUp : _throw.WasReleasedThisFrame());
+        public bool CancelDown => !Blocked && (Remote || Sim != null ? _eCancel : _cancel.WasPressedThisFrame());
+        public bool ResetDown => !Remote && (Sim != null ? _eReset : _reset.WasPressedThisFrame());
+        public bool PauseDown => !Remote && Sim == null && _pause.WasPressedThisFrame();
 
         void Update()
         {
+            if (Remote) { SampleRemote(); return; }
             if (Sim == null) return;
             _eInteract = Sim.interact && !_pInteract; _pInteract = Sim.interact;
             _eUseDown = Sim.use && !_pUse; _eUseUp = !Sim.use && _pUse; _pUse = Sim.use;
@@ -55,6 +98,7 @@ namespace BoxBoxBox
 
         void Awake()
         {
+            if (Remote) return;
             I = this;
             _move = new InputAction("Move", InputActionType.Value);
             _move.AddCompositeBinding("2DVector")
@@ -79,6 +123,7 @@ namespace BoxBoxBox
 
         void OnDestroy()
         {
+            if (Remote) return;
             foreach (var a in All()) { a.Disable(); a.Dispose(); }
             if (I == this) I = null;
         }

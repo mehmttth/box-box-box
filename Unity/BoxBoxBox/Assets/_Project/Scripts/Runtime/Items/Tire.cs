@@ -36,7 +36,7 @@ namespace BoxBoxBox
         }
     }
 
-    public enum TireState { Free, Carried, Mounted, Racked }
+    public enum TireState { Free, Carried, Mounted, Racked, OnHelmet }
 
     /// <summary>
     /// A complete wheel (tire + rim + centre lock). Rolls, bounces and can be
@@ -71,8 +71,13 @@ namespace BoxBoxBox
         Bounds _dropBounds;
         float _lastGroundTime;
         Collider _ignoredPlayer;
+        PlayerHands _teammate;
 
-        public bool IsAirborne => State == TireState.Free && Time.time - _lastGroundTime > 0.12f && body.linearVelocity.sqrMagnitude > 2.5f;
+        // A lob briefly has almost zero speed at its apex. Keep the catch window
+        // open there, but wait until the wheel has cleared the throwing hand.
+        internal bool JustThrown => State == TireState.Free && Time.time - LastThrownTime < (_teammate ? .03f : .12f);
+        public bool IsAirborne => State == TireState.Free && !JustThrown && Time.time - _lastGroundTime > .09f &&
+            (LastThrownTime > _lastGroundTime || body.linearVelocity.sqrMagnitude > 2.5f);
 
         void Awake()
         {
@@ -169,8 +174,22 @@ namespace BoxBoxBox
             // A sudden camera turn can otherwise launch a dropped tire like a charged throw.
             body.linearVelocity = thrown ? velocity : Vector3.ClampMagnitude(velocity, 6.5f);
             body.angularVelocity = thrown ? angularVelocity : Vector3.ClampMagnitude(angularVelocity, 5f);
-            _lastGroundTime = thrown ? Time.time : _lastGroundTime;
-            if (thrown) LastThrownTime = Time.time;
+            _lastGroundTime = thrown ? -99f : Time.time;
+            LastThrownTime = thrown ? Time.time : -99f;
+            _teammate = null;
+            var session = PitStopSession.I;
+            if (thrown && thrower && session && session.Guest)
+            {
+                if (thrower.transform == session.player.transform) _teammate = session.Guest;
+                else if (thrower.transform == session.Guest.transform) _teammate = session.hands;
+            }
+        }
+
+        internal void LandOnHelmet()
+        {
+            State = TireState.OnHelmet;
+            SetPhysics(false, false);
+            if (highlight) highlight.Set(false);
         }
 
         public void SetCarried(Transform holder)
@@ -224,7 +243,7 @@ namespace BoxBoxBox
         public Prompt GetInteractPrompt(PlayerHands hands)
         {
             if (State == TireState.Mounted) return MountedOn ? MountedOn.GetInteractPrompt(hands) : Prompt.None;
-            if (State == TireState.Carried) return Prompt.None;
+            if (State == TireState.Carried || State == TireState.OnHelmet) return Prompt.None;
             if (hands.HoldsGun) return new Prompt("E", "ELLERİN DOLU", false);
             if (hands.GrabbedJack) return Prompt.None;
             if (!hands.CanTakeTire) return new Prompt("E", $"EN FAZLA {TireStack.MaxTires} LASTİK", false);
@@ -234,6 +253,7 @@ namespace BoxBoxBox
 
         public void Interact(PlayerHands hands)
         {
+            if (State == TireState.OnHelmet) return;
             if (State == TireState.Mounted) { if (MountedOn) MountedOn.Interact(hands); return; }
             if (hands.CanTakeTire && !hands.HoldsGun) hands.TakeTire(this, IsAirborne);
         }
@@ -261,11 +281,20 @@ namespace BoxBoxBox
 
         void OnCollisionStay(Collision c)
         {
-            if (c.GetContact(0).normal.y > 0.4f) _lastGroundTime = Time.time;
+            if (c.contactCount > 0 && c.GetContact(0).normal.y > 0.4f) _lastGroundTime = Time.time;
         }
 
         void LateUpdate()
         {
+            // PlayerHands has already processed E this frame. A caught or grounded
+            // wheel is never eligible, nor is a throw at the mechanic who sent it.
+            if (_teammate)
+            {
+                var game = PitStopSession.I;
+                if (State != TireState.Free || !game || !game.Guest || _lastGroundTime >= LastThrownTime ||
+                    Time.time - LastThrownTime > 1.5f) _teammate = null;
+                else game.GetComponent<CoopRig>().TryLand(this, _teammate);
+            }
             if (_ignoredPlayer)
             {
                 bool overlap = false;

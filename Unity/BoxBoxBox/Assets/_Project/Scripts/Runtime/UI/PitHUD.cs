@@ -7,7 +7,7 @@ namespace BoxBoxBox
     /// Mechanic HUD. A bottom strip after the arcade style reference: a
     /// context bar (time left to the target, or fuel) bottom-left, the job
     /// counter, a balance bar in the centre that only shows with 2 tires,
-    /// and the pit clock. Session notices are not shown.
+    /// and the pit clock. Only short action-related notices appear above the crosshair.
     /// The car top view with four tire states stays top-right; the crosshair,
     /// prompts, nut ring, results and pause are unchanged.
     /// Turkish text. Built in code so it is easy to iterate.
@@ -40,7 +40,8 @@ namespace BoxBoxBox
         RectTransform _hintRoot;
         PromptChip[] _hints = new PromptChip[3];
         Outline[] _tireOutline = new Outline[4];
-        Text _nutDone;
+        Text _nutDone, _feedback;
+        Image _feedbackPanel;
         // nut ring
         RectTransform _nutRoot; Image _nutBg, _nutFill; Text _nutText;
         // balance
@@ -175,6 +176,12 @@ namespace BoxBoxBox
             _charge = UIKit.Panel("Charge", _root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(54, 54), UIKit.Orange, UIKit.Ring);
             _charge.type = Image.Type.Filled; _charge.fillMethod = Image.FillMethod.Radial360; _charge.fillOrigin = (int)Image.Origin360.Top; _charge.fillClockwise = true;
 
+            var center = new Vector2(.5f, .5f);
+            _feedbackPanel = UIKit.Panel("Feedback", _root, center, center, new Vector2(0, 179),
+                new Vector2(360, 36), UIKit.Navy, UIKit.Rounded);
+            _feedback = UIKit.Label("Message", _feedbackPanel.transform, fontBold, 18, UIKit.Amber,
+                TextAnchor.MiddleCenter, center, center, Vector2.zero, new Vector2(350, 34));
+
             // one main action just right-below the crosshair, fixed (never chases the target)
             _promptRoot = UIKit.Rect("Prompts", _root, new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(46, -40), new Vector2(10, 10));
             _main = MakeChip("Main", _promptRoot, new Vector2(0, 1), new Vector2(0, 1), 44f, 17, 21, UIKit.Navy);
@@ -239,7 +246,7 @@ namespace BoxBoxBox
             string[,] rows =
             {
                 { "WASD", "Hareket" }, { "FARE", "Etrafa bak" }, { "SHIFT", "Koş" }, { "SPACE / CTRL", "Zıpla / eğil" },
-                { "E", "Al · tak · sök · bidonu bırak" }, { "SOL TIK", "Alet kullan · bırak · yakıt doldur" },
+                { "E", "Al · tak · sök · aleti bırak" }, { "SOL TIK", "Kullan · lastik veya kanat bırak" },
                 { "Q (BASILI)", "Fırlat" }, { "SAĞ TIK", "Fırlatmayı iptal et" }, { "A / D", "İstif yatınca dengele" }, { "R", "Sıfırla" },
             };
             for (int i = 0; i < rows.GetLength(0); i++)
@@ -258,8 +265,9 @@ namespace BoxBoxBox
             UpdateTimer();
             UpdateJobs();
             UpdateStatus();
-            UpdateCenter();
             UpdateNut();
+            UpdateCenter();
+            UpdateFeedback();
             UpdateBalance();
             UpdateOverlays();
         }
@@ -394,9 +402,22 @@ namespace BoxBoxBox
             if (t.text != s) t.text = s;
         }
 
+        void UpdateFeedback()
+        {
+            var gun = hands.Gun;
+            string message = session.ActionNotice;
+            if (hands.motor.IsSlipping) message = "YAĞDA KAYDIN · YAVAŞLA";
+            else if (gun && gun.Overheated) message = $"TABANCA SOĞUYOR · {gun.CooldownSeconds:0.0} sn";
+            else if (message == null && gun && gun.HeatWarning) message = $"TABANCA ISINIYOR · %{Mathf.RoundToInt(gun.Heat * 100f)}";
+            _feedbackPanel.gameObject.SetActive(message != null && !session.Paused);
+            if (message == null) return;
+            _feedback.text = message;
+            _feedback.color = gun && gun.Overheated ? UIKit.Red : UIKit.Amber;
+        }
+
         void UpdateCenter()
         {
-            bool target = hands.MainPrompt.IsValid && hands.Mode != HoldMode.Jack && (hands.Target != null || hands.HeldFuel);
+            bool target = hands.MainPrompt.IsValid && hands.Mode != HoldMode.Jack && (hands.Target != null || hands.GunTarget || hands.HeldFuel);
             var ring = _crossRing.color; ring.a = Mathf.MoveTowards(ring.a, target ? 0.75f : 0f, Time.deltaTime * 6f); _crossRing.color = ring;
             _crossDot.color = new Color(1, 1, 1, hands.TireCount >= TireStack.MaxTires ? 0.35f : 0.9f);
 
@@ -433,7 +454,7 @@ namespace BoxBoxBox
             foreach (var hb in car.hubs) if (hb && hb.LastJobTime > bestT) { bestT = hb.LastJobTime; job = hb.LastJob; finished = hb; }
             // The notice belongs to that wheel. Drop it for good once the player
             // turns away or aims the gun at another one.
-            if (finished && ((hands.GunTarget && hands.GunTarget != finished) ||
+            if (finished && (!hands.Gun || hands.GunJob || hands.Charging || (hands.GunTarget && hands.GunTarget != finished) ||
                 Vector3.Angle(cam.transform.forward, finished.NutPosition - cam.transform.position) > 45f)) _nutLeft = bestT;
             float age = Time.time - bestT;
             bool done = age < 1.1f && bestT != _nutLeft;
@@ -449,7 +470,7 @@ namespace BoxBoxBox
             }
 
             var h = hands.GunTarget;
-            bool show = hands.HoldsGun && hands.UsePrompt.enabled && h != null && (h.GunAction != 0) && (h.NutProgress > 0f || hands.GunJob == h || !done);
+            bool show = hands.HoldsGun && !hands.Charging && (hands.UsePrompt.enabled || (hands.Gun.Overheated && h && h.NutProgress > 0f)) && h != null && (h.GunAction != 0) && (h.NutProgress > 0f || hands.GunJob == h || !done);
             if (_nutRoot.gameObject.activeSelf != show) _nutRoot.gameObject.SetActive(show);
             if (!show) return;
             Vector3 sp = cam.WorldToScreenPoint(h.NutPosition);
