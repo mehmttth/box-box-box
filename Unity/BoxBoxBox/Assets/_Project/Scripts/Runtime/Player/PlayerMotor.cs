@@ -67,6 +67,7 @@ namespace BoxBoxBox
         public Vector3 TetherSide { get; set; }
 
         CharacterController _cc;
+        BoxCollider _tireCatch;
         Vector3 _planar;
         float _vy;
         float _eye;
@@ -84,6 +85,35 @@ namespace BoxBoxBox
             _lastYaw = transform.eulerAngles.y;
         }
 
+        // Keep the item backstop solid for all bodies except this player controller.
+        // Resolve in the player's scene, including the inactive guest when it first joins.
+        void OnEnable()
+        {
+            var scene = gameObject.scene;
+            if (!scene.IsValid()) return;
+            if (!_tireCatch || _tireCatch.gameObject.scene != scene)
+            {
+                _tireCatch = null;
+                foreach (var root in scene.GetRootGameObjects())
+                {
+                    if (root.name != "Surroundings") continue;
+                    var fence = root.transform.Find("TireCatch");
+                    if (!fence || !fence.TryGetComponent(out BoxCollider box) ||
+                        box.isTrigger || box.attachedRigidbody || fence.TryGetComponent<Renderer>(out _)) continue;
+                    _tireCatch = box;
+                    break;
+                }
+            }
+            AllowPitPassage();
+        }
+
+        void AllowPitPassage()
+        {
+            if (_tireCatch && _cc.enabled && _tireCatch.enabled && _tireCatch.gameObject.activeInHierarchy &&
+                !Physics.GetIgnoreCollision(_cc, _tireCatch))
+                Physics.IgnoreCollision(_cc, _tireCatch, true);
+        }
+
         public void SlipOnOil()
         {
             if (IsSlipping) return;
@@ -99,6 +129,7 @@ namespace BoxBoxBox
             _cc.enabled = false;
             transform.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw, 0));
             _cc.enabled = true;
+            AllowPitPassage();
             _planar = Vector3.zero; _vy = 0; Velocity = Vector3.zero; _lastVel = Vector3.zero;
             _lastYaw = yaw;
             Recover();
@@ -174,6 +205,8 @@ namespace BoxBoxBox
                     delta.x = step.x; delta.z = step.z;
                 }
             }
+            // A controller can be re-enabled independently of the motor component.
+            AllowPitPassage();
             var flags = _cc.Move(delta);
             if ((flags & CollisionFlags.Above) != 0 && _vy > 0) _vy = 0;
 
