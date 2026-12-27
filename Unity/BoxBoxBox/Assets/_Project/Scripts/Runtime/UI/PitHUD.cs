@@ -47,7 +47,10 @@ namespace BoxBoxBox
         // balance
         RectTransform _balRoot, _balTrack; Image _balDot; Text _balText;
         // notice / results / pause
-        RectTransform _results; Text _resTitle, _resTime, _resBest, _resTires, _resBadge;
+        RectTransform _results; Text _resTitle, _resTime, _resBest, _resTires, _resBadge, _again;
+        Image _serviceCard;
+        Text _serviceHeading;
+        readonly Text[] _work = new Text[7];
         RectTransform _pause;
 
         class PromptChip
@@ -100,6 +103,7 @@ namespace BoxBoxBox
             scaler.matchWidthOrHeight = 0.5f;
             _root = (RectTransform)go.transform;
 
+            BuildServiceCard();
             BuildTimer();
             BuildStatus();
             BuildCenter();
@@ -110,6 +114,44 @@ namespace BoxBoxBox
         }
 
         // ------------------------------------------------------------ build
+        void BuildServiceCard()
+        {
+            Vector2 corner = new(0,1);
+            _serviceCard = UIKit.Panel("Work order", _root, corner, corner, new(36,-35), new(341,90), UIKit.NavySolid);
+            _serviceHeading = UIKit.Label("Bay", _serviceCard.transform, fontBlack, 21, UIKit.Orange,
+                TextAnchor.MiddleLeft, corner, corner, new(16,-12), new(308,28));
+            for (int i=0; i<_work.Length; i++)
+                _work[i] = UIKit.Label("Task", _serviceCard.transform, fontBold, 21, UIKit.White,
+                    TextAnchor.MiddleLeft, corner, corner, new(16,-47-i*33), new(308,30));
+            _serviceCard.gameObject.SetActive(false);
+        }
+
+        void UpdateServiceCard()
+        {
+            var car = session.car;
+            var plan = car.Plan;
+            bool show = plan != null && !session.Paused && session.Phase != SessionPhase.Results;
+            _serviceCard.gameObject.SetActive(show);
+            if (!show) return;
+            _serviceHeading.text = session.SeriesLabel + (car.Phase == CarPhase.Stopped ? "   /   SERVİS" :
+                car.Phase == CarPhase.Leaving ? "   /   ÇIKIŞ" : "   /   YAKLAŞIYOR");
+            int row = 0;
+            void Line(string label, bool done)
+            {
+                var t = _work[row++];
+                t.text = (done ? "OK    " : "›      ") + label;
+                t.color = done ? UIKit.Green : UIKit.White;
+            }
+            for (int i = 0; i < 4; ++i)
+                if (plan.Replace(i)) Line(ServicePlan.Corners[i] + (plan.Wear[i] == 100 ? "  /  PATLAK" :
+                    $"  /  %{plan.Wear[i]} AŞINMA"), plan.TireDone(car.hubs[i]));
+            if (plan.Front) Line("ÖN KANAT", car.FrontWing.Ready);
+            if (plan.Rear) Line("ARKA KANAT", car.RearWing.Ready);
+            if (plan.Refuel) Line($"YAKIT  /  %{Mathf.FloorToInt(car.Fuel.Level*100)}", car.Fuel.Full && !car.Fuel.Connected);
+            _serviceCard.rectTransform.sizeDelta = new Vector2(341, 58+row*33);
+            for (; row < _work.Length; ++row) _work[row].text = "";
+        }
+
         void BuildTimer()
         {
             var bl = new Vector2(0, 0);
@@ -234,7 +276,7 @@ namespace BoxBoxBox
             _resBadge = UIKit.Label("Badge", p.transform, fontBlack, 22, UIKit.Green, TextAnchor.UpperCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -160), new Vector2(500, 30));
             _resTires = UIKit.Label("Tires", p.transform, fontBold, 19, UIKit.Grey, TextAnchor.UpperCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -196), new Vector2(500, 26));
             _resBest = UIKit.Label("Best", p.transform, fontBold, 19, UIKit.Grey, TextAnchor.UpperCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -224), new Vector2(500, 26));
-            UIKit.Label("Again", p.transform, fontBold, 18, UIKit.White, TextAnchor.LowerCenter, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 18), new Vector2(500, 26)).text = "R  ·  TEKRAR DENE";
+            _again = UIKit.Label("Again", p.transform, fontBold, 18, UIKit.White, TextAnchor.LowerCenter, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 18), new Vector2(500, 26));
         }
 
         void BuildPause()
@@ -262,6 +304,7 @@ namespace BoxBoxBox
         void LateUpdate()
         {
             if (!session || !hands) return;
+            UpdateServiceCard();
             UpdateTimer();
             UpdateJobs();
             UpdateStatus();
@@ -281,6 +324,21 @@ namespace BoxBoxBox
             _clock.text = UIKit.FormatTime(session.PitTime);
             _clock.color = late ? UIKit.Red : running ? UIKit.White : session.Phase == SessionPhase.WaitingForCar ? UIKit.Grey : UIKit.Green;
 
+            if (car.Plan != null)
+            {
+                var plan = car.Plan;
+                int done = plan.Completed(car);
+                _ctxLabel.text = session.SeriesLabel + "   ·   SERVİS";
+                _ctxFill.fillAmount = done / (float)plan.Jobs;
+                _ctxFill.color = done == plan.Jobs ? UIKit.Green : UIKit.Orange;
+                _ctxValue.text = $"{done} / {plan.Jobs}";
+                _countIcon.sprite = plan.TireCount > 0 ? UIKit.TireIcon : UIKit.WingIcon;
+                _countIcon.enabled = plan.Front || plan.Rear || plan.TireCount > 0;
+                _count.text = done == plan.Jobs ? "HAZIR" : "GARAJ";
+                _count.color = done == plan.Jobs ? UIKit.Green : UIKit.White;
+                return;
+            }
+            _countIcon.enabled = true;
             if (second)
             {
                 var can = car.Fuel;
@@ -315,17 +373,19 @@ namespace BoxBoxBox
         void UpdateJobs()
         {
             var car = session.car;
-            bool show = car.WingStop && !session.Paused && session.Phase != SessionPhase.Results;
+            bool show = (car.WingStop || car.Plan != null) && !session.Paused && session.Phase != SessionPhase.Results;
             if (!show) { _marker.gameObject.SetActive(false); return; }
             var front = car.FrontWing;
             var can = car.Fuel;
             if (session.Phase != SessionPhase.Service || car.ExitBlocked) { _marker.gameObject.SetActive(false); return; }
 
-            if (hands.HeldFuel && !can.Full && !can.OnTarget)
+            if (car.NeedsFuel && hands.HeldFuel && !can.Full && !can.OnTarget)
                 Mark(can.Inlet.position, "DEPO");
             else if (hands.HandsFree && !front.Wing && hands.Target as PitWing != front.Spare)
                 Mark(front.Spare.transform.position, "YEDEK KANAT");
-            else if (hands.HandsFree && !can.Full && hands.Target as FuelCan != can)
+            else if (hands.HandsFree && !car.RearWing.Wing && hands.Target as PitWing != car.RearWing.Spare)
+                Mark(car.RearWing.Spare.transform.position, "ARKA YEDEK");
+            else if (hands.HandsFree && car.NeedsFuel && !can.Full && hands.Target as FuelCan != can)
                 Mark(can.transform.position + Vector3.up * .35f, "YAKIT BİDONU");
             else _marker.gameObject.SetActive(false);
         }
@@ -372,6 +432,11 @@ namespace BoxBoxBox
                     default: c = UIKit.Grey; label = "ESKİ\nSIKI"; break;
                 }
                 if (h && h.Fitting) { label = "…"; c = UIKit.Amber; }
+                if (car.Plan != null && st == HubStatus.NewTight && !car.Plan.Replace(i))
+                {
+                    c = UIKit.Grey;
+                    label = "SAĞLAM";
+                }
                 // a nut being worked pulses towards the ring colour
                 if (h && h.NutProgress > 0.01f) c = Color.Lerp(c, h.GunAction > 0 ? UIKit.Green : UIKit.Orange, 0.5f + 0.5f * Mathf.Sin(Time.time * 18f));
                 _tireBox[i].color = c;
@@ -384,6 +449,12 @@ namespace BoxBoxBox
             int n = session.LiveNewTires;
             // With no notice banner, the exit warning lives here.
             string reason = car.ExitReason;
+            if (car.Plan != null)
+            {
+                _statusFoot.text = reason ?? (car.WorkDone ? "HAZIR" : "GARAJ");
+                _statusFoot.color = reason == null ? UIKit.Green : UIKit.Orange;
+                return;
+            }
             _statusFoot.text = reason ?? (car.WingStop ? (car.Phase == CarPhase.Arriving || car.Phase == CarPhase.Away ? "İKİNCİ ARAÇ" : "SERVİS HAZIR") : $"YENİ LASTİK {n}/4");
             _statusFoot.color = reason != null ? UIKit.Orange : n == 4 ? UIKit.Green : UIKit.Grey;
         }
@@ -509,8 +580,20 @@ namespace BoxBoxBox
         {
             bool results = session.Phase == SessionPhase.Results;
             _results.gameObject.SetActive(results && !session.Paused);
-            if (results)
+            if (results && session.car.Plan != null)
             {
+                _resTitle.text = session.SeriesLabel + "   /   SERVİS TAMAMLANDI";
+                _resTime.text = UIKit.FormatTime(session.PitTime);
+                _resBadge.text = session.car.Plan.Summary();
+                _resBadge.color = UIKit.Green;
+                _resTires.text = $"TOPLAM   {session.JobsDone} İŞ    ·    {UIKit.FormatTime(session.SeriesTime)}";
+                _resBest.text = session.AnotherCar ? $"SIRADAKİ ARAÇ    {Mathf.CeilToInt(session.Intermission)} sn" :
+                    "ANTRENMAN BİTTİ";
+                _again.text = session.ViewingGuestStream || hands != session.hands ? "GARAJ" : "R  ·  SERİYİ YENİDEN BAŞLAT";
+            }
+            else if (results)
+            {
+                _again.text = "R  ·  TEKRAR DENE";
                 bool both = session.car.WingStop;
                 _resTitle.text = both ? "İKİ PİT TAMAMLANDI  ·  TOPLAM SÜRE" : "LASTİK SERVİSİ TAMAMLANDI";
                 // Sum displayed hundredths. Keep the original precision for personal records.

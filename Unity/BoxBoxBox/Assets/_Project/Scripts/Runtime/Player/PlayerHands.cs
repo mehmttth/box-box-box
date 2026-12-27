@@ -319,7 +319,7 @@ namespace BoxBoxBox
             var wheel = found as WheelHub;
             if (!wheel && found is Tire mounted) wheel = mounted.MountedOn;
             if (wheel && wheel.NutTight && wheel.car &&
-                (wheel.car.WingStop || wheel.car.WorkDone || wheel.car.Phase != CarPhase.Stopped)) found = null;
+                (!wheel.car.NeedsWheel(wheel) || wheel.car.WingStop || wheel.car.WorkDone || wheel.car.Phase != CarPhase.Stopped)) found = null;
             if (found != Target)
             {
                 if (_lit) _lit.Set(false);

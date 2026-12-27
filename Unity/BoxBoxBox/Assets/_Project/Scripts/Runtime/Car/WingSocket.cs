@@ -90,11 +90,8 @@ namespace BoxBoxBox
                 mount._shelf = end == Axle.Front ? new Vector3(0, 1.097f, .085f) : new Vector3(0, 1.494f, .105f);
                 mount._original = PitWing.Create(model, end);
                 mount._reserve = PitWing.Create(MakePart(name, null), end);
-                if (end == Axle.Front)
-                {
-                    mount._damaged = PitWing.Create(MakePart(name, null), end, damaged: true);
-                    PitCar.SetLivery(mount._damaged.Model, true);
-                }
+                mount._damaged = PitWing.Create(MakePart(name, null), end, damaged: true);
+                PitCar.SetLivery(mount._damaged.Model, true);
                 mount.ResetParts();
                 return mount;
             }
@@ -161,6 +158,7 @@ namespace BoxBoxBox
             if (Wing)
             {
                 if (hands.HeldWing) return new Prompt("E", "KANAT TAKILI", false);
+                if (_car.Plan != null && !Wing.Damaged) return Prompt.None;
                 if (Wing.Moving || !hands.HandsFree) return Prompt.None;
                 if (Wing.Damaged) return new Prompt("E", "HASARLI KANADI SÖK");
                 return new Prompt("E", End == Axle.Front ? "ÖN KANADI SÖK" : "ARKA KANADI SÖK");

@@ -14,6 +14,8 @@ namespace BoxBoxBox
         Texture2D shade;
         bool visible, playing, connected;
         int tab, page;
+        ServicePlan draft = new ServicePlan { Front = true, Fuel = 40 };
+        int series = 3;
         Vector3 parked;
         Quaternion direction;
         static readonly Color Orange = new(1,.42f,.075f);
@@ -107,7 +109,8 @@ namespace BoxBoxBox
             GUI.matrix=Matrix4x4.TRS(new Vector3((Screen.width-1280*scale)/2,(Screen.height-720*scale)/2),Quaternion.identity,Vector3.one*scale);
             Label(new Rect(64,30,360,28),"PIT CREW    /    01",16,Orange);
             for(int i=0;i<3;i++) Label(new Rect(55,42+i*68,380,108),i==2?"BOX!":"BOX",96,i==2?Orange:Color.white,true);
-            for(int i=0;i<20;i++)Fill(new Rect(66+i*12,311+12*(i%2),12,12),Color.white);
+            for(int i=0;i<20;i++)Fill(new Rect(66+i*12,292+10*(i%2),10,10),Color.white);
+            if(!session.ViewingGuestStream && Button(64,322,340,"GARAJ ANTRENMANI",tab==3)) tab=3;
             if(Button(64,380,340,playing?"DEVAM ET":"OYNA",tab==0) && !net.Busy) Play();
             if(Button(64,444,340,"MULTIPLAYER",tab==1))
             {
@@ -124,6 +127,7 @@ namespace BoxBoxBox
             if(tab==0)return;
             Fill(new Rect(480,86,730,540),Dark);
             Fill(new Rect(480,86,730,5),Orange);
+            if(tab==3) { Garage(); return; }
             Label(new Rect(515,110,650,52),tab==1?"MULTIPLAYER":"AYARLAR",36,Color.white,true);
             if(tab==1) Rooms();
             else
@@ -138,6 +142,42 @@ namespace BoxBoxBox
                 if(m!=sens) PlayerPrefs.SetFloat("pit.look",GameInput.I.mouseSensitivity=m);
                 if(Button(520,535,230,"GERİ"))tab=0;
             }
+        }
+
+        internal void StartRun(ServicePlan selected, int length)
+        {
+            if(net.Busy || session.ViewingGuestStream) return;
+            Play();
+            session.StartPractice(selected, length);
+        }
+
+        void Garage()
+        {
+            Label(new Rect(512,100,370,46),"ARAÇ DURUMU",32,Color.white,true);
+            if (Button(930,104,245,"KARIŞTIR")) draft=ServicePlan.Shuffle(draft);
+            Label(new Rect(516,151,650,34),"Aşınma %75 ve üstü değişir.  %60 altı yakıt tamamlanır.",18,Pale);
+            for(int i=0;i<4;i++)
+            {
+                int wear=draft.Wear[i];
+                string state=wear==100 ? "PATLAK" : "%" + wear;
+                if(Button(518+334*(i%2),191+59*(i/2),324,
+                    ServicePlan.Corners[i]+"    "+state,draft.Replace(i)))
+                    draft.Wear[i]=(wear+20)%120;
+            }
+            if(Button(518,315,324,draft.Front?"ÖN KANAT    HASARLI":"ÖN KANAT    SAĞLAM",draft.Front))
+                draft.Front=!draft.Front;
+            if(Button(852,315,324,draft.Rear?"ARKA KANAT    HASARLI":"ARKA KANAT    SAĞLAM",draft.Rear))
+                draft.Rear=!draft.Rear;
+            if(Button(518,377,324,"YAKIT    %"+draft.Fuel,draft.Refuel)) draft.Fuel=(draft.Fuel+20)%120;
+            if(Button(852,377,324,series==1?"TEK ARAÇ":series==3?"3 ARAÇ":"SONSUZ"))
+                series=series==1?3:series==3?0:1;
+            Label(new Rect(518,437,655,36),draft.Jobs==0?"En az bir servis ihtiyacı seç.":draft.Summary(),20,Orange);
+            Label(new Rect(518,475,655,35),series==1?"R ile aynı aracı tekrar dene.":"İlk araç senin seçimin. Sonrakiler karışık gelir.",18,Pale);
+            GUI.enabled=!net.Busy && draft.Jobs>0;
+            if(Button(518,537,324,"ANTRENMANI BAŞLAT",true)) StartRun(draft,series);
+            GUI.enabled=!net.Busy;
+            if(Button(852,537,324,"KLASİK İKİ PİT")) StartRun(null,0);
+            GUI.enabled=true;
         }
 
         void Rooms()

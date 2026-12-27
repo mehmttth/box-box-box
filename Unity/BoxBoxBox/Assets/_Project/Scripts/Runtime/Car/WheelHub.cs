@@ -93,7 +93,7 @@ namespace BoxBoxBox
 
         // ------------------------------------------------------------ gun work
         /// <summary>What the gun would do here now: -1 loosen, +1 tighten, 0 nothing.</summary>
-        public int GunAction => Tire == null || Fitting ? 0 : NutTight ? -1 : 1;
+        public int GunAction => Tire == null || Fitting || (car && !car.NeedsWheel(this)) ? 0 : NutTight ? -1 : 1;
 
         /// <summary>Advance the nut job; returns true when the job completed this frame.</summary>
         public bool WorkNut(float dt)
@@ -126,6 +126,7 @@ namespace BoxBoxBox
         // ------------------------------------------------------------ E: remove / fit
         public Prompt GetInteractPrompt(PlayerHands hands)
         {
+            if (car && !car.NeedsWheel(this)) return Prompt.None;
             if (hands.GrabbedJack || Fitting) return Prompt.None;
             if (Tire != null)
             {
@@ -143,6 +144,7 @@ namespace BoxBoxBox
 
         public void Interact(PlayerHands hands)
         {
+            if (car && !car.NeedsWheel(this)) return;
             if (Tire != null)
             {
                 if (!CanRemove || !hands.HandsFree) return;

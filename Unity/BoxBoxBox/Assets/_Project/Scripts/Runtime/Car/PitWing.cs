@@ -41,8 +41,8 @@ namespace BoxBoxBox
                 // rib. Fold it and the endplate together about the same crease.
                 // Retain the original mount and grip coordinates.
                 mesh = Instantiate(mesh);
-                mesh.name = "BentFrontWing";
-                var hinge = new Vector3(.47f, pivot.y, pivot.z);
+                mesh.name = end == Axle.Front ? "BentFrontWing" : "BentRearWing";
+                var hinge = new Vector3(end == Axle.Front ? .47f : pivot.x + mesh.bounds.extents.x * .62f, pivot.y, pivot.z);
                 var fold = Quaternion.Euler(-16f, 18f, 54f);
                 var verts = mesh.vertices;
                 for (int i = 0; i < verts.Length; i++)

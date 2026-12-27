@@ -98,6 +98,12 @@ namespace BoxBoxBox
             PutDown(new Vector3(2.8f, .008f, -3.6f), Quaternion.Euler(0, 155f, 0));
         }
 
+        internal void SetLevel(int percent, bool show)
+        {
+            Level = Mathf.Clamp01(percent / 100f);
+            Inlet.gameObject.SetActive(show);
+        }
+
         internal void ShowInlet() => Inlet.gameObject.SetActive(true);
 
         public Prompt GetInteractPrompt(PlayerHands hands)
@@ -133,7 +139,7 @@ namespace BoxBoxBox
 
         bool Aiming(Transform camera)
         {
-            if (!_car.WingStop || _car.Phase != CarPhase.Stopped || Full) return false;
+            if (!_car.NeedsFuel || _car.Phase != CarPhase.Stopped || Full) return false;
             var to = Inlet.position - camera.position;
             float depth = Vector3.Dot(to, camera.forward);
             if (depth <= 0f || to.sqrMagnitude > 1.85f * 1.85f || Vector3.Dot(to, _car.chassis.right) < .25f)

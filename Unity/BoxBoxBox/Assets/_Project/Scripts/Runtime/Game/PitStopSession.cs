@@ -6,8 +6,8 @@ namespace BoxBoxBox
     public enum SessionPhase { WaitingForCar, Service, Leaving, Results, Paused }
 
     /// <summary>
-    /// Two consecutive stops. Only the first counts towards the four-tire
-    /// record. The second has its own service clock and two independent jobs.
+    /// Classic two-stop practice and optional garage drills. Only the first
+    /// classic stop can set the four-tire record.
     /// </summary>
     public sealed class PitStopSession : MonoBehaviour
     {
@@ -50,6 +50,22 @@ namespace BoxBoxBox
         Vector3 _gunStart; Quaternion _gunStartRot;
         float _timer;
         bool _nextCar;
+        ServicePlan _first;
+        internal int SeriesLength { get; private set; }
+        internal int CarNumber { get; private set; }
+        internal int JobsDone { get; private set; }
+        internal float SeriesTime { get; private set; }
+        internal bool AnotherCar => _first != null && (SeriesLength == 0 || CarNumber < SeriesLength);
+        internal float Intermission => Mathf.Max(0, _timer);
+        internal string SeriesLabel => SeriesLength == 0 ? $"PİT {CarNumber}" : $"PİT {CarNumber}/{SeriesLength}";
+
+        internal void StartPractice(ServicePlan chosen, int length)
+        {
+            if (chosen != null && chosen.Jobs == 0) return;
+            _first = chosen?.Copy();
+            SeriesLength = Mathf.Max(0, length);
+            ResetRound();
+        }
         bool _warning, _exitWarning, _feedback;
         float _nextRecovery;
         float _warningReach;
@@ -126,6 +142,13 @@ namespace BoxBoxBox
 
             switch (Phase)
             {
+                case SessionPhase.Results:
+                    if (AnotherCar && (_timer -= Time.deltaTime) <= 0f)
+                    {
+                        CarNumber++;
+                        PrepareBay(ServicePlan.Shuffle(car.Plan));
+                    }
+                    break;
                 case SessionPhase.WaitingForCar:
                     _timer -= Time.deltaTime;
                     if (_timer <= 0 && car.Phase == CarPhase.Away)
@@ -142,7 +165,7 @@ namespace BoxBoxBox
                             PitTime = 0f;
                         }
                         car.BeginApproach();
-                        Say(car.WingStop ? "2/2  ·  KANAT VE YAKIT" : "1/2  ·  ARAÇ GELİYOR");
+                        Say(car.Plan != null ? car.Plan.Summary() : car.WingStop ? "2/2  ·  KANAT VE YAKIT" : "1/2  ·  ARAÇ GELİYOR");
                     }
                     break;
                 case SessionPhase.Service:
@@ -224,14 +247,21 @@ namespace BoxBoxBox
         {
             Phase = SessionPhase.Service;
             PitTime = 0;
-            Say(car.WingStop ? "ÖN KANADI DEĞİŞTİR VE YAKIT DOLDUR" : "LASTİKLERİ DEĞİŞTİR");
+            Say(car.Plan != null ? car.Plan.Summary() : car.WingStop ? "ÖN KANADI DEĞİŞTİR VE YAKIT DOLDUR" : "LASTİKLERİ DEĞİŞTİR");
             Sfx.Play2D(SfxId.UiTick, 0.6f, 0.8f);
         }
 
         void OnCarReleased(PitCar c)
         {
             Phase = SessionPhase.Leaving;
-            if (!c.WingStop)
+            if (c.Plan != null)
+            {
+                SeriesTime += PitTime;
+                JobsDone += c.Plan.Completed(c);
+                TiresChanged = c.Plan.TireCount;
+                Say("SERVİS TAMAM");
+            }
+            else if (!c.WingStop)
             {
                 TireTime = PitTime;
                 TiresChanged = c.NewTireCount;
@@ -249,8 +279,9 @@ namespace BoxBoxBox
 
         void OnCarGone(PitCar c)
         {
-            if (c.WingStop)
+            if (c.Plan != null || c.WingStop)
             {
+                _timer = AnotherCar ? 5f : 0f;
                 Phase = SessionPhase.Results;
                 return;
             }
@@ -264,6 +295,16 @@ namespace BoxBoxBox
 
         /// <summary>Puts everything back: car out of sight with four worn tires, tools in the garage.</summary>
         public void ResetRound()
+        {
+            CarNumber = 1;
+            SeriesTime = 0;
+            JobsDone = 0;
+            PrepareBay(_first);
+        }
+
+        // A drill starts with a stocked rack and one secured wheel per corner.
+        // Clearing both mechanics first avoids stale held objects on R or a new car.
+        void PrepareBay(ServicePlan plan)
         {
             if (Paused) SetPaused(false);
             hands.ClearHands();
@@ -302,6 +343,7 @@ namespace BoxBoxBox
 
             _nextCar = false;
             car.ResetAway();
+            if (plan != null) car.ConfigureService(plan);
             Phase = SessionPhase.WaitingForCar;
             // Count the added approach from the circuit as preparation time.
             _timer = Mathf.Max(Mathf.Min(arriveDelay, 0.5f), arriveDelay - car.ApproachLeadTime);
@@ -309,7 +351,7 @@ namespace BoxBoxBox
             TireTime = 0;
             TiresChanged = 0;
             NewBest = false;
-            Say("İLK ARAÇ GELİYOR");
+            Say(plan != null ? plan.Summary() : "İLK ARAÇ GELİYOR");
         }
 
         /// <summary>Count of hubs that already carry a new, tight tire (live, for the HUD).</summary>

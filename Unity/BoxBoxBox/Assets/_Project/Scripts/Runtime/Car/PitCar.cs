@@ -24,6 +24,23 @@ namespace BoxBoxBox
         public WingSocket RearWing { get; internal set; }
         public FuelCan Fuel { get; private set; }
         public bool WingStop { get; private set; }
+        internal ServicePlan Plan { get; private set; }
+        internal bool NeedsFuel => Plan?.Refuel ?? WingStop;
+        internal bool NeedsWheel(WheelHub hub)
+        {
+            if (Plan == null) return true;
+            int i = System.Array.IndexOf(hubs, hub);
+            return i >= 0 && Plan.Replace(i) && !Plan.TireDone(hub);
+        }
+
+        internal void ConfigureService(ServicePlan plan)
+        {
+            Plan = plan;
+            for (int i = 0; i < hubs.Length; i++) hubs[i].Tire.SetWorn(plan.Replace(i));
+            if (plan.Front) FrontWing.PrepareDamagedWing();
+            if (plan.Rear) RearWing.PrepareDamagedWing();
+            Fuel.SetLevel(plan.Fuel, plan.Refuel);
+        }
 
         [Header("Pit lane (world, along the car's forward)")]
         public Vector3 boxPosition;
@@ -44,7 +61,7 @@ namespace BoxBoxBox
         internal FloorJack ExitJack { get; private set; }
         /// <summary>Every job on the car is finished; only getting it out of the box is left.</summary>
         internal bool WorkDone => Phase == CarPhase.Stopped && Serviced && WorkBlocker() == null
-            && (WingStop || NewTireCount == 4);
+            && (Plan != null || WingStop || NewTireCount == 4);
         /// <summary>Tire stop requires a lift. Wing stop requires a seated, intact replacement.</summary>
         public bool Serviced { get; private set; }
         public float FrontLift => _front;
@@ -150,6 +167,7 @@ namespace BoxBoxBox
         {
             if (FrontWing && FrontWing.Wing && FrontWing.Wing.Damaged) return "ÖN KANAT HASARLI";
             if (FrontWing && !FrontWing.Ready) return FrontWing.Wing ? "ÖN KANAT TAKILIYOR" : "ÖN KANAT EKSİK";
+            if (RearWing && RearWing.Wing && RearWing.Wing.Damaged) return "ARKA KANAT HASARLI";
             if (RearWing && !RearWing.Ready) return RearWing.Wing ? "ARKA KANAT TAKILIYOR" : "ARKA KANAT EKSİK";
             if (!AllWheelsReady)
             {
@@ -157,7 +175,10 @@ namespace BoxBoxBox
                 foreach (var h in hubs) if (!Mounted(h)) return "LASTİK EKSİK";
                 return "GEVŞEK BİJON VAR";
             }
-            if (WingStop && (!Fuel || !Fuel.Full || Fuel.Connected)) return Fuel && Fuel.Connected ? "YAKIT İKMALİ" : "YAKIT GEREKLİ";
+            if (Plan != null)
+                for (int i = 0; i < 4; ++i)
+                    if (Plan.Replace(i) && !Plan.TireDone(hubs[i])) return ServicePlan.Corners[i] + " LASTİK";
+            if (NeedsFuel && (!Fuel || !Fuel.Full || Fuel.Connected)) return Fuel && Fuel.Connected ? "YAKIT İKMALİ" : "YAKIT GEREKLİ";
             return null;
         }
 
@@ -218,6 +239,7 @@ namespace BoxBoxBox
         public void ResetAway()
         {
             if (WingStop) SetLivery(chassis.Find("Body/Core").GetComponent<MeshRenderer>(), false);
+            Plan = null;
             WingStop = false;
             _hornCooldown = 0;
             if (Fuel) Fuel.ResetCan();
@@ -288,7 +310,8 @@ namespace BoxBoxBox
                 }
                 case CarPhase.Stopped:
                 {
-                    if (WingStop) Serviced = FrontWing && FrontWing.Ready;
+                    if (Plan != null) Serviced = Plan.Completed(this) == Plan.Jobs;
+                    else if (WingStop) Serviced = FrontWing && FrontWing.Ready;
                     else if (_front > 0.045f || _rear > 0.045f) Serviced = true;
                     ExitJack = null;
                     ExitReason = ServiceBlocker();
