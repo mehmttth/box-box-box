@@ -237,14 +237,16 @@ namespace BoxBoxBox
                 yield return new WaitForSeconds(.4f);
                 input.move = Vector2.up*.5f;
                 float end = Time.time + 2f;
-                while (!j.DockedAt && Time.time < end) yield return null;
+                while (!j.SnapTarget && !j.DockedAt && Time.time < end) yield return null;
                 input.move = Vector2.zero;
-                yield return new WaitForSeconds(.35f);
+                Check(j.SnapTarget == point && !j.DockedAt,"W reaches green " + point.axle);
+                yield return Click();
                 input.use = true;
                 yield return new WaitForSeconds(1.95f);
                 input.use = false;
                 Check(j.DockedAt == point && j.Lift01 >= .99f,"dock and raise " + point.axle);
-                s.hands.ReleaseJack();
+                yield return Click();
+                Check(s.hands.HandsFree && j.DockedAt == point && j.Lift01 >= .99f,"E lets go of raised jack " + point.axle);
             }
             else
             {
@@ -259,6 +261,128 @@ namespace BoxBoxBox
                 yield return new WaitForSeconds(.68f);
                 input.move = Vector2.zero;
                 Check(!j.DockedAt && !point.Docked && j.Down,"lower " + point.axle);
+                s.hands.ReleaseJack();
+                j.ResetTo(new Vector3(point.axle == Axle.Front ? -3f : 3f,.02f,-1),Quaternion.identity);
+            }
+        }
+
+        // Hold the jack with its saddle resting at the point plus an offset.
+        IEnumerator HoldJack(FloorJack j, JackPoint point, Vector3 offset, float height = .012f)
+        {
+            var forward = point.DockForward;
+            var rotation = Quaternion.LookRotation(-forward,Vector3.up);
+            var saddle = point.transform.position + offset;
+            s.hands.ReleaseJack();
+            // Near the car first: the jack stops colliding with it before it goes under.
+            var place = saddle - rotation*j.transform.InverseTransformPoint(j.saddle.position);
+            place.y = height;
+            j.ResetTo(place - forward,rotation);
+            var feet = saddle - forward*1.85f;
+            yield return Aim(feet,feet + forward*2 + Vector3.up*.6f);
+            j.ResetTo(place,rotation);
+            s.hands.GrabJack(j);
+            if (height > .02f) yield break;
+            // The arms decide where the handle rests. Shift the feet by the remaining gap.
+            for (int i=0; i<2; i++)
+            {
+                yield return new WaitForSeconds(.35f);
+                var gap = saddle - j.saddle.position;
+                gap.y = 0;
+                s.player.Teleport(s.player.transform.position + gap,s.player.transform.eulerAngles.y);
+            }
+            yield return new WaitForSeconds(.35f);
+        }
+
+        static float Gap(FloorJack j, JackPoint point) =>
+            Vector3.ProjectOnPlane(point.transform.position - j.saddle.position,Vector3.up).magnitude;
+
+        IEnumerator TestJackSnap(PitMenu menu)
+        {
+            var plan = new ServicePlan();
+            plan.Wear[0] = plan.Wear[2] = 100;
+            menu.StartRun(plan,1);
+            yield return WaitPhase(SessionPhase.Service);
+            foreach (var point in new[]{car.frontPoint,car.rearPoint})
+            {
+                string end = " " + point.axle;
+                var j = s.jacks[point.axle == Axle.Front ? 0 : 1];
+                var forward = point.DockForward;
+                var side = Vector3.Cross(Vector3.up,forward);
+
+                yield return HoldJack(j,point,-forward*.9f);
+                Check(j.IsGrabbed && !j.SnapTarget && s.hands.PrimaryPrompt.label == "KRİKOYU BIRAK",$"far is not a target gap={Gap(j,point):F2}" + end);
+                yield return Click();
+                Check(s.hands.HandsFree && !j.DockedAt,"far E lets go" + end);
+
+                yield return HoldJack(j,point,side*.42f - forward*.1f);
+                Check(j.IsGrabbed && !j.SnapTarget,$"beside the socket is not a target gap={Gap(j,point):F2}" + end);
+                yield return Click();
+                Check(s.hands.HandsFree && !j.DockedAt,"wrong spot E lets go" + end);
+
+                yield return HoldJack(j,point,-forward*.1f,.16f);
+                int air = 0;
+                bool early = false;
+                while (j.transform.position.y > point.transform.position.y + .011f && air < 60)
+                {
+                    if (j.SnapTarget) early = true;
+                    air++;
+                    yield return null;
+                }
+                yield return new WaitForSeconds(.3f);
+                Check(air > 2 && air < 60 && !early,$"airborne jack is not offered frames={air}" + end);
+                s.hands.ReleaseJack();
+
+                yield return HoldJack(j,point,side*.08f - forward*.14f);
+                var color = new MaterialPropertyBlock();
+                point.marker.GetPropertyBlock(color);
+                var tint = color.GetColor("_Color");
+                Check(j.SnapTarget == point && !j.DockedAt && tint.g > .9f && tint.r < .4f && s.hands.MainPrompt.label == "KRİKOYU HİZALA",
+                    $"green target waits for E gap={Gap(j,point):F2}" + end);
+
+                // Something standing only where the frame would end up.
+                var frame = j.GetComponent<BoxCollider>();
+                var nose = j.transform.TransformPoint(frame.center - Vector3.forward*(frame.size.z*.5f));
+                float ahead = Vector3.Dot(nose - j.saddle.position,forward);
+                var block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                block.transform.localScale = Vector3.one*.05f;
+                var spot = point.transform.position + forward*(ahead-.045f);
+                spot.y = nose.y;
+                block.transform.position = spot;
+                yield return null;
+                yield return null;
+                Check(!j.SnapTarget && !j.DockedAt,"obstacle in the dock pose blocks it" + end);
+                Destroy(block);
+                yield return new WaitForSeconds(.1f);
+                Check(j.SnapTarget == point,"clear again" + end);
+
+                float before = Gap(j,point), widest = 0, last = before;
+                input.interact = true;
+                yield return null;
+                input.interact = false;
+                Check(j.DockedAt == point && j.IsGrabbed && Gap(j,point) > before*.7f,"E starts from rest" + end);
+                for (int i=0; i<20; i++)
+                {
+                    yield return null;
+                    widest = Mathf.Max(widest,last - Gap(j,point));
+                    last = Gap(j,point);
+                }
+                Check(last < .003f && widest < before*.5f && Vector3.Angle(-j.transform.forward,forward) < .5f && j.Down,
+                    $"glides onto the socket from {before:F2}, widest step {widest:F3}" + end);
+
+                input.move = Vector2.down*.75f;
+                yield return new WaitForSeconds(.2f);
+                Check(j.IsGrabbed && !j.DockedAt && !j.SnapTarget && !point.Docked,"S cancels" + end);
+                input.move = Vector2.zero;
+                yield return Click();
+                Check(s.hands.HandsFree && !j.DockedAt,"E lets go after cancel" + end);
+
+                yield return HoldJack(j,point,-forward*.2f);
+                input.move = Vector2.up;
+                yield return new WaitForSeconds(1.4f);
+                Check(!j.DockedAt && j.SnapTarget == point && Gap(j,point) < .05f,$"W stops at the socket without docking gap={Gap(j,point):F3}" + end);
+                input.move = Vector2.zero;
+                yield return new WaitForSeconds(.5f);
+                Check(!j.DockedAt && j.SnapTarget == point,$"still green after W gap={Gap(j,point):F3}" + end);
                 s.hands.ReleaseJack();
                 j.ResetTo(new Vector3(point.axle == Axle.Front ? -3f : 3f,.02f,-1),Quaternion.identity);
             }
@@ -360,7 +484,7 @@ namespace BoxBoxBox
 
         IEnumerator Start()
         {
-            deadline = Time.realtimeSinceStartup + 95f;
+            deadline = Time.realtimeSinceStartup + 125f;
             s = PitStopSession.I;
             GameInput.Sim = input = new GameInput.SimInput();
             yield return null;
@@ -427,6 +551,7 @@ namespace BoxBoxBox
                 !car.hubs[0].Tire.IsWorn && !car.FrontWing.Ready && !car.RearWing.Ready, "combined damage and boundaries");
             yield return TestRack(menu);
             yield return TestAir(menu);
+            yield return TestJackSnap(menu);
             yield return TestSeries(menu);
             menu.StartRun(null, 0);
             yield return WaitPhase(SessionPhase.Service);

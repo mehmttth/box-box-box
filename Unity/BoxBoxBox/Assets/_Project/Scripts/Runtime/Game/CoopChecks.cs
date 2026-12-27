@@ -119,6 +119,41 @@ namespace BoxBoxBox
             yield return new WaitForSeconds(.24f);
         }
 
+        // The guest only sends keys. The host's jack decides and moves.
+        IEnumerator GuestJack()
+        {
+            var jack = s.jacks[0];
+            var point = s.car.frontPoint;
+            var forward = point.DockForward;
+            var rotation = Quaternion.LookRotation(-forward,Vector3.up);
+            var saddle = point.transform.position - forward*1.1f;
+            var start = saddle - rotation*jack.transform.InverseTransformPoint(jack.saddle.position);
+            start.y = .012f;
+            jack.ResetTo(start,rotation);
+            var feet = saddle - forward*1.85f;
+            feet.y = .04f;
+            float yaw = Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg;
+            Guest.motor.Teleport(feet,yaw);
+            Guest.cam.SetYawPitch(yaw,20);
+            yield return new WaitForSeconds(.2f);
+            jack.Interact(Guest);
+            float end = Time.time + 3;
+            while (!jack.SnapTarget && !jack.DockedAt && Time.time < end) { Feed(0,.5f); yield return null; }
+            Feed();
+            jack.Interact(Host);
+            Check(jack.SnapTarget==point && !jack.DockedAt && jack.Holder==Guest && Host.HandsFree,"guest reaches green, host cannot take over");
+            Feed(8);
+            yield return null;
+            Feed();
+            yield return new WaitForSeconds(.45f);
+            Check(jack.DockedAt==point && jack.Holder==Guest && jack.Down,"guest E seats the host's jack");
+            Feed(8);
+            yield return null;
+            Feed();
+            yield return new WaitForSeconds(.2f);
+            Check(Guest.HandsFree && jack.DockedAt==point,"second guest E only lets go");
+        }
+
         IEnumerator PartnerActions()
         {
             s.ResetRound();
@@ -195,7 +230,7 @@ namespace BoxBoxBox
 
         IEnumerator Start()
         {
-            deadline = Time.realtimeSinceStartup + 65;
+            deadline = Time.realtimeSinceStartup + 75;
             s = PitStopSession.I;
             GameInput.Sim = sim = new GameInput.SimInput();
             yield return null;
@@ -279,6 +314,7 @@ namespace BoxBoxBox
             Check(!gun.IsHeld && Host.HandsFree,"leave returns wrench");
             yield return Connect();
             Check(!hub.NutTight && Guest.HandsFree && Guest.cam.GetComponentsInChildren<PitHUD>().Length==1,"rejoin preserves job, one HUD");
+            yield return GuestJack();
             yield return PartnerActions();
             yield return Helmet(true,false,0);
             yield return Helmet(false,true,0);

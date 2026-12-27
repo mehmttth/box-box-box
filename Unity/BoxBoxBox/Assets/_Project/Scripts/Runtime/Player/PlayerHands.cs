@@ -139,6 +139,7 @@ namespace BoxBoxBox
             {
                 switch (_primary)
                 {
+                    case PrimaryAction.SnapJack: GrabbedJack.Snap(); break;
                     case PrimaryAction.ReleaseJack: ReleaseJack(); break;
                     case PrimaryAction.ReturnPressure: ReturnPressure(); break;
                     case PrimaryAction.DropGun: DropGun(); break;
@@ -367,7 +368,7 @@ namespace BoxBoxBox
         PitCar _car;
         PitCar FindCar() { if (_car == null) _car = FindAnyObjectByType<PitCar>(); return _car; }
 
-        enum PrimaryAction { None, Target, DropGun, DropFuel, ReleaseJack, ReturnPressure }
+        enum PrimaryAction { None, Target, DropGun, DropFuel, SnapJack, ReleaseJack, ReturnPressure }
         PrimaryAction _primary;
 
         bool CanThrow => Mode switch
@@ -399,8 +400,9 @@ namespace BoxBoxBox
             switch (Mode)
             {
                 case HoldMode.Jack:
-                    PrimaryPrompt = new Prompt("E", "KRİKOYU BIRAK");
-                    _primary = PrimaryAction.ReleaseJack;
+                    bool snap = GrabbedJack.SnapTarget;
+                    PrimaryPrompt = new Prompt("E", snap ? "KRİKOYU HİZALA" : "KRİKOYU BIRAK");
+                    _primary = snap ? PrimaryAction.SnapJack : PrimaryAction.ReleaseJack;
                     UsePrompt = GrabbedJack.UsePrompt;
                     break;
                 case HoldMode.Gun:
@@ -437,6 +439,9 @@ namespace BoxBoxBox
             // ---- one main action, the rest as small hints
             switch (Mode)
             {
+                case HoldMode.Jack when _primary == PrimaryAction.SnapJack:
+                    MainPrompt = PrimaryPrompt;
+                    break;
                 case HoldMode.Pressure:
                 case HoldMode.Jack:
                     MainPrompt = UsePrompt;

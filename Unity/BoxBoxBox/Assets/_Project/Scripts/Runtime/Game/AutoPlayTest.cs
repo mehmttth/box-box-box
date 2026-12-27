@@ -320,7 +320,7 @@ namespace BoxBoxBox
             }
         }
 
-        /// <summary>Drags a jack from the garage to its lifting point and docks it, using only WASD + look.</summary>
+        /// <summary>Drags a jack from the garage to its lifting point and seats it, using only WASD, look and E.</summary>
         IEnumerator DockJack(FloorJack jack, JackPoint point, string label, bool shots)
         {
             yield return GrabJack(jack);
@@ -344,7 +344,7 @@ namespace BoxBoxBox
             yield return new WaitForSeconds(0.4f);
             // push it in, steering the saddle onto the point
             float t = 0;
-            while (jack.DockedAt == null && t < 7f)
+            while (jack.SnapTarget != point && jack.DockedAt == null && t < 7f)
             {
                 Vector3 s = jack.saddle.position; s.y = 0;
                 float lat = Vector3.Dot(P - s, lane);
@@ -357,6 +357,13 @@ namespace BoxBoxBox
                 yield return null;
             }
             _in.move = Vector2.zero;
+            // A missed approach must fail here, not let go of the handle with a stray E.
+            if (jack.SnapTarget == point)
+            {
+                Check(jack.DockedAt == null, $"{label} kriko E'den once kendiliginden oturmadi");
+                yield return E();
+                yield return new WaitForSeconds(0.35f);
+            }
             done = true;
             Check(jack.DockedAt == point, $"{label} kriko yerine oturdu ({t:0.0}s)");
             Check(_maxHandGap < 0.2f, $"{label} kriko: eller sap uzerinde kaldi (max {_maxHandGap:0.00} m)");

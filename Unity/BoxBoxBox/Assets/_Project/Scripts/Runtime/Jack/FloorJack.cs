@@ -7,7 +7,7 @@ namespace BoxBoxBox
     ///
     /// E on the jack grabs the handle; walking drags it on its rollers like a
     /// trailer (the body swings in behind with some lag). Near a car lifting
-    /// point an alignment marker appears and the jack settles into place.
+    /// point an alignment marker appears. Once it turns green, E seats the jack.
     /// Holding LMB pumps it up; when it is up, a click on LMB opens the valve
     /// and the axle comes down under its own weight. A lifted jack cannot be
     /// dragged.
@@ -63,6 +63,8 @@ namespace BoxBoxBox
         public bool IsGrabbed => Holder != null;
         public PlayerHands Holder { get; private set; }
         public JackPoint DockedAt { get; private set; }
+        /// <summary>The green lifting point E seats the jack on. Null: E lets go of the handle.</summary>
+        public JackPoint SnapTarget { get; private set; }
         public bool Down => !Lowering && Lift01 <= 0f;
         public bool Locked => DockedAt != null || !Down;
         public bool Lowering { get; private set; }
@@ -108,6 +110,8 @@ namespace BoxBoxBox
         bool _ignoringCar;
         float _armMax;                      // lift-arm angle at full travel for the current dock
         readonly JackPoint[] _points = new JackPoint[2];
+        BoxCollider _frame;
+        readonly Collider[] _dockHits = new Collider[32];
         Vector3 _tetherPoint;
         JackPoint _clearing;      // ignore the old snap zone until the saddle is outside it
 
@@ -132,6 +136,7 @@ namespace BoxBoxBox
             // mesh. Let two round axles carry the jack across them instead.
             if (TryGetComponent<BoxCollider>(out var frame))
             {
+                _frame = frame;
                 float r = Mathf.Min(rollerRadius, frame.size.x * 0.5f);
                 float gap = r * 0.75f;
                 var size = frame.size;
@@ -227,7 +232,7 @@ namespace BoxBoxBox
             _heading = toGrip.sqrMagnitude > .01f ? Mathf.Atan2(toGrip.x, toGrip.z) * Mathf.Rad2Deg : h.transform.eulerAngles.y;
             Sfx.Play(SfxId.MetalClank, GripPoint, .35f, 1.4f);
         }
-        public void OnReleased() { IgnoreHolder(Holder, false); Rolling(false); Holder = null; _pressing = false; }
+        public void OnReleased() { IgnoreHolder(Holder, false); Rolling(false); Holder = null; SnapTarget = null; _pressing = false; }
 
         /// <summary>LMB prompt while holding the handle.</summary>
         public Prompt UsePrompt
@@ -396,6 +401,20 @@ namespace BoxBoxBox
                 want = Vector3.Lerp(want, guided, weight);
             }
 
+            // Only E seats the jack, and the car does not collide with it here.
+            // Come to rest at the socket instead of rolling on under the car.
+            if (_car && _car.Phase == CarPhase.Stopped)
+                foreach (var point in _points)
+                {
+                    if (!FacingInto(point)) continue;
+                    Vector3 toPoint = Flat3(point.transform.position - saddle.position);
+                    if (toPoint.magnitude >= assistRange) continue;
+                    Vector3 inward = Flat(point.DockForward);
+                    float over = Vector3.Dot(want, inward) - Mathf.Max(0f, Vector3.Dot(toPoint, inward) * 5f);
+                    if (over > 0f) want -= inward * over;
+                    break;
+                }
+
             // Walls, cabinets and the car stop the jack: no driving into them.
             // The tether in PlayerHands then keeps the player at the handle.
             want = Unblocked(want, dt);
@@ -540,21 +559,60 @@ namespace BoxBoxBox
 
         bool CanPushInto(JackPoint p)
         {
-            if (!p || p.Docked || p == _clearing || !Holder || !Holder.motor.Controls || !Down || Time.timeScale <= 0f) return false;
+            if (!FacingInto(p)) return false;
             Vector2 input = Holder.motor.Controls.Move;
             if (input.y <= 0.15f || input.y < Mathf.Abs(input.x) * 0.75f) return false;
+            return Vector3.Dot(MoveWish(), Flat(p.DockForward)) > 0.1f;
+        }
+
+        // An open point, approached from its own end of the car, still ahead of the saddle.
+        bool FacingInto(JackPoint p)
+        {
+            if (!p || p.Docked || p == _clearing || !Holder || !Holder.motor.Controls || !Down || Time.timeScale <= 0f) return false;
             Vector3 inward = Flat(p.DockForward);
             Vector3 toPoint = Flat3(p.transform.position - saddle.position);
-            Vector3 wish = Holder.transform.forward * input.y + Holder.transform.right * input.x;
-            return Vector3.Dot(wish, inward) > 0.1f &&
-                   Vector3.Dot(Holder.transform.forward, inward) > 0.5f &&
+            return Vector3.Dot(Holder.transform.forward, inward) > 0.5f &&
                    Vector3.Dot(-Flat(transform.forward), inward) > 0.3f &&
                    Vector3.Dot(p.transform.position - Holder.transform.position, inward) > 0.35f &&
                    Vector3.Dot(toPoint, inward) >= -0.04f;
         }
 
+        Vector3 MoveWish()
+        {
+            Vector2 move = Holder.motor.Controls.Move;
+            return Holder.transform.forward * move.y + Holder.transform.right * move.x;
+        }
+
+        bool PullingAway(JackPoint p) => Vector3.Dot(MoveWish(), -p.DockForward) > 0.2f;
+
+        // The snap moves a kinematic body, so nothing would stop it at an obstacle.
+        // The car itself is expected there: the low frame slides under it.
+        bool DockClear(JackPoint p)
+        {
+            if (!_frame) return true;
+            GetDockPose(p, out var pos, out var rot);
+            Vector3 center = pos + rot * _frame.center, half = _frame.size * 0.5f - Vector3.one * 0.01f;
+            int n = Physics.OverlapBoxNonAlloc(center, half, _dockHits, rot, ~0, QueryTriggerInteraction.Ignore);
+            var hits = n < _dockHits.Length ? _dockHits : Physics.OverlapBox(center, half, rot, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < (hits == _dockHits ? n : hits.Length); i++)
+            {
+                var other = hits[i].transform;
+                if (!other.IsChildOf(transform) && !other.IsChildOf(p.car.transform) && !other.IsChildOf(Holder.transform)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>E on a green point: glide onto the socket. Pumping stays manual.</summary>
+        internal void Snap()
+        {
+            var point = SnapTarget;
+            SnapTarget = null;
+            if (point && !point.Docked && !DockedAt && Holder) Dock(point);
+        }
+
         void UpdateDocking(float dt)
         {
+            SnapTarget = null;
             var car = FindCar();
             if (car == null) return;
             if (_clearing && Vector3.Distance(Flat3(saddle.position), Flat3(_clearing.transform.position)) > snapRange + 0.18f)
@@ -578,8 +636,9 @@ namespace BoxBoxBox
                 DockedAt.ShowMarker(IsGrabbed ? 0.9f : 0f, 1f);
                 if (_dockBlend < 1f)
                 {
-                    _dockBlend = Mathf.Min(1f, _dockBlend + dt / 0.22f);
-                    float e = 1f - (1f - _dockBlend) * (1f - _dockBlend);
+                    // E is pressed at a standstill: ease out of rest as well as into the socket.
+                    _dockBlend = Mathf.Min(1f, _dockBlend + dt / 0.28f);
+                    float e = Mathf.SmoothStep(0f, 1f, _dockBlend);
                     GetDockPose(DockedAt, out var pos, out var rot);
                     transform.SetPositionAndRotation(Vector3.Lerp(_dockFromPos, pos, e), Quaternion.Slerp(_dockFromRot, rot, e));
                     if (_dockBlend >= 1f) Sfx.Play(SfxId.MetalClank, saddle.position, 0.6f, 1.05f);
@@ -591,12 +650,7 @@ namespace BoxBoxBox
                 }
                 // Pull intent works even at the motor tether limit. The handle also
                 // moves while pumping, so its distance alone cannot signal a pull.
-                if (IsGrabbed && Down && Holder.motor.Controls && Time.timeScale > 0f)
-                {
-                    Vector2 move = Holder.motor.Controls.Move;
-                    Vector3 wish = Holder.transform.forward * move.y + Holder.transform.right * move.x;
-                    if (Vector3.Dot(wish, -DockedAt.DockForward) > 0.2f) Undock();
-                }
+                if (IsGrabbed && Down && Holder.motor.Controls && Time.timeScale > 0f && PullingAway(DockedAt)) Undock();
                 return;
             }
 
@@ -604,14 +658,16 @@ namespace BoxBoxBox
             float align = Vector3.Dot(Flat(-transform.forward), Flat(best.DockForward));
             if (bestD < dockRange && align > 0.3f)
             {
-                float good = Mathf.Clamp01(1f - (bestD - snapRange) / (dockRange - snapRange));
-                best.ShowMarker(0.9f, good * Mathf.Clamp01((align - 0.3f) / 0.5f));
                 // A bump can put the saddle over the marker while the rollers are
                 // airborne. Keep steering until the jack is back on the bay floor.
                 const float floorTolerance = .01f;
-                if (bestD < snapRange && align > 0.6f &&
+                bool ready = bestD < snapRange && align > 0.6f &&
                     Mathf.Abs(transform.position.y - best.transform.position.y) <= floorTolerance &&
-                    CanPushInto(best)) Dock(best);
+                    FacingInto(best) && !PullingAway(best) && DockClear(best);
+                if (ready) SnapTarget = best;
+                // Full green means exactly one thing: E seats the jack now.
+                float good = Mathf.Clamp01(1f - (bestD - snapRange) / (dockRange - snapRange));
+                best.ShowMarker(0.9f, ready ? 1f : 0.35f * good * Mathf.Clamp01((align - 0.3f) / 0.5f));
             }
         }
 
@@ -712,7 +768,7 @@ namespace BoxBoxBox
         {
             if (DockedAt) { DockedAt.Docked = null; DockedAt = null; }
             Lift01 = 0; Lowering = false; _pressing = false;
-            _clearing = null; _pumpPhase = 0f;
+            _clearing = SnapTarget = null; _pumpPhase = 0f;
             _armMax = maxLiftAngle;
             _handleElev = _handleRestElev;
             handle.localRotation = _handleRest;
