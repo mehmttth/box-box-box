@@ -215,7 +215,7 @@ namespace BoxBoxBox
             }
             int count=net.Rooms.Count;
             page=Mathf.Clamp(page,0,Mathf.Max(0,(count-1)/4));
-            if(count==0)Label(new Rect(520,270,650,45),net.Online?"Açık oda bulunamadı":"Steam bağlantısı bekleniyor",22,Pale);
+            if(count==0)Label(new Rect(520,270,650,45),net.Online?"Aynı sürümde açık arkadaş odası bulunamadı":"Steam bağlantısı bekleniyor",22,Pale);
             GUI.enabled=!net.Busy;
             for(int i=0;i<4 && page*4+i<count;i++)
             {

@@ -29,7 +29,7 @@ namespace BoxBoxBox
             canvas.worldCamera = cam;
             canvas.planeDistance = cam.nearClipPlane + .01f;
             foreach (var child in root.GetComponentsInChildren<Transform>(true))
-                child.gameObject.layer = 30;
+                child.gameObject.layer = MechanicLayers.GuestUI;
         }
 
         public static byte[] Capture(RenderTexture target, Texture2D frame)
@@ -47,7 +47,7 @@ namespace BoxBoxBox
         // Reject other payloads and oversized image dimensions before decoding.
         public static bool ValidFrame(byte[] data)
         {
-            if (data.Length < 16 || data.Length > 120000 || data[0]!=255 || data[1]!=216) return false;
+            if (data == null || data.Length < 16 || data.Length > 120000 || data[0]!=255 || data[1]!=216) return false;
             int i=2;
             while (i+9<data.Length && data[i]==255)
             {

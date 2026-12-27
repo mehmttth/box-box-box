@@ -1,0 +1,156 @@
+#if UNITY_EDITOR_WIN
+using System.Collections;
+using System.Linq;
+using Steamworks;
+using UnityEngine;
+using UnityEditor;
+
+namespace BoxBoxBox
+{
+    // Offline play-mode checks. No Steam login, matchmaking or live network packets.
+    public sealed class CoopChecks : MonoBehaviour
+    {
+        public static void Run()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/_Project/Scenes/PitGarage.unity");
+            EditorApplication.EnterPlaymode();
+        }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Begin()
+        {
+            if (!Application.isBatchMode || !System.Environment.GetCommandLineArgs().Contains("BoxBoxBox.CoopChecks.Run")) return;
+            PitStopSession.NoSave = true;
+            Time.captureFramerate = 45;
+            new GameObject("Offline duo").AddComponent<CoopChecks>();
+        }
+
+        int failures, checks;
+        PitStopSession s;
+        SteamPit link;
+        PlayerHands Host => s.hands;
+        PlayerHands Guest => s.Guest;
+        GameInput.SimInput sim;
+        float deadline;
+        readonly CSteamID user = new(76561198000000001ul);
+        void Update()
+        {
+            if (deadline > 0 && Time.realtimeSinceStartup > deadline) EditorApplication.Exit(5);
+        }
+        void Check(bool ok, string label)
+        {
+            checks++;
+            if (!ok) failures++;
+            Debug.Log("[DUO] " + (ok ? "PASS " : "FAIL ") + label);
+        }
+
+        void Feed(int held=0, float forward=0)
+        {
+            var msg = new byte[18];
+            msg[0] = (byte)held;
+            System.BitConverter.GetBytes(forward).CopyTo(msg,6);
+            link.ApplyInput(msg);
+        }
+
+        IEnumerator Connect()
+        {
+            link.ChangePeer(user);
+            Feed();
+            Guest.cam.cam.enabled = false;
+            yield return new WaitForSeconds(.25f);
+            Check(Guest != Host && Guest.cam.cam.targetTexture && Guest.motor.Controls.Remote,"guest rig and controller");
+        }
+
+        IEnumerator Start()
+        {
+            deadline = Time.realtimeSinceStartup + 65;
+            s = PitStopSession.I;
+            GameInput.Sim = sim = new GameInput.SimInput();
+            yield return null;
+            link = s.gameObject.AddComponent<SteamPit>();
+            link.enabled = false;
+            var menu = s.gameObject.AddComponent<PitMenu>();
+            yield return null;
+            yield return null;
+            var plan = new ServicePlan { Fuel=40, Front=true };
+            plan.Wear[0] = 100;
+            menu.StartRun(plan,1);
+            AudioListener.volume = 0;
+            yield return new WaitForSeconds(.25f);
+            Check(!menu.Visible && !s.Paused,"menu starts service");
+            Check(SteamPit.Compatible("pit-duo-03",SteamPit.BuildId) && !SteamPit.Compatible("pit-duo-03","old")
+                && !SteamPit.Compatible("pit-duo-02",SteamPit.BuildId),"version and protocol gate");
+            var image = new Texture2D(CoopView.Width,CoopView.Height,TextureFormat.RGB24,false);
+            var jpeg = image.EncodeToJPG(52);
+            Destroy(image);
+            link.ChangePeer(user);
+            Check(link.Decode(1,jpeg),"first frame survives roster initialization");
+            link.ChangePeer(user);
+            Check(!link.Decode(1,jpeg) && !link.Decode(5,new byte[6]) && link.Decode(2,jpeg),"stale and malformed frames ignored");
+            link.EndPeer();
+            Check(!link.Decode(3,jpeg),"no frames after departure");
+            link.ChangePeer(user);
+            Check(link.Decode(1,jpeg),"sequence restarts on rejoin");
+            link.EndPeer();
+
+            int mask = s.playerCamera.cam.cullingMask;
+            yield return Connect();
+            var torso = Guest.transform.Find("Pit suit/Overalls");
+            var before = torso.position;
+            var home = Host.transform.position;
+            for(int i=0;i<14;i++){Feed(0,1);yield return null;}
+            Feed();
+            Check(Vector3.Distance(torso.position,before) > .10f && Vector3.Distance(home,Host.transform.position)<.08f,
+                "remote movement and animated body, stationary host");
+            Check(Guest.cam.cam.cullingMask == MechanicLayers.GuestMask(mask) &&
+                s.playerCamera.cam.cullingMask == MechanicLayers.HostMask(mask), "camera layers");
+            float end = Time.time + 18;
+            while(s.Phase!=SessionPhase.Service && Time.time<end) yield return null;
+            var wheel = s.rackSlots[0].Tire;
+            wheel.Interact(Guest);
+            wheel.Interact(Host);
+            Check(Guest.TireCount==1 && Host.HandsFree && Guest.stack.Top==wheel,"wheel exclusive");
+            link.EndPeer();
+            Check(!Guest && wheel.State==TireState.Free && s.playerCamera.cam.cullingMask==mask,"leave returns wheel and mask");
+            yield return Connect();
+            var jack = s.jacks[0];
+            jack.Interact(Guest);
+            jack.Interact(Host);
+            Check(jack.Holder==Guest && Host.HandsFree,"jack exclusive");
+            link.EndPeer();
+            Check(!jack.IsGrabbed,"leave releases jack");
+            yield return Connect();
+            var can = s.car.Fuel;
+            can.Interact(Guest);
+            can.Interact(Host);
+            Check(Guest.HeldFuel==can && Host.HandsFree,"fuel exclusive");
+            link.EndPeer();
+            yield return new WaitForSeconds(.5f);
+            Check(!can.Connected && can.GetInteractPrompt(Host).enabled,"leave returns fuel");
+            yield return Connect();
+            var gun = s.gun;
+            gun.Interact(Guest);
+            gun.Interact(Host);
+            Check(Guest.Gun == gun && Host.HandsFree,"wrench exclusive");
+            var hub = s.car.hubs[0];
+            var feet = hub.transform.position - hub.transform.right*.7f;
+            feet.y = .035f;
+            var d = hub.NutPosition - (feet + Vector3.up*Guest.motor.standEye);
+            float yaw = Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg;
+            Guest.motor.Teleport(feet,yaw);
+            Guest.cam.SetYawPitch(yaw,-Mathf.Atan2(d.y,new Vector2(d.x,d.z).magnitude)*Mathf.Rad2Deg);
+            yield return new WaitForSeconds(.65f);
+            for (int i=0;i<75;i++) { Feed(16); yield return null; }
+            Feed();
+            Check(!hub.NutTight && hub.Tire && !hub.CanRemove,"guest changes shared nut, jack required");
+            link.EndPeer();
+            Check(!gun.IsHeld && Host.HandsFree,"leave returns wrench");
+            yield return Connect();
+            Check(!hub.NutTight && Guest.HandsFree && Guest.cam.GetComponentsInChildren<PitHUD>().Length==1,"rejoin preserves job, one HUD");
+            link.EndPeer();
+            GameInput.Sim = null;
+            Debug.Log($"[DUO] finished checks={checks} errors={failures}");
+            EditorApplication.Exit(failures==0 ? 0 : 3);
+        }
+    }
+}
+#endif

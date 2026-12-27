@@ -12,7 +12,12 @@ namespace BoxBoxBox
     [DefaultExecutionOrder(-80)]
     public sealed class SteamPit : MonoBehaviour
     {
-        const string Key = "bbb-pit", Protocol = "pit-duo-02";
+        const string Key = "bbb-pit", Protocol = "pit-duo-03";
+        internal static string BuildId => Application.isEditor ? "editor" : Application.buildGUID;
+        internal static bool Compatible(string protocol, string build) =>
+            protocol == Protocol && !string.IsNullOrEmpty(build) && build == BuildId;
+        static bool Compatible(CSteamID room) =>
+            Compatible(SteamMatchmaking.GetLobbyData(room,Key), SteamMatchmaking.GetLobbyData(room,"build"));
         const int Channel = 48231;
         readonly IntPtr[] inbox = new IntPtr[12];
         Callback<LobbyDataUpdate_t> roomData;
@@ -117,7 +122,7 @@ namespace BoxBoxBox
             var room = new CSteamID(id);
             var owner = candidates[id];
             // GetLobbyOwner is only reliable after entering. Verify again in Enter.
-            if (e.m_bSuccess != 0 && SteamMatchmaking.GetLobbyData(room, Key)==Protocol &&
+            if (e.m_bSuccess != 0 && Compatible(room) &&
                 SteamMatchmaking.GetLobbyData(room,"owner")==owner.m_SteamID.ToString() &&
                 SteamMatchmaking.GetLobbyData(room,"open")=="1")
                 Rooms.Add((SteamFriends.GetFriendPersonaName(owner),id));
@@ -159,6 +164,7 @@ namespace BoxBoxBox
             hosting=true;
             Application.runInBackground=true;
             SteamMatchmaking.SetLobbyData(lobby,Key,Protocol);
+            SteamMatchmaking.SetLobbyData(lobby,"build",BuildId);
             SteamMatchmaking.SetLobbyData(lobby,"owner",SteamUser.GetSteamID().m_SteamID.ToString());
             SteamMatchmaking.SetLobbyData(lobby,"open","1");
             Tell("Oda açık • Arkadaş bekleniyor");
@@ -171,7 +177,7 @@ namespace BoxBoxBox
             if (id==lobby || creating) return;
             if (!pending.IsValid() || pending!=id) { if(id.IsValid()) SteamMatchmaking.LeaveLobby(id); return; }
             pending=CSteamID.Nil;
-            if (e.m_EChatRoomEnterResponse!=1 || SteamMatchmaking.GetLobbyData(id,Key)!=Protocol ||
+            if (e.m_EChatRoomEnterResponse!=1 || !Compatible(id) ||
                 SteamMatchmaking.GetLobbyMemberLimit(id)!=2 || SteamMatchmaking.GetLobbyOwner(id)!=expectedHost ||
                 !SteamFriends.HasFriend(expectedHost, EFriendFlags.k_EFriendFlagImmediate))
             {
@@ -181,7 +187,6 @@ namespace BoxBoxBox
             }
             lobby=id;
             Application.runInBackground=true;
-            frame=new Texture2D(2,2,TextureFormat.RGB24,false);
             Rooms.Clear();
             PitStopSession.I.ViewingGuestStream=true;
             PitStopSession.I.SetPaused(true);
@@ -202,15 +207,22 @@ namespace BoxBoxBox
             { Leave(); Tell("Ev sahibi ayrıldı"); return; }
             if (other.IsValid() && !SteamFriends.HasFriend(other, EFriendFlags.k_EFriendFlagImmediate))
             { Leave(); Tell("Yalnızca Steam arkadaşları katılabilir"); return; }
+            ChangePeer(other);
+        }
+
+        internal void ChangePeer(CSteamID other)
+        {
             if (other==peer) return;
             EndPeer();
             peer=other;
             if (hosting) SteamMatchmaking.SetLobbyData(lobby,"open",peer.IsValid()?"0":"1");
             Tell(peer.IsValid()?"İki oyuncu bağlı":"Oda açık • Arkadaş bekleniyor");
             if(!peer.IsValid()) return;
-            remote.SetSteamID(peer);
+            if (ready) remote.SetSteamID(peer);
             lastPacket=Now;
             sequence=received=previous=0;
+            nextDraw=nextInput=0;
+            turn=Vector2.zero;
         }
 
         void Update()
@@ -272,6 +284,7 @@ namespace BoxBoxBox
         {
             int count=SteamNetworkingMessages.ReceiveMessagesOnChannel(Channel,inbox,inbox.Length);
             byte[] newest=null;
+            int candidate=received;
             for(int i=0;i<count;i++)
             {
                 try
@@ -288,20 +301,33 @@ namespace BoxBoxBox
                     else if(msg.m_cbSize>16 && msg.m_cbSize<=120004)
                     {
                         int seq=Marshal.ReadInt32(msg.m_pData);
-                        if(seq<=received) continue;
+                        if(seq<=candidate) continue;
                         newest=new byte[msg.m_cbSize-4];
                         Marshal.Copy(msg.m_pData+4,newest,0,newest.Length);
-                        received=seq;
+                        candidate=seq;
                     }
                 }
                 finally { SteamNetworkingMessage_t.Release(inbox[i]); }
             }
-            if(newest!=null && CoopView.ValidFrame(newest) && frame.LoadImage(newest))
-            { gotImage=true; lastPacket=Now; }
+            if(newest!=null) Decode(candidate,newest);
         }
 
-        void ApplyInput(byte[] b)
+        internal bool Decode(int seq, byte[] image)
         {
+            if(!peer.IsValid() || seq<=received || !CoopView.ValidFrame(image)) return false;
+            // Enter refreshes the roster, which tears down the previous peer.
+            // Only allocate a decoder for a valid image of the current peer.
+            if(!frame) frame=new Texture2D(2,2,TextureFormat.RGB24,false);
+            if(!frame.LoadImage(image)) return false;
+            received=seq;
+            gotImage=true;
+            lastPacket=Now;
+            return true;
+        }
+
+        internal void ApplyInput(byte[] b)
+        {
+            if (b == null || b.Length != 18) return;
             Vector2 move=new(BitConverter.ToSingle(b,2),BitConverter.ToSingle(b,6));
             Vector2 look=new(BitConverter.ToSingle(b,10),BitConverter.ToSingle(b,14));
             if(!(move.sqrMagnitude<=1.01f && look.sqrMagnitude<=360f*360f)) return;
@@ -343,12 +369,14 @@ namespace BoxBoxBox
 
         }
 
-        void EndPeer()
+        internal void EndPeer()
         {
-            if (peer.IsValid()) SteamNetworkingMessages.CloseSessionWithUser(ref remote);
+            if (ready && peer.IsValid()) SteamNetworkingMessages.CloseSessionWithUser(ref remote);
             peer=CSteamID.Nil;
             if (rigActive && rig) rig.Disconnect();
             rigActive=gotImage=false;
+            received=previous=sequence=0;
+            turn=Vector2.zero;
             if(target) { target.Release(); Destroy(target); }
             if(frame) Destroy(frame);
             target=null;
