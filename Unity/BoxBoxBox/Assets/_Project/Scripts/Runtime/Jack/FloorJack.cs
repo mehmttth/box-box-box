@@ -606,7 +606,12 @@ namespace BoxBoxBox
             {
                 float good = Mathf.Clamp01(1f - (bestD - snapRange) / (dockRange - snapRange));
                 best.ShowMarker(0.9f, good * Mathf.Clamp01((align - 0.3f) / 0.5f));
-                if (bestD < snapRange && align > 0.6f && CanPushInto(best)) Dock(best);
+                // A bump can put the saddle over the marker while the rollers are
+                // airborne. Keep steering until the jack is back on the bay floor.
+                const float floorTolerance = .01f;
+                if (bestD < snapRange && align > 0.6f &&
+                    Mathf.Abs(transform.position.y - best.transform.position.y) <= floorTolerance &&
+                    CanPushInto(best)) Dock(best);
             }
         }
 
