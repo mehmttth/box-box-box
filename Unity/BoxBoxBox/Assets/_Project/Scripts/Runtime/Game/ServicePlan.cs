@@ -4,7 +4,7 @@ using UnityEngine;
 namespace BoxBoxBox
 {
     [System.Flags]
-    internal enum BayOptions { None = 0, Heater = 1, Gauge = 2, Inspect = 4 }
+    internal enum BayOptions { None = 0, Heater = 1, Gauge = 2, Inspect = 4, SharedAir = 8, Breaker = 16 }
 
     // Values at pit entry. Drafts in the menu are copied before a run begins.
     internal sealed class ServicePlan

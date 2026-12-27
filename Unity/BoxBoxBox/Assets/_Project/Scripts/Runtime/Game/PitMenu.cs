@@ -168,6 +168,8 @@ namespace BoxBoxBox
             Toggle(0,BayOptions.Heater,"ISITICI","Raftaki yeni lastiği E ile ısıt.");
             Toggle(1,BayOptions.Gauge,"BASINÇ","Rafta E ile ölç, gerekirse ayarla.");
             Toggle(2,BayOptions.Inspect,"TEŞHİS","İş listesini kontrol masasından al.");
+            Toggle(3,BayOptions.SharedAir,"ORTAK HAVA","İki tabanca aynı depodan beslenir.");
+            Toggle(4,BayOptions.Breaker,"ARIZA","İlk kullanımda kompresör durur.");
             if(Button(518,537,324,"ARAÇ DURUMUNA DÖN",true)) tab=3;
             if(Button(852,537,324,"HEPSİNİ KAPAT")) draft.Options=BayOptions.None;
         }

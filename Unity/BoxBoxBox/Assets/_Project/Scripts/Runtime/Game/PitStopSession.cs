@@ -51,6 +51,7 @@ namespace BoxBoxBox
         float _timer;
         bool _nextCar;
         ServicePlan _first;
+        internal readonly BayAir Air = new();
         internal GarageBoard Board { get; private set; }
         internal int SeriesLength { get; private set; }
         internal int CarNumber { get; private set; }
@@ -135,6 +136,7 @@ namespace BoxBoxBox
             if (input.PauseDown && !GetComponent("PitMenu")) SetPaused(!Paused);
             if (Paused) return;
             if (input.ResetDown) { ResetRound(); return; }
+            Air.Tick(this,Time.deltaTime);
             if (Time.time >= _nextRecovery)
             {
                 _nextRecovery = Time.time + .4f;
@@ -220,6 +222,12 @@ namespace BoxBoxBox
                 gun.transform.SetPositionAndRotation(p + Vector3.up * .25f, Quaternion.identity);
                 gun.SetFree(Vector3.zero, Vector3.zero);
                 Feedback("TABANCA GARAJA DÖNDÜ");
+            }
+            if (Air.Shared && !Air.Spare.IsHeld && Lost(Air.Spare.body) && ReturnSpot(out p))
+            {
+                Air.Spare.transform.SetPositionAndRotation(p + Vector3.up * .25f, Quaternion.identity);
+                Air.Spare.SetFree(Vector3.zero,Vector3.zero);
+                Feedback("İKİNCİ TABANCA GARAJA DÖNDÜ");
             }
             var fuel = car.Fuel;
             if (fuel && !hands.HeldFuel && !(Guest && Guest.HeldFuel) && !fuel.Lowering && Lost(fuel.GetComponent<Rigidbody>()) && ReturnSpot(out p))
@@ -351,6 +359,7 @@ namespace BoxBoxBox
                 car.ConfigureService(plan);
                 if (!Board) Board = GarageBoard.Create(this);
             }
+            Air.Configure(plan,gun);
             if (Board) Board.Configure(plan);
             Phase = SessionPhase.WaitingForCar;
             // Count the added approach from the circuit as preparation time.

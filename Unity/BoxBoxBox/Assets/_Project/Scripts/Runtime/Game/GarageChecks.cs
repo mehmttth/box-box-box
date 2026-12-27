@@ -121,6 +121,84 @@ namespace BoxBoxBox
             Check(car.Plan.NeedsInspection,"R requires a new inspection");
         }
 
+        IEnumerator TestAir(PitMenu menu)
+        {
+            var plan = new ServicePlan { Options = BayOptions.Breaker };
+            plan.Wear[0] = plan.Wear[1] = 100;
+            menu.StartRun(plan,1);
+            yield return WaitPhase(SessionPhase.Service);
+            var left = car.hubs[0];
+            var right = car.hubs[1];
+            var here = left.transform.position - left.transform.right * .70f;
+            var there = right.transform.position - right.transform.right * .70f;
+            Check(!s.Air.Shared && s.Air.Active,"independent breaker");
+            s.hands.TakeGun(s.gun);
+            yield return Aim(here,left.NutPosition);
+            yield return new WaitForSeconds(.18f);
+            input.use = true;
+            yield return new WaitForSeconds(1.56f);
+            input.use = false;
+            Check(s.Air.Tripped && left.NutTight && !s.gun.Working,"interruption under load");
+            yield return new WaitForSeconds(.55f);
+            yield return Click();
+            Check(s.hands.HandsFree,"release disabled wrench");
+            yield return Aim(new Vector3(2.07f,0,-3.68f),s.Board.Breaker.transform.position);
+            yield return Click();
+            Check(!s.Air.Tripped && s.Air.Pressure > .6f,"compressor repaired at switch");
+            s.hands.TakeGun(s.gun);
+            yield return Aim(here,left.NutPosition);
+            yield return new WaitForSeconds(.2f);
+            input.use = true;
+            yield return new WaitForSeconds(1.68f);
+            input.use = false;
+            Check(!left.NutTight && !s.Air.Tripped,"repaired wrench completes without retrip");
+
+            plan.Options = BayOptions.SharedAir;
+            menu.StartRun(plan,1);
+            yield return WaitPhase(SessionPhase.Service);
+            var coop = s.GetComponent<CoopRig>();
+            var rt = new RenderTexture(64,36,16);
+            coop.Connect(rt);
+            var guest = s.Guest;
+            guest.cam.cam.enabled = false; // no GPU render in the input test
+            yield return new WaitForSeconds(.2f);
+            Check(guest && s.Air.Shared && s.Air.Spare && !s.Air.Spare.IsHeld,"second mechanic and gun");
+            var second = s.Air.Spare;
+            yield return Aim(second.transform.position + Vector3.back * 1.12f,second.transform.position);
+            yield return Click();
+            Check(s.hands.Gun == second,"spare reachable with E");
+            guest.TakeGun(s.gun);
+            yield return Aim(here,left.NutPosition);
+            there.y = .035f;
+            var d = right.NutPosition - (there + Vector3.up * guest.motor.standEye);
+            float yaw = Mathf.Atan2(d.x,d.z) * Mathf.Rad2Deg;
+            guest.motor.Teleport(there,yaw);
+            guest.cam.SetYawPitch(yaw,-Mathf.Atan2(d.y,new Vector2(d.x,d.z).magnitude) * Mathf.Rad2Deg);
+            yield return new WaitForSeconds(.53f);
+            Check(guest.GunTarget == right && s.hands.GunTarget == left,"independent wrench targets");
+            float low = 1, overlap = 0;
+            input.use = true;
+            for (int frame=0; frame<120; ++frame)
+            {
+                coop.Feed(Vector2.zero,Vector2.zero,16,frame == 0 ? 16 : 0);
+                yield return null;
+                if (guest.GunEngaged && s.hands.GunEngaged) overlap += Time.deltaTime;
+                low = Mathf.Min(low,s.Air.Pressure);
+            }
+            input.use = false;
+            coop.Feed(Vector2.zero,Vector2.zero,0,0);
+            Check(low < .4f && overlap > .5f,$"concurrent load low={low:F2} overlap={overlap:F2}");
+            Check(!left.NutTight && !right.NutTight,"independent jobs completed");
+            yield return new WaitForSeconds(1.6f);
+            Check(s.Air.Pressure > .99f,"reservoir refills");
+            s.ResetRound();
+            yield return new WaitForSeconds(.25f);
+            Check(s.hands.HandsFree && guest.HandsFree && second == s.Air.Spare && !second.IsHeld,"dual reset returns both wrenches");
+            coop.Disconnect();
+            rt.Release();
+            Destroy(rt);
+        }
+
         IEnumerator Start()
         {
             deadline = Time.realtimeSinceStartup + 95f;
@@ -189,9 +267,10 @@ namespace BoxBoxBox
             Check(car.Plan.Jobs == 3 && !car.NeedsFuel && car.hubs[3].Tire.IsWorn &&
                 !car.hubs[0].Tire.IsWorn && !car.FrontWing.Ready && !car.RearWing.Ready, "combined damage and boundaries");
             yield return TestRack(menu);
+            yield return TestAir(menu);
             menu.StartRun(null, 0);
             yield return WaitPhase(SessionPhase.Service);
-            Check(!s.Board.gameObject.activeSelf,"garage controls hidden for classic");
+            Check(!s.Board.gameObject.activeSelf && !s.Air.Active && !s.Air.Shared,"garage controls hidden for classic");
             Check(car.Plan == null && car.hubs.All(h => h.Tire.IsWorn) && car.FrontWing.Ready &&
                 car.RearWing.Ready && !car.NeedsFuel && s.JobsDone == 0, "classic reset");
             GameInput.Sim = null;

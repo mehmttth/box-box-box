@@ -16,7 +16,9 @@ namespace BoxBoxBox
         internal GarageStation Salvage { get; private set; }
         readonly RackSlot[] recycled = new RackSlot[4];
         readonly GarageStation[] parking = new GarageStation[4];
-        GarageStation entry;
+        GarageStation entry, sparePad;
+        internal GarageStation Breaker { get; private set; }
+        internal bool Tripped => game.Air.Tripped;
         readonly Image[] signals = new Image[3];
         float nextRefresh;
         static readonly Color Cream = new(1,.956f,.84f);
@@ -66,6 +68,8 @@ namespace BoxBoxBox
 
         void Install()
         {
+            Breaker = Sign(Role.Breaker,"KOMPRESÖR",new(3.56f,1.07f,-3.71f),90,new(.85f,.30f));
+            sparePad = Sign(Role.Sign,"BİJON B",new(-.7f,.018f,-1.84f),180,new(.84f,.23f),true);
             Monitor = Sign(Role.Monitor,"PİT KONTROL",new(-3.94f,1.62f,-3.01f),-90,new(1.12f,.56f));
             entry = Sign(Role.Sign,"PİT",new(0,2.49f,-.12f),0,new(1.64f,.25f));
             for (int i=0; i<3; ++i)
@@ -97,6 +101,8 @@ namespace BoxBoxBox
                 if (slot.Tire) slot.Clear(slot.Tire);
                 slot.GetComponent<BoxCollider>().enabled = false;
             }
+            Breaker.gameObject.SetActive(game.Air.Active);
+            sparePad.gameObject.SetActive(game.Air.Shared);
             bool heat = plan.Has(BayOptions.Heater) && plan.PrepareTires;
             Lower.gameObject.SetActive(heat);
             Upper.gameObject.SetActive(heat);
@@ -117,6 +123,10 @@ namespace BoxBoxBox
         {
             switch (kind)
             {
+                case Role.Breaker:
+                    game.Air.ResetBreaker();
+                    game.Say("KOMPRESÖR DEVREDE");
+                    break;
                 case Role.Monitor:
                     Plan.Diagnosed = true;
                     game.Say(Plan.Summary());
@@ -180,6 +190,13 @@ namespace BoxBoxBox
             Monitor.Label.text = game.SeriesLabel + "    /    " + entry.Label.text + "\n" +
                 (Plan.NeedsInspection ? "E  •  TEŞHİS ET" : Plan.Summary().Replace("  ·  ","  /  ") + "\n" +
                  $"{Plan.Completed(game.car)} / {Plan.Jobs}     {UIKit.FormatTime(game.PitTime)}");
+            if (game.Air.Active)
+            {
+                Breaker.Label.text = Tripped ? "SİGORTA  /  E" : $"HAVA   %{Mathf.RoundToInt(game.Air.Pressure*100)}";
+                Breaker.Label.color = Tripped ? UIKit.Red : game.Air.Pressure < .5f ? Amber : Teal;
+                if (game.Air.Shared)
+                    sparePad.Label.color = !game.Air.Spare.IsHeld && Vector3.Distance(game.Air.Spare.transform.position,BayAir.Home)<.65f ? Teal : Amber;
+            }
             Heater(Upper,"ÜST");
             Heater(Lower,"ALT");
             for (int i=0; i<2; i++)

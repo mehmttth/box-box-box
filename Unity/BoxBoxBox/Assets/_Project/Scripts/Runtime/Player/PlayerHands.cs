@@ -394,7 +394,9 @@ namespace BoxBoxBox
                     UsePrompt = GrabbedJack.UsePrompt;
                     break;
                 case HoldMode.Gun:
-                    if (GunTarget && GunTarget.GunAction != 0 && !Gun.Overheated)
+                    if (PitStopSession.I && PitStopSession.I.Air.Tripped)
+                        UsePrompt = new Prompt("E","KOMPRESÖR KAPALI",false);
+                    else if (GunTarget && GunTarget.GunAction != 0 && !Gun.Overheated)
                         UsePrompt = _gunLatched || _useBlocked ? new Prompt("SOL TIK", "BIRAK, TEKRAR BAS", false)
                                                 : new Prompt("SOL TIK", GunTarget.GunAction < 0 ? "SÖK" : "SIK");
                     PrimaryPrompt = new Prompt("E", "TABANCAYI BIRAK");
@@ -601,8 +603,12 @@ namespace BoxBoxBox
 
         void UseGun(bool held, float dt)
         {
+            var session = PitStopSession.I;
+            var air = session ? session.Air : null;
+            var partner = session && air.Shared ? (session.hands == this ? session.Guest : session.hands) : null;
+            bool blocked = air?.Tripped == true || (partner && GunTarget && partner.GunJob == GunTarget);
             if (!held) _gunLatched = false;
-            else if (Gun.Overheated || (!motor.Controls.UseDown && !_gunJob)) _gunLatched = true;
+            else if (blocked || Gun.Overheated || (!motor.Controls.UseDown && !_gunJob)) _gunLatched = true;
             if (held && !_gunLatched && !_gunJob && GunTarget && _gunEngage <= 0f && !Charging)
             {
                 _gunJob = GunTarget;
@@ -610,7 +616,7 @@ namespace BoxBoxBox
                 _gunStartPitch = cam.Pitch;
                 Gun.Direction = _gunJobDir;
             }
-            if (_gunJob && (Gun.Overheated || !held || GunTarget != _gunJob || _gunJob.GunAction != _gunJobDir))
+            if (_gunJob && (blocked || Gun.Overheated || !held || GunTarget != _gunJob || _gunJob.GunAction != _gunJobDir))
             {
                 _gunJob = null;
                 _gunLatched = held;
@@ -621,7 +627,7 @@ namespace BoxBoxBox
             bool seated = _gunJob && _gunEngage >= 1f && _gunPickT >= 1f && Gun.socketTip
                 && Vector3.Distance(Gun.socketTip.position, _gunJob.NutPosition) < 0.022f;
             Gun.Running = Gun.Working = seated;
-            bool completed = seated && _gunJob.WorkNut(dt);
+            bool completed = seated && _gunJob.WorkNut(dt * (air?.Torque ?? 1f));
             Gun.Progress = seated ? _gunJob.NutProgress : 0f;
             if (!completed) return;
             Gun.Recoil(_gunJobDir);

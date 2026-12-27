@@ -6,7 +6,7 @@ namespace BoxBoxBox
     // A world-space display doubles as a small trigger. It has no solid body.
     internal sealed class GarageStation : MonoBehaviour, IInteractable
     {
-        internal enum Role { Sign, Monitor, Recycle, LowerRow, UpperRow }
+        internal enum Role { Sign, Monitor, Recycle, LowerRow, UpperRow, Breaker }
         internal Role Kind;
         internal GarageBoard Board;
         internal Text Label;
@@ -17,6 +17,8 @@ namespace BoxBoxBox
             if (!isActiveAndEnabled || !Board || Board.Plan == null) return Prompt.None;
             switch (Kind)
             {
+                case Role.Breaker:
+                    return hands.HandsFree && Board.Tripped ? new Prompt("E","SİGORTAYI AÇ") : Prompt.None;
                 case Role.Monitor:
                     return hands.HandsFree && Board.Plan.NeedsInspection ? new Prompt("E", "TEŞHİS ET") : Prompt.None;
                 case Role.LowerRow:

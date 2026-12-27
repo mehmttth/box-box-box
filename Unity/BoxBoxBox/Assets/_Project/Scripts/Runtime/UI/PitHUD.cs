@@ -401,6 +401,11 @@ namespace BoxBoxBox
             var car = session.car;
             bool show = (car.WingStop || car.Plan != null) && !session.Paused && session.Phase != SessionPhase.Results;
             if (!show) { _marker.gameObject.SetActive(false); return; }
+            if (session.Air.Tripped && session.Board)
+            {
+                Mark(session.Board.Breaker.transform.position,"SİGORTA");
+                return;
+            }
             if (car.Plan != null && car.Plan.NeedsInspection && session.Board)
             {
                 Mark(session.Board.Monitor.transform.position,"TEŞHİS");
@@ -515,6 +520,8 @@ namespace BoxBoxBox
             var gun = hands.Gun;
             string message = session.ActionNotice;
             if (hands.motor.IsSlipping) message = "YAĞDA KAYDIN · YAVAŞLA";
+            else if (session.Air.Tripped) message = gun ? "TABANCAYI BIRAK  /  SİGORTAYI AÇ" : "KOMPRESÖRDE SİGORTAYI AÇ";
+            else if (gun && session.Air.Shared && session.Air.Pressure < .95f) message = $"ORTAK HAVA · %{Mathf.RoundToInt(session.Air.Pressure*100)}";
             else if (gun && gun.Overheated) message = $"TABANCA SOĞUYOR · {gun.CooldownSeconds:0.0} sn";
             else if (message == null && gun && gun.HeatWarning) message = $"TABANCA ISINIYOR · %{Mathf.RoundToInt(gun.Heat * 100f)}";
             _feedbackPanel.gameObject.SetActive(message != null && !session.Paused);
