@@ -245,8 +245,10 @@ namespace BoxBoxBox
             AudioListener.volume = 0;
             yield return new WaitForSeconds(.25f);
             Check(!menu.Visible && !s.Paused,"menu starts service");
-            Check(SteamPit.Compatible("pit-duo-03",SteamPit.BuildId) && !SteamPit.Compatible("pit-duo-03","old")
-                && !SteamPit.Compatible("pit-duo-02",SteamPit.BuildId),"version and protocol gate");
+            Check(SteamPit.Protocol == "pit-duo-04" && SteamPit.Compatible(SteamPit.Protocol,SteamPit.BuildId)
+                && !SteamPit.Compatible(SteamPit.Protocol,"old") && !SteamPit.Compatible(SteamPit.Protocol,"")
+                && !SteamPit.Compatible("pit-duo-03",SteamPit.BuildId) && !SteamPit.Compatible("pit-duo-02",SteamPit.BuildId),
+                "version and protocol gate");
             var image = new Texture2D(CoopView.Width,CoopView.Height,TextureFormat.RGB24,false);
             var jpeg = image.EncodeToJPG(52);
             Destroy(image);
@@ -322,6 +324,10 @@ namespace BoxBoxBox
             yield return Helmet(false,true,1);
             yield return Helmet(false,true,2);
             yield return Helmet(true,false,2);
+            Debug.Log($"[DUO] gameplay checks={checks} errors={failures}");
+            int previousChecks = checks, previousErrors = failures;
+            VoiceChecks.Run(Check, link, s, user);
+            Debug.Log($"[DUO] voice checks={checks-previousChecks} errors={failures-previousErrors}");
             link.EndPeer();
             GameInput.Sim = null;
             Debug.Log($"[DUO] finished checks={checks} errors={failures}");

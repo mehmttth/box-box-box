@@ -12,7 +12,7 @@ namespace BoxBoxBox
         Canvas hud;
         Font font;
         Texture2D shade;
-        bool visible, playing, connected;
+        bool visible, playing, connected, binding;
         int tab, page;
         ServicePlan draft = new ServicePlan { Front = true, Fuel = 40 };
         int series = 3;
@@ -64,6 +64,8 @@ namespace BoxBoxBox
         {
             if(net.InRoom && !connected) { connected=true; Play(); }
             if(!net.InRoom && connected) { connected=false; Open(); }
+            if(!visible || tab!=2) binding=false;
+            if(binding) { binding=!VoicePrefs.Bind(); return; }
             if(!GameInput.I.PauseDown) return;
             if(!visible) Open();
             else if(tab==4) tab=3;
@@ -136,14 +138,32 @@ namespace BoxBoxBox
             {
                 var level=AudioListener.volume;
                 var sens=GameInput.I.mouseSensitivity;
-                Label(new Rect(520,198,620,45),"SES     %"+Mathf.RoundToInt(level*100),23,Pale);
-                var v=GUI.HorizontalSlider(new Rect(520,258,610,30),level,0,1);
-                Label(new Rect(520,313,620,45),"FARE HASSASİYETİ     "+sens.ToString("F3"),23,Pale);
-                var m=GUI.HorizontalSlider(new Rect(520,373,610,30),sens,.02f,.2f);
+                Label(new Rect(520,164,300,34),"SES     %"+Mathf.RoundToInt(level*100),20,Pale);
+                var v=GUI.HorizontalSlider(new Rect(520,204,305,30),level,0,1);
+                Label(new Rect(855,164,340,34),"FARE HASSASİYETİ     "+sens.ToString("F3"),20,Pale);
+                var m=GUI.HorizontalSlider(new Rect(855,204,305,30),sens,.02f,.2f);
                 if(v!=level) PlayerPrefs.SetFloat("pit.volume",AudioListener.volume=v);
                 if(m!=sens) PlayerPrefs.SetFloat("pit.look",GameInput.I.mouseSensitivity=m);
+                VoiceSettings();
                 if(Button(520,535,230,"GERİ"))tab=0;
             }
+        }
+
+        void VoiceSettings()
+        {
+            Label(new Rect(520,244,655,34),"SESLİ SOHBET    /    BAS KONUŞ",18,Orange);
+            bool mic=VoicePrefs.Mic, muted=VoicePrefs.Muted;
+            if(Button(518,284,324,mic?"MİKROFON    AÇIK":"MİKROFON    KAPALI",mic)) VoicePrefs.Mic=!mic;
+            if(Button(852,284,324,binding?"BİR TUŞA BAS":"KONUŞ TUŞU    "+VoicePrefs.TalkLabel,binding)) binding=!binding;
+            if(Button(518,346,324,muted?"ARKADAŞ    SESSİZ":"ARKADAŞ    DUYULUYOR",muted)) VoicePrefs.Muted=!muted;
+            Label(new Rect(866,346,320,52),binding?"ESC   /   VAZGEÇ":"Yalnız tuş basılıyken ses gider.",17,Pale);
+            float level=VoicePrefs.Volume, reach=VoicePrefs.Cutoff;
+            Label(new Rect(520,408,300,34),"ARKADAŞ SESİ     %"+Mathf.RoundToInt(level*100),20,Pale);
+            float v=GUI.HorizontalSlider(new Rect(520,448,305,30),level,0,1);
+            Label(new Rect(855,408,340,34),"DUYMA MESAFESİ     "+Mathf.RoundToInt(reach)+" M",20,Pale);
+            float r=GUI.HorizontalSlider(new Rect(855,448,305,30),reach,VoiceMix.MinCutoff,VoiceMix.MaxCutoff);
+            if(v!=level) VoicePrefs.Volume=v;
+            if(r!=reach) VoicePrefs.Cutoff=r;
         }
 
         internal void StartRun(ServicePlan selected, int length)
@@ -215,8 +235,9 @@ namespace BoxBoxBox
             }
             if(net.InRoom)
             {
-                Label(new Rect(520,252,645,50),net.HasPeer?"Ekip hazır":"Arkadaşının katılması bekleniyor",23,Color.white);
+                Label(new Rect(520,252,645,50),net.Linked?"Ekip hazır":net.HasPeer?"Arkadaşın odada, bağlantı kuruluyor":"Arkadaşının katılması bekleniyor",23,Color.white);
                 if(Button(520,535,300,"PİTE DÖN"))Play();
+                if(net.Hosting && !net.HasPeer && Button(845,535,330,"ARKADAŞ DAVET ET")) net.InviteFriend();
                 return;
             }
             int count=net.Rooms.Count;

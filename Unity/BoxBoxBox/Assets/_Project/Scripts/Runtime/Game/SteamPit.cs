@@ -12,13 +12,14 @@ namespace BoxBoxBox
     [DefaultExecutionOrder(-80)]
     public sealed class SteamPit : MonoBehaviour
     {
-        const string Key = "bbb-pit", Protocol = "pit-duo-03";
+        const string Key = "bbb-pit";
+        internal const string Protocol = "pit-duo-04";
         internal static string BuildId => Application.isEditor ? "editor" : Application.buildGUID;
         internal static bool Compatible(string protocol, string build) =>
             protocol == Protocol && !string.IsNullOrEmpty(build) && build == BuildId;
         static bool Compatible(CSteamID room) =>
             Compatible(SteamMatchmaking.GetLobbyData(room,Key), SteamMatchmaking.GetLobbyData(room,"build"));
-        const int Channel = 48231;
+        internal const int Channel = 48231, VoiceChannel = 48232;
         readonly IntPtr[] inbox = new IntPtr[12];
         Callback<LobbyDataUpdate_t> roomData;
         readonly Dictionary<ulong,CSteamID> candidates = new();
@@ -28,6 +29,8 @@ namespace BoxBoxBox
         public bool Hosting => hosting;
         public bool InRoom => lobby.IsValid();
         public bool HasPeer => peer.IsValid();
+        /// <summary>Packets from the other mechanic are arriving, not just the lobby seat.</summary>
+        public bool Linked => peer.IsValid() && alive && Now-lastPacket<3;
         public bool Busy => creating || pending.IsValid() || waiting.Count != 0;
         public string Status => status ?? "";
         float deadline;
@@ -36,9 +39,16 @@ namespace BoxBoxBox
         Callback<LobbyCreated_t> created;
         Callback<GameOverlayActivated_t> overlay;
         Callback<SteamNetworkingMessagesSessionRequest_t> request;
+        Callback<SteamNetworkingMessagesSessionFailed_t> failed;
+        Callback<GameLobbyJoinRequested_t> invitation;
+        ulong invited;
+        internal VoiceLink Voice;
+        VoiceSpeaker speaker;
+        readonly byte[] heard = new byte[VoicePacket.MaxSize];
+        GUIStyle voiceText;
         CSteamID lobby, peer, pending;
         SteamNetworkingIdentity remote;
-        bool ready, hosting, creating, covered, rigActive, gotImage, background;
+        bool ready, hosting, creating, covered, rigActive, gotImage, background, alive;
         float nextDraw, nextInput, lastPacket, nextRoster;
         int sequence, received, previous;
         RenderTexture target;
@@ -78,12 +88,22 @@ namespace BoxBoxBox
                 roomData=Callback<LobbyDataUpdate_t>.Create(RoomData);
                 entered=Callback<LobbyEnter_t>.Create(Enter);
                 created=Callback<LobbyCreated_t>.Create(Created);
-                overlay=Callback<GameOverlayActivated_t>.Create(e=>covered=e.m_bActive!=0);
+                overlay=Callback<GameOverlayActivated_t>.Create(e=>SetOverlay(e.m_bActive!=0));
                 request=Callback<SteamNetworkingMessagesSessionRequest_t>.Create(e=>{
                     RefreshPeer();
                     if (peer.IsValid() && e.m_identityRemote.GetSteamID()==peer)
                         SteamNetworkingMessages.AcceptSessionWithUser(ref remote);
                 });
+                failed=Callback<SteamNetworkingMessagesSessionFailed_t>.Create(e=>{
+                    if (!peer.IsValid() || e.m_info.m_identityRemote.GetSteamID()!=peer) return;
+                    alive=false;
+                    Voice?.Reset();
+                    Tell("Bağlantı koptu • Yeniden deneniyor");
+                });
+                invitation=Callback<GameLobbyJoinRequested_t>.Create(Invited);
+                Voice=new VoiceLink(new SteamMicrophone(),
+                    b=>Send(b,Constants.k_nSteamNetworkingSend_UnreliableNoDelay,VoiceChannel));
+                speaker=VoiceSpeaker.Create(transform,Voice.Buffer);
                 return true;
             }
             catch (Exception e) { Debug.LogWarning(e.Message); Tell("Steam başlatılamadı"); Shutdown(); return false; }
@@ -120,6 +140,17 @@ namespace BoxBoxBox
             ulong id = e.m_ulSteamIDLobby;
             if (e.m_ulSteamIDMember != id || !waiting.Remove(id)) return;
             var room = new CSteamID(id);
+            bool invite = id == invited;
+            if (invite)
+            {
+                // The sender is not always the host, so go by the room's owner
+                // and only when that is a friend. Enter checks it once more.
+                invited = 0;
+                if (!ulong.TryParse(SteamMatchmaking.GetLobbyData(room,"owner"),out var raw) ||
+                    !SteamFriends.HasFriend(new CSteamID(raw),EFriendFlags.k_EFriendFlagImmediate))
+                { Tell("Davet edilen odaya katılınamıyor"); return; }
+                candidates[id] = new CSteamID(raw);
+            }
             var owner = candidates[id];
             // GetLobbyOwner is only reliable after entering. Verify again in Enter.
             if (e.m_bSuccess != 0 && Compatible(room) &&
@@ -127,6 +158,30 @@ namespace BoxBoxBox
                 SteamMatchmaking.GetLobbyData(room,"open")=="1")
                 Rooms.Add((SteamFriends.GetFriendPersonaName(owner),id));
             RoomStatus();
+            if (!invite) return;
+            if (Rooms.Count == 0) Tell("Davet edilen oda dolu ya da farklı sürümde");
+            else JoinRoom(id);
+        }
+
+        public void InviteFriend()
+        {
+            if (hosting && lobby.IsValid() && !peer.IsValid()) SteamFriends.ActivateGameOverlayInviteDialog(lobby);
+        }
+
+        // An invitation or "Join game" accepted in Steam while the game is open.
+        void Invited(GameLobbyJoinRequested_t e)
+        {
+            var room = e.m_steamIDLobby;
+            if (!room.IsLobby() || room == lobby) return;
+            if (InRoom || creating || pending.IsValid()) { Tell("Davet için önce odadan ayrıl"); return; }
+            waiting.Clear();
+            Rooms.Clear();
+            candidates.Clear();
+            if (!SteamMatchmaking.RequestLobbyData(room)) { Tell("Davet edilen odaya ulaşılamadı"); return; }
+            invited = room.m_SteamID;
+            waiting.Add(invited);
+            deadline = Now + 5f;
+            Tell("Davet edilen oda açılıyor…");
         }
 
         public void HostRoom()
@@ -216,7 +271,7 @@ namespace BoxBoxBox
             EndPeer();
             peer=other;
             if (hosting) SteamMatchmaking.SetLobbyData(lobby,"open",peer.IsValid()?"0":"1");
-            Tell(peer.IsValid()?"İki oyuncu bağlı":"Oda açık • Arkadaş bekleniyor");
+            Tell(peer.IsValid()?"Arkadaşın odada • Bağlantı kuruluyor":"Oda açık • Arkadaş bekleniyor");
             if(!peer.IsValid()) return;
             if (ready) remote.SetSteamID(peer);
             lastPacket=Now;
@@ -227,12 +282,22 @@ namespace BoxBoxBox
 
         void Update()
         {
-            var k=Keyboard.current;
             if (!ready) return;
             SteamAPI.RunCallbacks();
+            Step();
+            // Runs without a room too: a closing microphone still has to be emptied.
+            VoicePrefs.Apply(Voice);
+            var key = Keyboard.current?[VoicePrefs.TalkKey];
+            TickVoice(key?.isPressed == true, key?.wasPressedThisFrame == true, Application.isFocused);
+            if (peer.IsValid()) ReceiveVoice();
+        }
+
+        void Step()
+        {
+            var k=Keyboard.current;
             if (Busy && Now>=deadline)
             {
-                if (waiting.Count!=0) { waiting.Clear(); RoomStatus(); }
+                if (waiting.Count!=0) { waiting.Clear(); invited=0; RoomStatus(); }
                 else { Leave(); Tell("Steam isteği zaman aşımına uğradı"); }
             }
             if(!Application.isFocused && Guest) turn=Vector2.zero;
@@ -244,7 +309,62 @@ namespace BoxBoxBox
             if(Guest) GuestInput();
             Receive();
 
-            if(Now-lastPacket>20) { Leave(); Tell("Pit bağlantısı kesildi"); }
+            if(Now-lastPacket<=20) return;
+            // A silent guest only loses the seat in the garage. The next roster
+            // check offers it again while they are still in the lobby.
+            if(hosting) { ChangePeer(CSteamID.Nil); Tell("Arkadaşın yanıt vermiyor • Oda açık"); }
+            else { Leave(); Tell("Pit bağlantısı kesildi"); }
+        }
+
+        internal void SetOverlay(bool active)
+        {
+            covered = active;
+            if (active) Voice?.StopTalking();
+        }
+
+        void OnApplicationFocus(bool focused) { if (!focused) Voice?.StopTalking(); }
+        void OnApplicationPause(bool paused) { if (paused) Voice?.StopTalking(); }
+        void OnDisable() => Voice?.Reset();
+
+        internal void TickVoice(bool held, bool pressed, bool focused)
+        {
+            if (Voice == null) return;
+            Vector3? localForPeer = null, peerForLocal = null;
+            var s = PitStopSession.I;
+            if (!Guest && rigActive && s && s.Guest)
+            {
+                localForPeer = VoiceMix.Relative(s.Guest.motor, s.hands.motor);
+                peerForLocal = VoiceMix.Relative(s.hands.motor, s.Guest.motor);
+            }
+            Voice.Tick(Linked && (Guest || localForPeer.HasValue), held, pressed, focused,
+                covered || (GameInput.I && GameInput.I.Blocked), localForPeer, peerForLocal);
+        }
+
+        internal bool AcceptVoice(CSteamID sender, byte[] data, int size) =>
+            Linked && peer == sender && Voice != null && Voice.Hear(data, size, Now);
+
+        void ReceiveVoice()
+        {
+            int count=SteamNetworkingMessages.ReceiveMessagesOnChannel(VoiceChannel,inbox,inbox.Length);
+            for(int i=0;i<count;i++)
+            {
+                try
+                {
+                    var msg=SteamNetworkingMessage_t.FromIntPtr(inbox[i]);
+                    if(!Linked || msg.m_identityPeer.GetSteamID()!=peer || msg.m_cbSize<1 || msg.m_cbSize>heard.Length) continue;
+                    Marshal.Copy(msg.m_pData,heard,0,msg.m_cbSize);
+                    AcceptVoice(msg.m_identityPeer.GetSteamID(),heard,msg.m_cbSize);
+                }
+                finally { SteamNetworkingMessage_t.Release(inbox[i]); }
+            }
+        }
+
+        void Alive()
+        {
+            lastPacket=Now;
+            if(alive) return;
+            alive=true;
+            Tell("İki oyuncu bağlı");
         }
 
         Vector2 turn;
@@ -266,16 +386,17 @@ namespace BoxBoxBox
             BitConverter.TryWriteBytes(data.AsSpan(6),move.y);
             BitConverter.TryWriteBytes(data.AsSpan(10),turn.x);
             BitConverter.TryWriteBytes(data.AsSpan(14),turn.y);
-            if(Send(data,true)) { previous=held; turn=Vector2.zero; }
+            if(Send(data,Constants.k_nSteamNetworkingSend_ReliableNoNagle|Constants.k_nSteamNetworkingSend_AutoRestartBrokenSession)) { previous=held; turn=Vector2.zero; }
         }
 
-        bool Send(byte[] bytes,bool reliable)
+        // Video and input reopen a broken session. Otherwise one lost route would
+        // refuse every later packet until the timeout.
+        bool Send(byte[] bytes,int flags,int channel=Channel)
         {
             var pin=GCHandle.Alloc(bytes,GCHandleType.Pinned);
             try
             {
-                int flags=reliable?Constants.k_nSteamNetworkingSend_ReliableNoNagle:Constants.k_nSteamNetworkingSend_UnreliableNoNagle;
-                return SteamNetworkingMessages.SendMessageToUser(ref remote,pin.AddrOfPinnedObject(),(uint)bytes.Length,flags,Channel)==EResult.k_EResultOK;
+                return SteamNetworkingMessages.SendMessageToUser(ref remote,pin.AddrOfPinnedObject(),(uint)bytes.Length,flags,channel)==EResult.k_EResultOK;
             }
             finally { pin.Free(); }
         }
@@ -321,7 +442,7 @@ namespace BoxBoxBox
             if(!frame.LoadImage(image)) return false;
             received=seq;
             gotImage=true;
-            lastPacket=Now;
+            Alive();
             return true;
         }
 
@@ -340,7 +461,7 @@ namespace BoxBoxBox
                 rig.Connect(target);
                 rigActive=true;
             }
-            lastPacket=Now;
+            Alive();
             rig.Feed(move,look,b[0]&127,b[1]&127);
         }
 
@@ -354,7 +475,7 @@ namespace BoxBoxBox
             var data=new byte[4+jpg.Length];
             BitConverter.TryWriteBytes(data.AsSpan(),++sequence);
             Buffer.BlockCopy(jpg,0,data,4,jpg.Length);
-            Send(data,false);
+            Send(data,Constants.k_nSteamNetworkingSend_UnreliableNoNagle|Constants.k_nSteamNetworkingSend_AutoRestartBrokenSession);
         }
 
         void OnGUI()
@@ -366,11 +487,40 @@ namespace BoxBoxBox
                 if(gotImage) GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),frame,ScaleMode.ScaleToFit);
                 else GUI.Box(new Rect(10,10,360,32),"Pit görüntüsü bekleniyor • F8 Ayrıl");
             }
+            if(InRoom && Voice!=null) VoiceStatus();
+        }
 
+        // Left edge, between the work order and the balance bar. The words change
+        // along with the dot, so the state never depends on color alone.
+        void VoiceStatus()
+        {
+            if(Event.current.type!=EventType.Repaint) return;
+            float unit=Screen.height/1080f, y=Screen.height*.62f;
+            voiceText??=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleLeft,fontStyle=FontStyle.Bold};
+            voiceText.fontSize=Mathf.Max(11,Mathf.RoundToInt(19*unit));
+            void Line(string text,Color dot)
+            {
+                var box=new Rect(36*unit,y,268*unit,34*unit);
+                GUI.color=new Color(.034f,.062f,.115f,.82f);
+                GUI.DrawTexture(box,Texture2D.whiteTexture);
+                GUI.color=dot;
+                GUI.DrawTexture(new Rect(box.x+11*unit,box.y+11*unit,12*unit,12*unit),Texture2D.whiteTexture);
+                GUI.color=Color.white;
+                GUI.Label(new Rect(box.x+34*unit,box.y,box.width-38*unit,box.height),text,voiceText);
+                y+=40*unit;
+            }
+            var idle=new Color(.45f,.5f,.58f);
+            if(Voice.Talking) Line("KONUŞUYORSUN",new Color(1,.3f,.12f));
+            else if(Voice.Enabled) Line("KONUŞ   ["+VoicePrefs.TalkLabel+"]",idle);
+            else Line("MİKROFON KAPALI",idle);
+            if(Voice.Muted) Line("ARKADAŞ SUSTURULDU",idle);
+            else if(Voice.Hearing(Now)) Line("ARKADAŞIN KONUŞUYOR",new Color(.2f,.85f,.6f));
         }
 
         internal void EndPeer()
         {
+            Voice?.Reset();
+            alive=false;
             if (ready && peer.IsValid()) SteamNetworkingMessages.CloseSessionWithUser(ref remote);
             peer=CSteamID.Nil;
             if (rigActive && rig) rig.Disconnect();
@@ -388,6 +538,7 @@ namespace BoxBoxBox
             waiting.Clear();
             Rooms.Clear();
             candidates.Clear();
+            invited=0;
             bool guest=Guest;
             EndPeer();
             if(lobby.IsValid()) SteamMatchmaking.LeaveLobby(lobby);
@@ -402,6 +553,9 @@ namespace BoxBoxBox
             if(!ready) return;
             Leave();
             roomData?.Dispose(); entered?.Dispose(); created?.Dispose(); overlay?.Dispose(); request?.Dispose();
+            failed?.Dispose(); invitation?.Dispose();
+            if(speaker) Destroy(speaker.gameObject);
+            Voice=null;
             SteamAPI.Shutdown();
             ready=false;
         }
