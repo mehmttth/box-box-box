@@ -7,6 +7,41 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: 183285
+    second: {fileID: 2100000, guid: 91e1146af4d111f42b2fbf41b95e3f7b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 191920
+    second: {fileID: 2100000, guid: f010812589f92c84d8c7d031361053b9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 2347c7
+    second: {fileID: 2100000, guid: 72483ce41d1ec914ea3ae5d366ba5898, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 282733
+    second: {fileID: 2100000, guid: 6dba39aeb64676b44b099e2b834f49c1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 365feb
+    second: {fileID: 2100000, guid: a89db8333b207ef4ab3c2e7fea150a53, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 393642
+    second: {fileID: 2100000, guid: e027c65343fcd4a4aa0d252ec1856d8b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 494550
+    second: {fileID: 2100000, guid: 0ac3f85326dec7240b95a055d27870df, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: M_GLOVE_Accent
     second: {fileID: 2100000, guid: 5cc56a054b832ee4da7e56934cbe2d3f, type: 2}
   - first:
@@ -24,6 +59,16 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: M_GLOVE_Tip
     second: {fileID: 2100000, guid: b17b4d2393c5faf41b885c13fbf64354, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: f3f5ff
+    second: {fileID: 2100000, guid: 8e52583b5c4756b458d61dc87ae4000b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ff7328
+    second: {fileID: 2100000, guid: 9db2167601d08c245a3eda0ae6c4fc93, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

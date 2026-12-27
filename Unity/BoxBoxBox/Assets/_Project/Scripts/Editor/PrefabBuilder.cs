@@ -127,11 +127,11 @@ namespace BoxBoxBox.EditorTools
         }
 
         /// <summary>
-        /// New tires: deep black, satin rubber, bright stripe. Worn tires: matte,
+        /// New tires use the imported palette, including the sidewall stripe. Worn tires: matte,
         /// dusty grey-brown rubber with marbles, faded stripe. Readable from across
         /// the garage without any text.
         /// </summary>
-        static void TireMaterialSets(Tire tire, MeshRenderer r)
+        internal static void TireMaterialSets(Tire tire, MeshRenderer r)
         {
             var fresh = new System.Collections.Generic.List<Material>();
             var worn = new System.Collections.Generic.List<Material>();
@@ -145,18 +145,18 @@ namespace BoxBoxBox.EditorTools
                 Material f, w;
                 if (n.Contains("Slick"))
                 {
-                    f = TireVariant(src, "New", new Color(0.010f, 0.011f, 0.013f), 0.42f);
-                    w = TireVariant(src, "Worn", new Color(0.19f, 0.17f, 0.155f), 0.04f);
+                    f = TireVariant(src, "New", src.GetColor("_BaseColor"), src.GetFloat("_Smoothness"));
+                    w = TireVariant(src, "Worn", new Color(0.45f, 0.395f, 0.396f), 0.04f);
                 }
                 else if (n.Contains("Orange"))
                 {
-                    f = TireVariant(src, "New", new Color(1.0f, 0.40f, 0.04f), 0.38f);
-                    w = TireVariant(src, "Worn", new Color(0.55f, 0.40f, 0.29f), 0.05f);
+                    f = TireVariant(src, "New", src.GetColor("_BaseColor"), src.GetFloat("_Smoothness"));
+                    w = TireVariant(src, "Worn", new Color(0.71f, 0.57f, 0.45f), 0.05f);
                 }
                 else if (n.Contains("Sidewall"))
                 {
-                    f = TireVariant(src, "New", new Color(0.018f, 0.02f, 0.024f), 0.34f);
-                    w = TireVariant(src, "Worn", new Color(0.13f, 0.12f, 0.11f), 0.06f);
+                    f = TireVariant(src, "New", src.GetColor("_BaseColor"), src.GetFloat("_Smoothness"));
+                    w = TireVariant(src, "Worn", new Color(0.367f, 0.329f, 0.35f), 0.06f);
                 }
                 else continue;
                 mats[i] = f;
@@ -182,6 +182,40 @@ namespace BoxBoxBox.EditorTools
         }
 
         // ------------------------------------------------------------ tire
+        // Four shoulder rings around local X keep the convex collision surface
+        // below PhysX's face limit without treating painted markings as tread.
+        internal static Mesh TireHull()
+        {
+            const string path = GenDir + "/TireHull.asset";
+            var hull = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (hull) return hull;
+            const int sides = 28;
+            var vertices = new Vector3[4 * sides];
+            var indices = new System.Collections.Generic.List<int>();
+            float[] axles = { -.168f, -.111f, .111f, .168f };
+            for (int ring = 0; ring < 4; ++ring)
+            {
+                float radius = ring == 0 || ring == 3 ? .308f : .36f;
+                for (int j = 0; j < sides; ++j)
+                {
+                    float angle = j * (2f * Mathf.PI / sides);
+                    int a = ring * sides + j, b = ring * sides + (j + 1) % sides;
+                    vertices[a] = new Vector3(axles[ring], radius * Mathf.Cos(angle), radius * Mathf.Sin(angle));
+                    if (ring < 3)
+                        indices.AddRange(new[] { a, b, b+sides, a, b+sides, a+sides });
+                    if (j > 0 && j < sides - 1)
+                    {
+                        if (ring == 0) indices.AddRange(new[] { 0, b, a });
+                        if (ring == 3) indices.AddRange(new[] { 3*sides, a, b });
+                    }
+                }
+            }
+            hull = new Mesh { name = "TireHull", vertices = vertices, triangles = indices.ToArray() };
+            hull.RecalculateBounds();
+            AssetDatabase.CreateAsset(hull, path);
+            return hull;
+        }
+
         public static Tire BuildTire()
         {
             var root = (GameObject)PrefabUtility.InstantiatePrefab(Model("Wheel"));
@@ -196,7 +230,7 @@ namespace BoxBoxBox.EditorTools
 
             var tireMesh = root.transform.Find("Tire");
             var mc = tireMesh.gameObject.AddComponent<MeshCollider>();
-            mc.sharedMesh = tireMesh.GetComponent<MeshFilter>().sharedMesh;
+            mc.sharedMesh = TireHull();
             mc.convex = true;
             mc.sharedMaterial = Rubber();
             tire.colliders = new Collider[] { mc };

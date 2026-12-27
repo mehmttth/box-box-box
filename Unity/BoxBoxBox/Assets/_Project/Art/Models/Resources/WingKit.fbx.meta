@@ -3,7 +3,72 @@ guid: 01501942a1c153740bfca28cf1ff8b6f
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_122373
+    second: {fileID: 2100000, guid: 09f505b0dd47b92429cbe933ac380f77, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_2444C6
+    second: {fileID: 2100000, guid: ba69bcfe02446174fb51ccbd37f168a6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lagoon_31546a
+    second: {fileID: 2100000, guid: 4f5aa14a41dcdfc4496c2f60825000e7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lagoon_383446
+    second: {fileID: 2100000, guid: 6683ad54f2dbe96468478a5f3824bdd3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lagoon_668596
+    second: {fileID: 2100000, guid: 94c234d1f620a4142b503c329328cab1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lagoon_Ink
+    second: {fileID: 2100000, guid: 9bc45332bbc7912409194e3b203ea949, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lagoon_bd694b
+    second: {fileID: 2100000, guid: 31cf24d8630b73f42aed9263b1bbf49e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lagoon_e65142
+    second: {fileID: 2100000, guid: 61e4e52a9630a734da57f579156ceb78, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lagoon_ffbd4f
+    second: {fileID: 2100000, guid: 8f0310b649effc54a9b546f9f801b9b5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lagoon_ffe6b3
+    second: {fileID: 2100000, guid: b60889ebc0d35bb42ac46951621541f4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Pit_254784
+    second: {fileID: 2100000, guid: bcc299acbf5fe894f951524322324da8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Pit_fa7222
+    second: {fileID: 2100000, guid: 6697e918d04c4b74595830383df68d97, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_f2f3f1
+    second: {fileID: 2100000, guid: 9c52a7c6b9f225549ad4955e7f8c0b62, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

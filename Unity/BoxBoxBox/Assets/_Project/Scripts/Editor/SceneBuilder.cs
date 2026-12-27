@@ -83,6 +83,7 @@ namespace BoxBoxBox.EditorTools
             // ---------------------------------------------------- lighting
             BuildLighting(markers);
             EnvironmentBuilder.AfterLighting(markers);
+            PitArtImporter.ApplyDecor();
 
             // ---------------------------------------------------- player
             var player = BuildPlayer(poses, out var motor, out var pcam, out var hands, out var camera);

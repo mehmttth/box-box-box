@@ -20,6 +20,8 @@ namespace BoxBoxBox
         internal GarageStation Breaker { get; private set; }
         internal bool Tripped => game.Air.Tripped;
         readonly Image[] signals = new Image[3];
+        readonly Renderer[] lenses = new Renderer[3];
+        MaterialPropertyBlock lensTint;
         float nextRefresh;
         static readonly Color Cream = new(1,.956f,.84f);
         static readonly Color Teal = new(.14f,.82f,.76f);
@@ -78,18 +80,43 @@ namespace BoxBoxBox
             Lower = Sign(Role.LowerRow,"ALT RAF",new(3.18f,1.24f,-4.65f),180,new(.88f,.25f));
             Upper = Sign(Role.UpperRow,"ÜST RAF",new(4.17f,1.24f,-4.65f),180,new(.88f,.25f));
             Salvage = Sign(Role.Recycle,"HASARLI PARÇALAR",new(-1.65f,1.41f,-4.98f),180,new(1.23f,.26f));
-            for (int i = 0; i < recycled.Length; ++i)
-            {
-                var slot = new GameObject("Used tire " + i).AddComponent<RackSlot>();
-                slot.transform.SetParent(transform,false);
-                slot.transform.position = new(-2.12f+i*.37f,.38f,-4.72f);
-                slot.GetComponent<BoxCollider>().enabled = false;
-                recycled[i] = slot;
-            }
+            InstallModels();
             parking[0] = Sign(Role.Sign,"ÖN KRİKO",new(-2.91f,.018f,-2.37f),180,new(.95f,.24f),true);
             parking[1] = Sign(Role.Sign,"ARKA KRİKO",new(-1.75f,.018f,-2.37f),180,new(.95f,.24f),true);
             parking[2] = Sign(Role.Sign,"BİJON",new(-3.80f,.018f,-1.09f),-90,new(.83f,.24f),true);
             parking[3] = Sign(Role.Sign,"YAKIT",new(2.80f,.018f,-3.08f),180,new(.84f,.24f),true);
+        }
+
+        void InstallModels()
+        {
+            lensTint = new MaterialPropertyBlock();
+            // Keep the interactive canvas and prompt on the face of the display.
+            var monitor = PitArt.Place("Stations", "PitMonitor", transform);
+            monitor.rotation = Quaternion.Euler(0, 90, 0);
+            monitor.localScale = new Vector3(1.12f, 1.06f, 1f);
+            monitor.Find("PitMonitor_ScreenArt").gameObject.SetActive(false);
+            var screen = monitor.Find("Telemetry");
+            monitor.position += Monitor.transform.position - screen.position - Vector3.right * .008f;
+
+            var signal = PitArt.Place("Stations", "EntrySignal", transform);
+            signal.position = new Vector3(-5.157f, 1.42f, .085f);
+            string[] names = { "Stop", "Caution", "Go" };
+            for (int i = 0; i < names.Length; ++i)
+                lenses[i] = signal.Find("EntrySignal_" + names[i]).GetComponent<Renderer>();
+
+            // Each cart has two authored axle centres. Keep all four salvage slots.
+            for (int i = 0; i < 2; ++i)
+            {
+                var cart = PitArt.Place("Stations", "UsedTyreBay", transform);
+                cart.position = new Vector3(-2.20f + i * 1.10f, 0, -4.70f);
+                for (int j = 0; j < 2; ++j)
+                {
+                    var slot = cart.Find(j == 0 ? "UsedSlot_A" : "UsedSlot_B")
+                        .gameObject.AddComponent<RackSlot>();
+                    slot.GetComponent<BoxCollider>().enabled = false;
+                    recycled[2*i+j] = slot;
+                }
+            }
         }
 
         internal void Configure(ServicePlan plan)
@@ -187,6 +214,13 @@ namespace BoxBoxBox
             signals[0].color = incoming || outLane || clear ? UIKit.NavySolid : UIKit.Red;
             signals[1].color = incoming || outLane ? entry.Label.color : UIKit.NavySolid;
             signals[2].color = clear ? Teal : UIKit.NavySolid;
+            for (int i = 0; i < lenses.Length; ++i)
+            {
+                Color c = signals[i].color;
+                lensTint.SetColor("_BaseColor", c);
+                lensTint.SetColor("_EmissionColor", c == UIKit.NavySolid ? Color.black : c * .6f);
+                lenses[i].SetPropertyBlock(lensTint);
+            }
             Monitor.Label.text = game.SeriesLabel + "    /    " + entry.Label.text + "\n" +
                 (Plan.NeedsInspection ? "E  •  TEŞHİS ET" : Plan.Summary().Replace("  ·  ","  /  ") + "\n" +
                  $"{Plan.Completed(game.car)} / {Plan.Jobs}     {UIKit.FormatTime(game.PitTime)}");

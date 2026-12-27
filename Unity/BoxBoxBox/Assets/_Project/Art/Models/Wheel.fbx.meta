@@ -7,6 +7,51 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: M_122373
+    second: {fileID: 2100000, guid: 09f505b0dd47b92429cbe933ac380f77, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_2444C6
+    second: {fileID: 2100000, guid: ba69bcfe02446174fb51ccbd37f168a6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lagoon_383446
+    second: {fileID: 2100000, guid: 6683ad54f2dbe96468478a5f3824bdd3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lagoon_514a5b
+    second: {fileID: 2100000, guid: 386c0b476ef46bb4aa0acb991404a159, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lagoon_Ink
+    second: {fileID: 2100000, guid: 9bc45332bbc7912409194e3b203ea949, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lagoon_bd694b
+    second: {fileID: 2100000, guid: 31cf24d8630b73f42aed9263b1bbf49e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lagoon_ffbd4f
+    second: {fileID: 2100000, guid: 8f0310b649effc54a9b546f9f801b9b5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lagoon_ffe6b3
+    second: {fileID: 2100000, guid: b60889ebc0d35bb42ac46951621541f4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Pit_254784
+    second: {fileID: 2100000, guid: bcc299acbf5fe894f951524322324da8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: M_WH_BlackOxide
     second: {fileID: 2100000, guid: 58110c80ff84d624498161dac42e4be1, type: 2}
   - first:

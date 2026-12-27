@@ -38,33 +38,12 @@ namespace BoxBoxBox
                 return null;
             }
 
-            // Keep the imported geometry on the same URP shader as the car.
-            var paint = body.GetComponent<MeshRenderer>().sharedMaterial;
+            // Materials in the imported kit are already mapped to URP Lit.
             MeshRenderer MakePart(string name)
             {
-                var source = kit.transform.Find(name);
-                var part = new GameObject(name);
-                part.AddComponent<MeshFilter>().sharedMesh = source.GetComponent<MeshFilter>().sharedMesh;
-                var renderer = part.AddComponent<MeshRenderer>();
-                var slots = source.GetComponent<MeshRenderer>().sharedMaterials;
-                renderer.sharedMaterials = slots;
-                var block = new MaterialPropertyBlock();
-                for (int i = 0; i < slots.Length; i++)
-                {
-                    var color = slots[i].name switch
-                    {
-                        "Red" => new Color(.93f, .095f, .055f),
-                        "Gold" => new Color(1f, .72f, .04f),
-                        "Ivory" => new Color(1f, .97f, .86f),
-                        "Metal" => new Color(.64f, .70f, .78f),
-                        _ => new Color(.075f, .09f, .13f)
-                    };
-                    slots[i] = paint;
-                    block.SetColor("_BaseColor", color);
-                    renderer.SetPropertyBlock(block, i);
-                }
-                renderer.sharedMaterials = slots;
-                return renderer;
+                var part = Instantiate(kit.transform.Find(name));
+                part.name = name;
+                return part.GetComponent<MeshRenderer>();
             }
 
             var model = MakePart("FuelCan");
