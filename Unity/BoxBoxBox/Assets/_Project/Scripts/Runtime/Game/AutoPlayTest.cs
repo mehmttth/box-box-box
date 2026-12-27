@@ -588,7 +588,8 @@ namespace BoxBoxBox
                 yield return GoToHub(other);
                 yield return AimSmooth(other.transform.position);
                 yield return null;
-                string pr = H.MainPrompt.label;
+                // Missing the approach is a failed check, not a reason to abort the entire run.
+                string pr = H.MainPrompt.label ?? "";
                 Check(!other.CanRemove && pr.Contains(frontFirst ? "ARKA KRİKO" : "ÖN KRİKO"), $"{other.cornerName}: kalkmamis aksta cikarma engellendi ('{pr}')");
                 WheelHub mine = frontFirst ? LF : LR;
                 Check(mine.CanRemove, $"{mine.cornerName}: kalkik aksta cikarilabilir");
