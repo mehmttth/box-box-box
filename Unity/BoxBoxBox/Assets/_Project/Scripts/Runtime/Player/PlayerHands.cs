@@ -310,7 +310,7 @@ namespace BoxBoxBox
                 }
             }
 
-            if (HeldPressure || Gun || HeldFuel || GrabbedJack || (HeldWing && found is not WingSocket)) found = null;
+            if (HeldPressure || Gun || HeldFuel || GrabbedJack || (HeldWing && found is not WingSocket && found is not GarageStation)) found = null;
             if (found is WingSocket && !HandsFree && !HeldWing) found = null;
             // Nor may a stray E take off the wing that was just fitted.
             if (found is WingSocket && !HeldWing && FindCar() && _car.WorkDone) found = null;

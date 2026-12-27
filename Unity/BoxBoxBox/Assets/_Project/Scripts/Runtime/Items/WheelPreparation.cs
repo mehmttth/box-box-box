@@ -18,7 +18,8 @@ namespace BoxBoxBox
             gauge = plan.Has(BayOptions.Gauge);
             pressure = Target + (slot % 3 - 1)*3;
         }
-        bool Hot => !heater || (finish >= 0 && Time.time >= finish);
+        internal bool Cold => heater && finish < 0;
+        internal bool Hot => !heater || (finish >= 0 && Time.time >= finish);
         internal bool Ready => Hot && (!gauge || (measured && pressure == Target));
 
         internal Prompt Prompt()

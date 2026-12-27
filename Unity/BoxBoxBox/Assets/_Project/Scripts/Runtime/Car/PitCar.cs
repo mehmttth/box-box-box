@@ -310,7 +310,7 @@ namespace BoxBoxBox
                 }
                 case CarPhase.Stopped:
                 {
-                    if (Plan != null) Serviced = Plan.Completed(this) == Plan.Jobs;
+                    if (Plan != null) Serviced = !Plan.NeedsInspection && Plan.Completed(this) == Plan.Jobs;
                     else if (WingStop) Serviced = FrontWing && FrontWing.Ready;
                     else if (_front > 0.045f || _rear > 0.045f) Serviced = true;
                     ExitJack = null;

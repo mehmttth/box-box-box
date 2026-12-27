@@ -101,6 +101,24 @@ namespace BoxBoxBox
             s.ResetRound();
             yield return new WaitForSeconds(.35f);
             Check(s.hands.HandsFree && s.rackSlots.All(slot => slot.Tire && !slot.Tire.Preparation.Ready),"restocked cold wheels");
+            plan.Options |= BayOptions.Inspect;
+            menu.StartRun(plan,1);
+            yield return WaitPhase(SessionPhase.Service);
+            Check(car.Plan.NeedsInspection && !car.Serviced,"inspection pending");
+            yield return Aim(new Vector3(-2.35f,0,-3.01f),s.Board.Monitor.transform.position);
+            yield return Click();
+            Check(!car.Plan.NeedsInspection && s.Board.Monitor.Label.text.Contains("LASTİK"),"inspect on real desk");
+            foreach (var control in new[]{s.Board.Lower,s.Board.Upper})
+            {
+                yield return Aim(new Vector3(2.57f,0,-4.02f),control.transform.position);
+                Check(s.hands.Target as GarageStation == control,"access " + control.name);
+                yield return Click();
+            }
+            yield return new WaitForSeconds(3.1f);
+            Check(s.rackSlots.All(slot => slot.Tire.Preparation.Hot),"both rows heated");
+            s.ResetRound();
+            yield return null;
+            Check(car.Plan.NeedsInspection,"R requires a new inspection");
         }
 
         IEnumerator Start()
@@ -149,8 +167,9 @@ namespace BoxBoxBox
             yield return Aim(standing,spot);
             yield return Click();
             Check(!rear.Wing && s.hands.HeldWing && s.hands.HeldWing.Damaged, "remove rear");
-            yield return Aim(new Vector3(3.5f,0,3.22f),new Vector3(3.5f,0,4.32f));
-            yield return Click(true);
+            yield return Aim(new Vector3(-1.64f,0,-3.50f),s.Board.Salvage.transform.position);
+            yield return Click();
+            Check(s.hands.HandsFree,"damaged rear wing separated");
             var spare = rear.Spare;
             p = spare.transform.TransformPoint(new Vector3(.4f,.07f,.09f));
             yield return Aim(p + Vector3.forward * 1.14f,p);
@@ -172,6 +191,7 @@ namespace BoxBoxBox
             yield return TestRack(menu);
             menu.StartRun(null, 0);
             yield return WaitPhase(SessionPhase.Service);
+            Check(!s.Board.gameObject.activeSelf,"garage controls hidden for classic");
             Check(car.Plan == null && car.hubs.All(h => h.Tire.IsWorn) && car.FrontWing.Ready &&
                 car.RearWing.Ready && !car.NeedsFuel && s.JobsDone == 0, "classic reset");
             GameInput.Sim = null;

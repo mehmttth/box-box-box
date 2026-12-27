@@ -4,7 +4,7 @@ using UnityEngine;
 namespace BoxBoxBox
 {
     [System.Flags]
-    internal enum BayOptions { None = 0, Heater = 1, Gauge = 2 }
+    internal enum BayOptions { None = 0, Heater = 1, Gauge = 2, Inspect = 4 }
 
     // Values at pit entry. Drafts in the menu are copied before a run begins.
     internal sealed class ServicePlan
@@ -15,6 +15,8 @@ namespace BoxBoxBox
         internal bool Front, Rear;
         internal BayOptions Options;
         internal bool Has(BayOptions option) => (Options & option) != 0;
+        internal bool Diagnosed;
+        internal bool NeedsInspection => Has(BayOptions.Inspect) && !Diagnosed;
         internal bool PrepareTires => TireCount > 0 && Has(BayOptions.Heater | BayOptions.Gauge);
         internal int Fuel = 100;
         internal bool Refuel => Fuel < FuelLimit;
@@ -74,6 +76,7 @@ namespace BoxBoxBox
 
         internal string Summary()
         {
+            if (NeedsInspection) return "TEŞHİS İÇİN MONİTÖRE GİT";
             var text = new StringBuilder();
             if (TireCount > 0) text.Append(TireCount).Append(" LASTİK");
             void Append(string job)

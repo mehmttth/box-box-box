@@ -51,6 +51,7 @@ namespace BoxBoxBox
         float _timer;
         bool _nextCar;
         ServicePlan _first;
+        internal GarageBoard Board { get; private set; }
         internal int SeriesLength { get; private set; }
         internal int CarNumber { get; private set; }
         internal int JobsDone { get; private set; }
@@ -299,7 +300,7 @@ namespace BoxBoxBox
             CarNumber = 1;
             SeriesTime = 0;
             JobsDone = 0;
-            PrepareBay(_first);
+            PrepareBay(_first?.Copy());
         }
 
         // A drill starts with a stocked rack and one secured wheel per corner.
@@ -345,7 +346,12 @@ namespace BoxBoxBox
 
             _nextCar = false;
             car.ResetAway();
-            if (plan != null) car.ConfigureService(plan);
+            if (plan != null)
+            {
+                car.ConfigureService(plan);
+                if (!Board) Board = GarageBoard.Create(this);
+            }
+            if (Board) Board.Configure(plan);
             Phase = SessionPhase.WaitingForCar;
             // Count the added approach from the circuit as preparation time.
             _timer = Mathf.Max(Mathf.Min(arriveDelay, 0.5f), arriveDelay - car.ApproachLeadTime);

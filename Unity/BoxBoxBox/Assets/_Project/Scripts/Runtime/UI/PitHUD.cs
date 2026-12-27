@@ -142,6 +142,13 @@ namespace BoxBoxBox
                 t.text = (done ? "OK    " : "›      ") + label;
                 t.color = done ? UIKit.Green : UIKit.White;
             }
+            if (plan.NeedsInspection)
+            {
+                Line("MONİTÖR  /  E İLE TEŞHİS", false);
+                _serviceCard.rectTransform.sizeDelta = new Vector2(341,91);
+                for (; row < _work.Length; ++row) _work[row].text = "";
+                return;
+            }
             if (plan.PrepareTires)
             {
                 int ready = 0, required = 0;
@@ -336,6 +343,16 @@ namespace BoxBoxBox
             if (car.Plan != null)
             {
                 var plan = car.Plan;
+                if (plan.NeedsInspection)
+                {
+                    _ctxLabel.text = session.SeriesLabel + "   ·   TEŞHİS";
+                    _ctxFill.fillAmount = 0;
+                    _ctxValue.text = "–";
+                    _countIcon.enabled = false;
+                    _count.text = "MONİTÖR";
+                    _count.color = UIKit.Amber;
+                    return;
+                }
                 int done = plan.Completed(car);
                 _ctxLabel.text = session.SeriesLabel + "   ·   SERVİS";
                 _ctxFill.fillAmount = done / (float)plan.Jobs;
@@ -384,6 +401,11 @@ namespace BoxBoxBox
             var car = session.car;
             bool show = (car.WingStop || car.Plan != null) && !session.Paused && session.Phase != SessionPhase.Results;
             if (!show) { _marker.gameObject.SetActive(false); return; }
+            if (car.Plan != null && car.Plan.NeedsInspection && session.Board)
+            {
+                Mark(session.Board.Monitor.transform.position,"TEŞHİS");
+                return;
+            }
             var front = car.FrontWing;
             var can = car.Fuel;
             if (session.Phase != SessionPhase.Service || car.ExitBlocked) { _marker.gameObject.SetActive(false); return; }
@@ -446,6 +468,12 @@ namespace BoxBoxBox
                     c = UIKit.Grey;
                     label = "SAĞLAM";
                 }
+                if (car.Plan != null && car.Plan.NeedsInspection)
+                {
+                    label = "?";
+                    c = UIKit.Grey;
+                    outline = false;
+                }
                 // a nut being worked pulses towards the ring colour
                 if (h && h.NutProgress > 0.01f) c = Color.Lerp(c, h.GunAction > 0 ? UIKit.Green : UIKit.Orange, 0.5f + 0.5f * Mathf.Sin(Time.time * 18f));
                 _tireBox[i].color = c;
@@ -460,7 +488,7 @@ namespace BoxBoxBox
             string reason = car.ExitReason;
             if (car.Plan != null)
             {
-                _statusFoot.text = reason ?? (car.WorkDone ? "HAZIR" : "GARAJ");
+                _statusFoot.text = car.Plan.NeedsInspection ? "TEŞHİS" : reason ?? (car.WorkDone ? "HAZIR" : "GARAJ");
                 _statusFoot.color = reason == null ? UIKit.Green : UIKit.Orange;
                 return;
             }
