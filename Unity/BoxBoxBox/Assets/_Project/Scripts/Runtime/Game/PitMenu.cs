@@ -207,6 +207,12 @@ namespace BoxBoxBox
         void Rooms()
         {
             Label(new Rect(520,162,655,40),net.InRoom?"ORTAK PİT    /    "+(net.HasPeer?"2/2":"1/2"):"STEAM ARKADAŞLARININ ODALARI",18,Orange);
+            if (!session.ViewingGuestStream)
+            {
+                var rig = session.GetComponent<CoopRig>();
+                if(Button(845,455,330,rig.LongRescue ? "KASK  /  E + 5 SN" : "KASK  /  E + 2 SN",rig.LongRescue))
+                    rig.LongRescue = !rig.LongRescue;
+            }
             if(net.InRoom)
             {
                 Label(new Rect(520,252,645,50),net.HasPeer?"Ekip hazır":"Arkadaşının katılması bekleniyor",23,Color.white);

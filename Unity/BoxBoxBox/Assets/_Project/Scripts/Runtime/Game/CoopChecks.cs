@@ -60,6 +60,57 @@ namespace BoxBoxBox
             Check(Guest != Host && Guest.cam.cam.targetTexture && Guest.motor.Controls.Remote,"guest rig and controller");
         }
 
+        void FacePair()
+        {
+            Host.motor.Teleport(new Vector3(0,.04f,-2.9f),0);
+            Host.cam.SetYawPitch(0,6);
+            Guest.motor.Teleport(new Vector3(0,.04f,-1.45f),180);
+            Guest.cam.SetYawPitch(180,6);
+        }
+
+        IEnumerator Helmet(bool hostWears, bool longWait, int action)
+        {
+            s.ResetRound();
+            var rig = s.GetComponent<CoopRig>();
+            rig.LongRescue = longWait;
+            FacePair();
+            yield return new WaitForSeconds(.35f);
+            var wearer = hostWears ? Host : Guest;
+            var helper = hostWears ? Guest : Host;
+            var wheel = s.rackSlots[0].Tire;
+            int original = wheel.tireRenderer.gameObject.layer;
+            var forward = wearer.transform.forward;
+            wheel.transform.position = wearer.motor.head.position + forward*.55f;
+            wheel.SetFree(-forward*4,Vector3.zero,true,helper.GetComponent<CharacterController>());
+            rig.TryLand(wheel,wearer);
+            yield return new WaitForSeconds(.35f);
+            string tag = (hostWears ? "host" : "guest") + (longWait ? " 5s" : " 2s") + " mode=" + action;
+            Check(wheel.State==TireState.OnHelmet && !wheel.centerLock.gameObject.activeSelf, "land "+tag);
+            wheel.Interact(helper);
+            Check(helper.HandsFree && !wheel.GetInteractPrompt(helper).enabled,"no regular pickup "+tag);
+            if (action==1)
+            {
+                Check(helper.Target is Teammate && helper.PrimaryPrompt.enabled,"E rescue target "+tag);
+                if (helper == Host) sim.interact=true; else Feed(8);
+                yield return null;
+                sim.interact=false;
+                Feed();
+                yield return new WaitForSeconds(.12f);
+            }
+            else if (action==2) link.EndPeer();
+            else
+            {
+                yield return new WaitForSeconds(longWait ? 4.35f : 1.4f);
+                Check(wheel.State==TireState.OnHelmet,"holds until deadline "+tag);
+                yield return new WaitForSeconds(.45f);
+            }
+            Check(wheel && wheel.State==TireState.Free && !wheel.body.isKinematic &&
+                wheel.tireRenderer.gameObject.layer==original && wheel.centerLock.gameObject.activeSelf &&
+                Host.HandsFree && !wheel.transform.parent, "same released wheel "+tag);
+            Check(FindObjectsByType<Tire>().Length == s.rackSlots.Length+4,"stock unchanged "+tag);
+            if (!Guest) yield return Connect();
+        }
+
         IEnumerator Start()
         {
             deadline = Time.realtimeSinceStartup + 65;
@@ -146,6 +197,12 @@ namespace BoxBoxBox
             Check(!gun.IsHeld && Host.HandsFree,"leave returns wrench");
             yield return Connect();
             Check(!hub.NutTight && Guest.HandsFree && Guest.cam.GetComponentsInChildren<PitHUD>().Length==1,"rejoin preserves job, one HUD");
+            yield return Helmet(true,false,0);
+            yield return Helmet(false,true,0);
+            yield return Helmet(true,true,1);
+            yield return Helmet(false,true,1);
+            yield return Helmet(false,true,2);
+            yield return Helmet(true,false,2);
             link.EndPeer();
             GameInput.Sim = null;
             Debug.Log($"[DUO] finished checks={checks} errors={failures}");

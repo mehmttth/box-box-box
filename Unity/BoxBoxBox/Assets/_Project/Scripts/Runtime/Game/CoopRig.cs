@@ -17,6 +17,7 @@ namespace BoxBoxBox
         IMechanicView _hostBody, _guestBody;
         FPSHands _hostGrips, _guestGrips;
         HelmetTire _hostTire, _guestTire;
+        internal bool LongRescue { get; set; }
         Material _suit, _visor, _stripe, _orange, _blue;
 
         void Awake()
@@ -66,6 +67,8 @@ namespace BoxBoxBox
                 _guestBody = new PitSuit(_guest.transform, _blue, HostView, _suit, _visor, _stripe);
                 _hostTire = new HelmetTire(_session.hands, GuestView);
                 _guestTire = new HelmetTire(_guest, HostView);
+                Teammate.Bind(_session.hands, _hostTire);
+                Teammate.Bind(_guest, _guestTire);
                 CoopView.AddHUD(_guest, cam);
             }
             _hostBody.Visible = true;
@@ -74,8 +77,8 @@ namespace BoxBoxBox
         internal void TryLand(Tire tire, PlayerHands receiver)
         {
             if (!_session.Guest) return;
-            if (receiver == _guest) _guestTire.TryLand(tire);
-            else if (receiver == _session.hands) _hostTire.TryLand(tire);
+            if (receiver == _guest) _guestTire.TryLand(tire,LongRescue);
+            else if (receiver == _session.hands) _hostTire.TryLand(tire,LongRescue);
         }
 
         internal void Respawn()

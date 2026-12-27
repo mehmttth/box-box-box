@@ -12,7 +12,8 @@ namespace BoxBoxBox
         Transform _rim;
         Vector3 _from;
         Quaternion _rotation;
-        float _started;
+        float _started, _duration;
+        internal bool Occupied => _wheel;
         int _oldLayer;
 
         internal HelmetTire(PlayerHands wearer, int layer)
@@ -21,9 +22,9 @@ namespace BoxBoxBox
             _layer = layer;
         }
 
-        internal void TryLand(Tire tire)
+        internal void TryLand(Tire tire, bool longWait)
         {
-            if (_wheel) return;
+            if (_wheel || !tire || tire.State != TireState.Free) return;
             var head = _wearer.motor.head.position;
             var offset = tire.body.position - head;
             if (offset.y < -.44f || offset.y > .48f || offset.x * offset.x + offset.z * offset.z > .76f * .76f) return;
@@ -34,6 +35,7 @@ namespace BoxBoxBox
 
             _wheel = tire;
             _started = Time.time;
+            _duration = longWait ? 5f : 2.04f;
             _from = tire.transform.position - head;
             _rotation = tire.transform.rotation;
             tire.LandOnHelmet();
@@ -54,7 +56,7 @@ namespace BoxBoxBox
             float age = Time.time - _started;
             float land = Mathf.Clamp01(age / .26f);
             float bounce = Mathf.Max(0f, age - .26f);
-            float pop = Mathf.SmoothStep(0, 1, (age - 1.72f) / .32f);
+            float pop = Mathf.SmoothStep(0, 1, (age - (_duration - .32f)) / .32f);
             float spring = Mathf.Exp(-4f * bounce);
             float height = -.295f + Mathf.Sin(land * Mathf.PI) * .55f
                 + Mathf.Abs(Mathf.Sin(bounce * 16f)) * .18f * spring + pop * .755f;
@@ -64,7 +66,7 @@ namespace BoxBoxBox
             float roll = Mathf.Sin(bounce * 22f) * (3f + spring * 17f) + pop * 26f;
             var rotation = body.rotation * Quaternion.Euler(Mathf.Sin(age * 13f) * 6f, age * 92f, 90f + roll);
             _wheel.transform.SetPositionAndRotation(position, Quaternion.Slerp(_rotation, rotation, land));
-            if (age >= 2.04f) Release();
+            if (age >= _duration) Release();
         }
 
         internal void Release()

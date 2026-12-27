@@ -277,6 +277,9 @@ namespace BoxBoxBox
             if (found == null && Physics.SphereCast(origin, 0.04f, dir, out var hit, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
                 found = hit.collider.GetComponentInParent<IInteractable>();
 
+            if (found == null && HandsFree)
+                found = Teammate.Aim(this,origin,dir,reach);
+
             // hysteresis: a target that slips off the crosshair for a moment (edges,
             // thin parts, bob) is kept briefly so prompts and outlines don't flicker
             if (found != null) { _lastFound = found; _lastFoundTime = Time.time; }
