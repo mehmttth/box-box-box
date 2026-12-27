@@ -199,6 +199,165 @@ namespace BoxBoxBox
             Destroy(rt);
         }
 
+        IEnumerator Wing(WingSocket socket)
+        {
+            bool front = socket == car.FrontWing;
+            var spot = socket.transform.TransformPoint(new Vector3(.44f,front ? -.055f : .19f,front ? .125f : -.11f));
+            var feet = spot + socket.transform.forward * (front ? 1.02f : -1.02f);
+            yield return Aim(feet,spot);
+            yield return Click();
+            Check(!socket.Wing && s.hands.HeldWing && s.hands.HeldWing.Damaged,"take damaged " + socket.End);
+            yield return Aim(new Vector3(-1.64f,0,-3.50f),s.Board.Salvage.transform.position);
+            yield return Click();
+            Check(s.hands.HandsFree,"sort damaged " + socket.End);
+            var spare = socket.Spare;
+            var target = spare.transform.TransformPoint(front ? new Vector3(.37f,-.06f,.145f) : new Vector3(.4f,.07f,.09f));
+            yield return Aim(target + Vector3.forward * 1.14f,target);
+            yield return Click();
+            Check(s.hands.HeldWing == spare,"retrieve " + socket.End);
+            yield return Aim(feet,spot);
+            yield return Click();
+            Check(socket.Ready && socket.Wing == spare,"install " + socket.End);
+        }
+
+        IEnumerator Jack(JackPoint point, bool raise)
+        {
+            var j = s.jacks[point.axle == Axle.Front ? 0 : 1];
+            var forward = point.DockForward;
+            if (raise)
+            {
+                var approach = point.transform.position + .10f * Vector3.Cross(Vector3.up,forward);
+                var rotation = Quaternion.LookRotation(-forward,Vector3.up) * Quaternion.Euler(0,4,0);
+                var start = approach - forward*1.25f - rotation*j.transform.InverseTransformPoint(j.saddle.position);
+                start.y = .012f;
+                j.ResetTo(start,rotation);
+                var feet = approach - forward*3.1f;
+                yield return Aim(feet,feet + forward*2 + Vector3.up*.6f);
+                s.hands.GrabJack(j);
+                yield return new WaitForSeconds(.4f);
+                input.move = Vector2.up*.5f;
+                float end = Time.time + 2f;
+                while (!j.DockedAt && Time.time < end) yield return null;
+                input.move = Vector2.zero;
+                yield return new WaitForSeconds(.35f);
+                input.use = true;
+                yield return new WaitForSeconds(1.95f);
+                input.use = false;
+                Check(j.DockedAt == point && j.Lift01 >= .99f,"dock and raise " + point.axle);
+                s.hands.ReleaseJack();
+            }
+            else
+            {
+                yield return Aim(j.GripPoint-forward*.6f,j.GripPoint);
+                s.hands.GrabJack(j);
+                yield return new WaitForSeconds(.2f);
+                input.use = true;
+                yield return new WaitForSeconds(.08f);
+                input.use = false;
+                yield return new WaitForSeconds(1.15f);
+                input.move = Vector2.down*.75f;
+                yield return new WaitForSeconds(.68f);
+                input.move = Vector2.zero;
+                Check(!j.DockedAt && !point.Docked && j.Down,"lower " + point.axle);
+                s.hands.ReleaseJack();
+                j.ResetTo(new Vector3(point.axle == Axle.Front ? -3f : 3f,.02f,-1),Quaternion.identity);
+            }
+        }
+
+        IEnumerator Nut(WheelHub hub, bool tighten)
+        {
+            yield return Aim(hub.transform.position - hub.transform.right*.7f,hub.NutPosition);
+            s.hands.TakeGun(s.gun);
+            yield return new WaitForSeconds(.5f);
+            input.use = true;
+            yield return new WaitForSeconds(1.68f);
+            input.use = false;
+            yield return new WaitForSeconds(.45f);
+            Check(hub.NutTight == tighten,hub.cornerName + (tighten ? " tight" : " loose"));
+            s.hands.ClearHands();
+            s.gun.transform.position = s.gun.body.position = new Vector3(3f,.3f,-2f);
+        }
+
+        IEnumerator Wheel(WheelHub hub)
+        {
+            yield return Nut(hub,false);
+            var feet = hub.transform.position - hub.transform.right*.70f;
+            yield return Aim(feet,hub.transform.position);
+            yield return Click();
+            Check(s.hands.TireCount == 1 && !hub.Tire,"remove " + hub.cornerName);
+            yield return Aim(new Vector3(-1.64f,0,-3.50f),s.Board.Salvage.transform.position);
+            yield return Click();
+            Check(s.hands.HandsFree,"sort worn " + hub.cornerName);
+            var slot = s.rackSlots.Where(r => r.Tire).OrderByDescending(r => r.transform.position.y).First();
+            var wheel = slot.Tire;
+            yield return Aim(slot.transform.position-Vector3.right*1.05f,slot.transform.position);
+            if (wheel.Preparation != null && wheel.Preparation.Cold)
+            {
+                yield return Click();
+                yield return new WaitForSeconds(3.1f);
+            }
+            if (wheel.Preparation != null && !wheel.Preparation.Ready) yield return Click();
+            if (wheel.Preparation != null && !wheel.Preparation.Ready) yield return Click();
+            yield return Click();
+            Check(s.hands.stack.Top == wheel,"fresh wheel pickup");
+            yield return Aim(feet,hub.transform.position);
+            yield return Click();
+            Check(hub.Tire == wheel && !hub.Fitting,"mount " + hub.cornerName);
+            yield return Nut(hub,true);
+            Check(hub.GunAction == 0,"completed hub locked");
+        }
+
+        IEnumerator TestSeries(PitMenu menu)
+        {
+            Random.InitState(3721);
+            var first = new ServicePlan { Front = true, Fuel = 20, Options = BayOptions.Heater | BayOptions.Gauge };
+            first.Wear[1] = 100;
+            first.Wear[2] = 80;
+            menu.StartRun(first,3);
+            int total = 0;
+            float seconds = 0;
+            for (int n=1; n<=3; n++)
+            {
+                yield return WaitPhase(SessionPhase.Service);
+                var jobs = car.Plan;
+                Debug.Log("[NIGHT] order " + n + " " + jobs.Summary());
+                Check(s.CarNumber == n && s.hands.HandsFree && s.rackSlots.All(slot => slot.Tire),"stock and next car " + n);
+                if (jobs.Front) yield return Wing(car.FrontWing);
+                if (jobs.Rear) yield return Wing(car.RearWing);
+                if (jobs.Refuel)
+                {
+                    var can = car.Fuel;
+                    var pos = can.transform.position;
+                    yield return Aim(pos+Vector3.forward*1.1f,pos+Vector3.up*.25f);
+                    yield return Click();
+                    yield return Aim(can.Inlet.position+Vector3.back*1.05f,can.Inlet.position);
+                    input.use = true;
+                    yield return new WaitForSeconds(5.2f);
+                    input.use = false;
+                    yield return new WaitForSeconds(.42f);
+                    Check(can.Full && !can.Connected, "complete fuel");
+                    yield return Aim(new Vector3(0,0,-2.4f),new Vector3(.12f,0,-1.2f));
+                    if (s.hands.HeldFuel) yield return Click();
+                    Check(s.hands.HandsFree,"set can down");
+                }
+                bool front = jobs.Replace(0) || jobs.Replace(1);
+                bool rear = jobs.Replace(2) || jobs.Replace(3);
+                if (front) yield return Jack(car.frontPoint,true);
+                if (rear) yield return Jack(car.rearPoint,true);
+                for (int i=0; i<4; i++)
+                    if (jobs.Replace(i)) yield return Wheel(car.hubs[i]);
+                if (front) yield return Jack(car.frontPoint,false);
+                if (rear) yield return Jack(car.rearPoint,false);
+                yield return Aim(new Vector3(0,0,-2.8f),car.boxPosition);
+                yield return WaitPhase(SessionPhase.Results);
+                total += jobs.Jobs;
+                seconds += s.PitTime;
+                Check(s.JobsDone == total && Mathf.Abs(s.SeriesTime-seconds) < .01f && s.AnotherCar == (n < 3),
+                    $"series {n} totals jobs={s.JobsDone}/{total}, elapsed={s.SeriesTime:F2}/{seconds:F2}");
+                if (s.Phase != SessionPhase.Results) yield break;
+            }
+        }
+
         IEnumerator Start()
         {
             deadline = Time.realtimeSinceStartup + 95f;
@@ -268,6 +427,7 @@ namespace BoxBoxBox
                 !car.hubs[0].Tire.IsWorn && !car.FrontWing.Ready && !car.RearWing.Ready, "combined damage and boundaries");
             yield return TestRack(menu);
             yield return TestAir(menu);
+            yield return TestSeries(menu);
             menu.StartRun(null, 0);
             yield return WaitPhase(SessionPhase.Service);
             Check(!s.Board.gameObject.activeSelf && !s.Air.Active && !s.Air.Shared,"garage controls hidden for classic");
