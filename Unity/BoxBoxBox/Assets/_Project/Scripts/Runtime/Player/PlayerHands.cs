@@ -222,7 +222,11 @@ namespace BoxBoxBox
             float mul = stack.SpeedMultiplier;
             if (GrabbedJack) mul *= GrabbedJack.Locked ? 0.6f : 0.82f;
             if (Gun) mul *= 0.95f;
-            if (HeldWing) mul *= .95f;
+            if (HeldWing)
+            {
+                var teammate = GetComponent<Teammate>();
+                mul *= teammate && teammate.Assistant ? 1.12f : .95f;
+            }
             if (HeldFuel) mul *= .91f;
             motor.SpeedMultiplier = mul;
             motor.AllowJump = !GrabbedJack && _gunEngage <= 0f;
@@ -277,8 +281,11 @@ namespace BoxBoxBox
             if (found == null && Physics.SphereCast(origin, 0.04f, dir, out var hit, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
                 found = hit.collider.GetComponentInParent<IInteractable>();
 
-            if (found == null && HandsFree)
-                found = Teammate.Aim(this,origin,dir,reach);
+            if (HandsFree && !(found is Tire airborne && airborne.IsAirborne))
+            {
+                var partner = Teammate.Aim(this,origin,dir,reach);
+                if (partner && partner.GetInteractPrompt(this).enabled) found = partner;
+            }
 
             // hysteresis: a target that slips off the crosshair for a moment (edges,
             // thin parts, bob) is kept briefly so prompts and outlines don't flicker

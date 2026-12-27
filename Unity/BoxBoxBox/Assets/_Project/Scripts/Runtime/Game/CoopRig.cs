@@ -83,6 +83,8 @@ namespace BoxBoxBox
 
         internal void Respawn()
         {
+            _session.hands.GetComponent<Teammate>()?.Clear();
+            _guest.GetComponent<Teammate>()?.Clear();
             _hostTire?.Release();
             _guestTire?.Release();
             _input.Flush();
@@ -106,6 +108,8 @@ namespace BoxBoxBox
         public void Disconnect()
         {
             if (!_session || !_session.Guest) return;
+            _session.hands.GetComponent<Teammate>().Clear();
+            _guest.GetComponent<Teammate>().Clear();
             _hostTire.Release();
             _guestTire.Release();
             _guest.LeavePit();

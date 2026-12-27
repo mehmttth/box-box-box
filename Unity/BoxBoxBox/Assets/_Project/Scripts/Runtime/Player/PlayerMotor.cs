@@ -40,6 +40,14 @@ namespace BoxBoxBox
         internal GameInput Controls => _input ? _input : GameInput.I;
         GameInput _input;
         public Vector3 PressureRecoil { get; set; }
+        float fallenUntil;
+        Vector3 shove;
+        internal bool Fallen => Time.time < fallenUntil;
+        internal void Recover() { fallenUntil = _slipEnd = 0; shove = Vector3.zero; }
+        internal void Nudge(Vector3 direction, float speed)
+        {
+            shove = Vector3.ProjectOnPlane(direction,Vector3.up).normalized * speed;
+        }
         public bool IsSlipping => Time.time < _slipEnd;
         float _slipEnd, _nextImpact;
         PlayerCamera _camera;
@@ -80,6 +88,7 @@ namespace BoxBoxBox
         {
             if (IsSlipping) return;
             _slipEnd = Time.time + .6f;
+            if (PitStopSession.I && PitStopSession.I.Guest) fallenUntil = Time.time + 2.1f;
             // Slide in the direction of travel, even if the player turns mid-skid.
             _planar = Vector3.ProjectOnPlane(Velocity, Vector3.up);
             if (_camera) _camera.AddKick(new Vector3(-1f, 0, 2.5f));
@@ -92,7 +101,8 @@ namespace BoxBoxBox
             _cc.enabled = true;
             _planar = Vector3.zero; _vy = 0; Velocity = Vector3.zero; _lastVel = Vector3.zero;
             _lastYaw = yaw;
-            _slipEnd = _nextImpact = 0f;
+            Recover();
+            _nextImpact = 0f;
             PressureRecoil = Vector3.zero;
             _eye = standEye;
             LocalAcceleration = Vector3.zero;
@@ -113,7 +123,7 @@ namespace BoxBoxBox
             Vector2 move = input ? input.Move : Vector2.zero;
 
             // crouch
-            bool wantCrouch = input && input.Crouch;
+            bool wantCrouch = Fallen || (input && input.Crouch);
             if (!wantCrouch && IsCrouching && Physics.SphereCast(transform.position + Vector3.up * (crouchHeight - 0.3f), 0.3f, Vector3.up, out _, standHeight - crouchHeight + 0.05f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 wantCrouch = true; // no room to stand
             IsCrouching = wantCrouch || GunCrouch > 0f;
@@ -126,6 +136,7 @@ namespace BoxBoxBox
             // planar movement
             IsSprinting = AllowSprint && !IsCrouching && input && input.Sprint && move.y > 0.1f;
             float speed = (IsCrouching ? crouchSpeed : IsSprinting ? sprintSpeed : walkSpeed) * SpeedMultiplier;
+            if (Fallen) move *= .13f;
             Vector3 wish = (transform.right * move.x + transform.forward * move.y) * speed;
             float accel = _cc.isGrounded ? (wish.sqrMagnitude > 0.01f ? acceleration : deceleration) : airAcceleration;
             if (IsSlipping) accel *= Mathf.Lerp(1f, .04f, Mathf.Clamp01((_slipEnd - Time.time) / .2f));
@@ -141,7 +152,8 @@ namespace BoxBoxBox
             }
             else _vy -= gravity * dt;
 
-            Vector3 delta = (_planar + PressureRecoil + Vector3.up * _vy) * dt;
+            Vector3 delta = (_planar + shove + PressureRecoil + Vector3.up * _vy) * dt;
+            shove *= Mathf.Exp(-7f*dt);
             if (TetherCenter.HasValue)
             {
                 Vector3 next = transform.position + delta;

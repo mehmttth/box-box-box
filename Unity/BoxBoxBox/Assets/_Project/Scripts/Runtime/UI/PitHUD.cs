@@ -90,6 +90,17 @@ namespace BoxBoxBox
 
         void Awake() => Build();
 
+        RectTransform foam;
+        void BuildFoam()
+        {
+            foam = UIKit.Rect("Visor foam",_root,new(.5f,.5f),new(.5f,.5f),Vector2.zero,Vector2.zero);
+            for (int i=0; i<11; i++)
+                UIKit.Panel("Splash",foam,Vector2.zero,Vector2.zero,
+                    new((i%2==0 ? -1 : 1)*(265+i*43),Mathf.Sin(i*7.1f)*275),
+                    Vector2.one*(150+i*19),new Color(.88f,.97f,1,.66f),UIKit.Dot);
+            foam.gameObject.SetActive(false);
+        }
+
         void Build()
         {
             var go = new GameObject("HUD Canvas", typeof(Canvas), typeof(CanvasScaler));
@@ -103,6 +114,7 @@ namespace BoxBoxBox
             scaler.matchWidthOrHeight = 0.5f;
             _root = (RectTransform)go.transform;
 
+            BuildFoam();
             BuildServiceCard();
             BuildTimer();
             BuildStatus();
@@ -518,8 +530,13 @@ namespace BoxBoxBox
         void UpdateFeedback()
         {
             var gun = hands.Gun;
+            var buddy = hands.GetComponent<Teammate>();
+            foam.gameObject.SetActive(buddy && buddy.Foamy);
             string message = session.ActionNotice;
             if (hands.motor.IsSlipping) message = "YAĞDA KAYDIN · YAVAŞLA";
+            else if (hands.motor.Fallen) message = "DÜŞTÜN · ARKADAŞIN E İLE KALDIRABİLİR";
+            else if (hands.HeldPressure && hands.HeldPressure.Tangled) message = "HORTUM DOLAŞTI · DESTEK İSTE";
+            else if (buddy && (buddy.Assistant || buddy.Supporting)) message = "KANAT DESTEĞİ · YAKIN KAL";
             else if (session.Air.Tripped) message = gun ? "TABANCAYI BIRAK  /  SİGORTAYI AÇ" : "KOMPRESÖRDE SİGORTAYI AÇ";
             else if (gun && session.Air.Shared && session.Air.Pressure < .95f) message = $"ORTAK HAVA · %{Mathf.RoundToInt(session.Air.Pressure*100)}";
             else if (gun && gun.Overheated) message = $"TABANCA SOĞUYOR · {gun.CooldownSeconds:0.0} sn";

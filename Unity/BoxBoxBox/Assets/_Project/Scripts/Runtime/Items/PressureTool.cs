@@ -52,6 +52,7 @@ namespace BoxBoxBox
             Highlight.Set(false);
             _start = _eye.InverseTransformPoint(transform.position);
             _startRotation = Quaternion.Inverse(_eye.rotation) * transform.rotation;
+            Untangle();
             _lift = _kick = _nextClean = 0f;
         }
 
@@ -72,10 +73,24 @@ namespace BoxBoxBox
             rightNormal = -transform.right;
         }
 
+        float continuous, tangledUntil;
+        internal bool Tangled => Time.time < tangledUntil;
+        internal void Untangle() { continuous = tangledUntil = 0; }
+
         internal void Tick(bool held, float dt)
         {
             _lift = Mathf.Min(1f, _lift + dt / .26f);
-            bool firing = held && _lift >= 1f;
+            bool duo = PitStopSession.I && PitStopSession.I.Guest;
+            if (!duo) Untangle();
+            bool firing = held && _lift >= 1f && !Tangled;
+            continuous = firing && duo ? continuous + dt : 0;
+            if (continuous > 4f)
+            {
+                tangledUntil = Time.time + 2f;
+                continuous = 0;
+                firing = false;
+                PitStopSession.I.Feedback("HORTUM DOLAŞTI");
+            }
             if (firing && !Spraying)
             {
                 _owner.cam.AddKick(new Vector3(IsFoam ? -1.65f : -.7f, 0f, .25f));
@@ -102,6 +117,8 @@ namespace BoxBoxBox
             if (!Spraying) return;
 
             // Use the reticle for gameplay but draw the jet from the actual muzzle.
+            var partner = Teammate.Aim(_owner,_eye.position,_eye.forward,Range);
+            if (partner) partner.Spray(_eye.forward,IsFoam);
             bool hit = Physics.Raycast(_eye.position, _eye.forward, out var contact, Range,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             Vector3 end = hit ? contact.point : _eye.position + _eye.forward * Range;

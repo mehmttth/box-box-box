@@ -26,6 +26,17 @@ namespace BoxBoxBox
             Left = new Pose(arms.gripL.position, arms.gripL.rotation);
             Right = new Pose(arms.gripR.position, arms.gripR.rotation);
             Free = hands.HandsFree && !hands.Placement;
+            var teammate = hands.GetComponent<Teammate>();
+            if (Free && teammate && teammate.Supporting && teammate.Supporting.HeldWing)
+            {
+                var wing = teammate.Supporting.HeldWing.transform;
+                Vector3 point = wing.position + wing.right * Mathf.Sign(Vector3.Dot(wing.right, Root.position-wing.position)) * .62f;
+                var shoulder = Head.position - Vector3.up * .27f;
+                point = shoulder + Vector3.ClampMagnitude(point - shoulder,.63f);
+                Left = new Pose(point-Root.right*.11f,wing.rotation);
+                Right = new Pose(point+Root.right*.11f,wing.rotation);
+                Free = false;
+            }
             Velocity = m.Velocity;
             StepPhase = m.StepPhase;
             EyeHeight = m.EyeHeight;

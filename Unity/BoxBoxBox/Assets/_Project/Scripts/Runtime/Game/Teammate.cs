@@ -8,6 +8,38 @@ namespace BoxBoxBox
     {
         PlayerHands wearer;
         HelmetTire helmet;
+        float nextPush, foamUntil, nextSpray;
+        internal bool Foamy => Time.time < foamUntil;
+        internal PlayerHands Supporting { get; private set; }
+        internal Teammate Assistant { get; private set; }
+        internal void Clear()
+        {
+            foamUntil = nextPush = nextSpray = 0;
+            Unlink();
+            if (Assistant) Assistant.Unlink();
+            wearer.motor.Recover();
+        }
+
+        void Unlink()
+        {
+            if (Supporting) Supporting.GetComponent<Teammate>().Assistant = null;
+            Supporting = null;
+        }
+
+        void Update()
+        {
+            if (!Supporting) return;
+            if (!Supporting.HeldWing || !wearer.HandsFree || wearer.motor.Fallen ||
+                Vector3.Distance(wearer.transform.position,Supporting.transform.position) > 2.3f) Unlink();
+        }
+
+        internal void Spray(Vector3 direction, bool foam)
+        {
+            if (Time.time < nextSpray) return;
+            nextSpray = Time.time + .65f;
+            if (foam) foamUntil = Time.time + 1.2f;
+            else wearer.motor.Nudge(direction,4.8f);
+        }
         internal static void Bind(PlayerHands owner, HelmetTire tire)
         {
             var target = owner.gameObject.AddComponent<Teammate>();
@@ -42,6 +74,14 @@ namespace BoxBoxBox
         {
             if (!Partner(helper) || !helper.HandsFree) return Prompt.None;
             if (helmet.Occupied) return new Prompt("E","KASKTAKİ LASTİĞİ ÇIKAR");
+            if (wearer.motor.Fallen) return new Prompt("E","ARKADAŞINI KALDIR");
+            if (wearer.Gun && wearer.Gun.Overheated) return new Prompt("E","TABANCAYI KURTAR");
+            if (wearer.HeldPressure && wearer.HeldPressure.Tangled) return new Prompt("E","HORTUMU AÇ");
+            if (wearer.HeldWing && !wearer.HeldWing.Moving)
+                return new Prompt("E", Assistant ? "DESTEĞİ BIRAK" : "KANADA DESTEK OL");
+            if (wearer.GrabbedJack && !wearer.GrabbedJack.DockedAt && Time.time >= nextPush)
+                return new Prompt("E","KRİKOYU İT");
+            if (wearer.HandsFree && Time.time >= nextPush) return new Prompt("E","HAFİFÇE İT");
             return Prompt.None;
         }
 
@@ -52,6 +92,23 @@ namespace BoxBoxBox
             {
                 helmet.Release();
                 PitStopSession.I.Feedback("KASK KURTARILDI");
+            }
+            else if (wearer.motor.Fallen) wearer.motor.Recover();
+            else if (wearer.Gun && wearer.Gun.Overheated) wearer.Gun.ResetHeat();
+            else if (wearer.HeldPressure && wearer.HeldPressure.Tangled) wearer.HeldPressure.Untangle();
+            else if (wearer.HeldWing)
+            {
+                if (Assistant) Assistant.Unlink();
+                else
+                {
+                    Assistant = helper.GetComponent<Teammate>();
+                    Assistant.Supporting = wearer;
+                }
+            }
+            else
+            {
+                nextPush = Time.time + 1.35f;
+                wearer.motor.Nudge(wearer.transform.position-helper.transform.position,wearer.GrabbedJack ? 4f : 3f);
             }
         }
     }

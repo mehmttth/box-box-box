@@ -111,6 +111,88 @@ namespace BoxBoxBox
             if (!Guest) yield return Connect();
         }
 
+        IEnumerator Help()
+        {
+            sim.interact = true;
+            yield return null;
+            sim.interact = false;
+            yield return new WaitForSeconds(.24f);
+        }
+
+        IEnumerator PartnerActions()
+        {
+            s.ResetRound();
+            FacePair();
+            yield return new WaitForSeconds(.32f);
+            var other = Guest.GetComponent<Teammate>();
+            var before = Guest.transform.position;
+            yield return Help();
+            Check((before-Guest.transform.position).magnitude > .1f,"nudge through controller");
+            FacePair();
+            Guest.motor.SlipOnOil();
+            yield return new WaitForSeconds(.55f);
+            Check(Guest.motor.Fallen,"co-op stumble");
+            var aim = Guest.motor.head.position - Host.motor.head.position;
+            Host.cam.SetYawPitch(0,-Mathf.Atan2(aim.y,aim.z)*Mathf.Rad2Deg+6);
+            yield return new WaitForSeconds(.24f);
+            Check(Host.Target as Teammate == other && Host.PrimaryPrompt.enabled,"assist aim " + Host.PrimaryPrompt.label);
+            yield return Help();
+            Check(!Guest.motor.Fallen,"E assists before timeout");
+            Guest.motor.SlipOnOil();
+            yield return new WaitForSeconds(2.25f);
+            Check(!Guest.motor.Fallen,"stumble timeout");
+
+            FacePair();
+            var tools = FindObjectsByType<PressureTool>();
+            var foam = tools.First(t => t.IsFoam);
+            foam.Interact(Host);
+            sim.use = true;
+            yield return new WaitForSeconds(.75f);
+            Check(foam.Spraying && other.Foamy,"foam hit");
+            yield return new WaitForSeconds(3.78f);
+            sim.use = false;
+            Check(foam.Tangled,"sustained spray tangles hose");
+            FacePair(); // move back into reach after the nozzle's recoil
+            yield return new WaitForSeconds(.27f);
+            Check(Guest.Target is Teammate && Guest.PrimaryPrompt.enabled,"hose aim " + Guest.PrimaryPrompt.label);
+            Feed(8);
+            yield return null;
+            Feed();
+            yield return new WaitForSeconds(.23f);
+            Check(!foam.Tangled,"other player frees hose");
+            Host.ClearHands();
+            yield return new WaitForSeconds(1.32f);
+            Check(!other.Foamy,"visor clears");
+            FacePair();
+            yield return new WaitForSeconds(.29f);
+            tools.First(t => !t.IsFoam).Interact(Host);
+            before = Guest.transform.position;
+            sim.use = true;
+            yield return new WaitForSeconds(.86f);
+            sim.use = false;
+            Check((Guest.transform.position-before).magnitude > .15f,"air pushes partner");
+            Host.ClearHands();
+            FacePair();
+            Guest.TakeWing(s.car.FrontWing.Spare);
+            yield return new WaitForSeconds(.55f);
+            yield return Help();
+            Check(other.Assistant && Host.GetComponent<Teammate>().Supporting==Guest && Guest.HeldWing,"E wing support, one owner");
+            Host.motor.Teleport(new Vector3(0,.04f,-4.4f),0);
+            yield return new WaitForSeconds(.23f);
+            Check(!other.Assistant && Guest.HeldWing,"wing support breaks by distance");
+            s.ResetRound();
+            FacePair();
+            Guest.TakeGun(s.gun);
+            yield return new WaitForSeconds(.5f);
+            // Inject just the overheat stimulus, then exercise the normal E rescue.
+            typeof(WheelGun).GetProperty("Heat").SetValue(s.gun,1f);
+            typeof(WheelGun).GetProperty("Overheated").SetValue(s.gun,true);
+            yield return new WaitForSeconds(.13f);
+            yield return Help();
+            Check(!s.gun.Overheated && Guest.Gun == s.gun,"E clears jam without transferring ownership");
+            s.ResetRound();
+        }
+
         IEnumerator Start()
         {
             deadline = Time.realtimeSinceStartup + 65;
@@ -197,6 +279,7 @@ namespace BoxBoxBox
             Check(!gun.IsHeld && Host.HandsFree,"leave returns wrench");
             yield return Connect();
             Check(!hub.NutTight && Guest.HandsFree && Guest.cam.GetComponentsInChildren<PitHUD>().Length==1,"rejoin preserves job, one HUD");
+            yield return PartnerActions();
             yield return Helmet(true,false,0);
             yield return Helmet(false,true,0);
             yield return Helmet(true,true,1);
