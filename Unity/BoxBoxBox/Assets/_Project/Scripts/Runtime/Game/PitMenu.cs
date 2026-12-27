@@ -66,6 +66,7 @@ namespace BoxBoxBox
             if(!net.InRoom && connected) { connected=false; Open(); }
             if(!GameInput.I.PauseDown) return;
             if(!visible) Open();
+            else if(tab==4) tab=3;
             else if(tab!=0) tab=0;
             else if(playing) Play();
         }
@@ -128,6 +129,7 @@ namespace BoxBoxBox
             Fill(new Rect(480,86,730,540),Dark);
             Fill(new Rect(480,86,730,5),Orange);
             if(tab==3) { Garage(); return; }
+            if(tab==4) { Equipment(); return; }
             Label(new Rect(515,110,650,52),tab==1?"MULTIPLAYER":"AYARLAR",36,Color.white,true);
             if(tab==1) Rooms();
             else
@@ -151,6 +153,24 @@ namespace BoxBoxBox
             session.StartPractice(selected, length);
         }
 
+        void Equipment()
+        {
+            Label(new Rect(512,100,650,46),"GARAJ AYARLARI",32,Color.white,true);
+            Label(new Rect(518,151,655,34),"Seçtiğin ayarlar tüm seri boyunca geçerli.",18,Pale);
+            void Toggle(int i, BayOptions option, string label, string hint)
+            {
+                int y = 191 + i*63;
+                bool on = draft.Has(option);
+                if(Button(518,y,278,label + (on ? "    AÇIK" : "    KAPALI"),on))
+                    draft.Options ^= option;
+                Label(new Rect(810,y,380,52),hint,17,Pale);
+            }
+            Toggle(0,BayOptions.Heater,"ISITICI","Raftaki yeni lastiği E ile ısıt.");
+            Toggle(1,BayOptions.Gauge,"BASINÇ","Rafta E ile ölç, gerekirse ayarla.");
+            if(Button(518,537,324,"ARAÇ DURUMUNA DÖN",true)) tab=3;
+            if(Button(852,537,324,"HEPSİNİ KAPAT")) draft.Options=BayOptions.None;
+        }
+
         void Garage()
         {
             Label(new Rect(512,100,370,46),"ARAÇ DURUMU",32,Color.white,true);
@@ -172,7 +192,8 @@ namespace BoxBoxBox
             if(Button(852,377,324,series==1?"TEK ARAÇ":series==3?"3 ARAÇ":"SONSUZ"))
                 series=series==1?3:series==3?0:1;
             Label(new Rect(518,437,655,36),draft.Jobs==0?"En az bir servis ihtiyacı seç.":draft.Summary(),20,Orange);
-            Label(new Rect(518,475,655,35),series==1?"R ile aynı aracı tekrar dene.":"İlk araç senin seçimin. Sonrakiler karışık gelir.",18,Pale);
+            if(Button(518,476,324,"GARAJ AYARLARI",draft.Options != BayOptions.None)) tab=4;
+            Label(new Rect(860,476,320,52),series==1?"R ile tekrar dene.":"Sonraki araçlar karışık gelir.",18,Pale);
             GUI.enabled=!net.Busy && draft.Jobs>0;
             if(Button(518,537,324,"ANTRENMANI BAŞLAT",true)) StartRun(draft,series);
             GUI.enabled=!net.Busy;

@@ -3,6 +3,9 @@ using UnityEngine;
 
 namespace BoxBoxBox
 {
+    [System.Flags]
+    internal enum BayOptions { None = 0, Heater = 1, Gauge = 2 }
+
     // Values at pit entry. Drafts in the menu are copied before a run begins.
     internal sealed class ServicePlan
     {
@@ -10,6 +13,9 @@ namespace BoxBoxBox
         internal static readonly string[] Corners = { "SOL ÖN", "SAĞ ÖN", "SOL ARKA", "SAĞ ARKA" };
         internal readonly int[] Wear = new int[4];
         internal bool Front, Rear;
+        internal BayOptions Options;
+        internal bool Has(BayOptions option) => (Options & option) != 0;
+        internal bool PrepareTires => TireCount > 0 && Has(BayOptions.Heater | BayOptions.Gauge);
         internal int Fuel = 100;
         internal bool Refuel => Fuel < FuelLimit;
         internal bool Replace(int index) => Wear[index] >= WearLimit;
@@ -25,7 +31,7 @@ namespace BoxBoxBox
         internal int Jobs => TireCount + (Front ? 1 : 0) + (Rear ? 1 : 0) + (Refuel ? 1 : 0);
         internal ServicePlan Copy()
         {
-            var copy = new ServicePlan { Fuel = Fuel, Front = Front, Rear = Rear };
+            var copy = new ServicePlan { Fuel = Fuel, Front = Front, Rear = Rear, Options = Options };
             Wear.CopyTo(copy.Wear, 0);
             return copy;
         }
@@ -34,6 +40,7 @@ namespace BoxBoxBox
         internal static ServicePlan Shuffle(ServicePlan previous)
         {
             var plan = new ServicePlan {
+                Options = previous?.Options ?? BayOptions.None,
                 Front = Random.value < .33f, Rear = Random.value < .25f,
                 Fuel = Random.Range(1, 6) * 20
             };

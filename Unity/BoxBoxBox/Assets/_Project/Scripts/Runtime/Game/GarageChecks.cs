@@ -67,6 +67,42 @@ namespace BoxBoxBox
             yield return new WaitForSeconds(.45f);
         }
 
+        IEnumerator TestRack(PitMenu menu)
+        {
+            var plan = new ServicePlan { Options = BayOptions.Heater | BayOptions.Gauge };
+            plan.Wear[0] = 100;
+            menu.StartRun(plan, 0);
+            yield return WaitPhase(SessionPhase.Service);
+            var slots = s.rackSlots.OrderByDescending(slot => slot.transform.position.y).Take(2).ToArray();
+            foreach (var slot in slots)
+            {
+                var p = slot.transform.position;
+                yield return Aim(p - Vector3.right * 1.05f,p);
+                Check(s.hands.Target as Tire == slot.Tire && !slot.Tire.Preparation.Ready,"target cold rack");
+                yield return Click();
+                Check(!s.hands.PrimaryPrompt.enabled && s.hands.HandsFree,"heating blocks early pickup");
+            }
+            yield return new WaitForSeconds(3f);
+            int picked = 0;
+            foreach (var slot in slots)
+            {
+                var p = slot.transform.position;
+                var tire = slot.Tire;
+                yield return Aim(p - Vector3.right * 1.05f,p);
+                Check(s.hands.PrimaryPrompt.label == "BASINCI ÖLÇ","parallel heaters finish");
+                yield return Click();
+                if (!tire.Preparation.Ready) yield return Click();
+                Check(tire.Preparation.Ready && tire.Rack == slot,"pressure corrected");
+                yield return Click();
+                ++picked;
+                Check(s.hands.TireCount == picked && !tire.Rack,"prepared pickup");
+            }
+            Check(ServicePlan.Shuffle(plan).Options == plan.Options,"equipment settings persist");
+            s.ResetRound();
+            yield return new WaitForSeconds(.35f);
+            Check(s.hands.HandsFree && s.rackSlots.All(slot => slot.Tire && !slot.Tire.Preparation.Ready),"restocked cold wheels");
+        }
+
         IEnumerator Start()
         {
             deadline = Time.realtimeSinceStartup + 95f;
@@ -133,6 +169,7 @@ namespace BoxBoxBox
             yield return WaitPhase(SessionPhase.Service);
             Check(car.Plan.Jobs == 3 && !car.NeedsFuel && car.hubs[3].Tire.IsWorn &&
                 !car.hubs[0].Tire.IsWorn && !car.FrontWing.Ready && !car.RearWing.Ready, "combined damage and boundaries");
+            yield return TestRack(menu);
             menu.StartRun(null, 0);
             yield return WaitPhase(SessionPhase.Service);
             Check(car.Plan == null && car.hubs.All(h => h.Tire.IsWorn) && car.FrontWing.Ready &&

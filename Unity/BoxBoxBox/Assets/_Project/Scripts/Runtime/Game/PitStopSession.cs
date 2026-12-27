@@ -322,10 +322,12 @@ namespace BoxBoxBox
                 _spawned.Add(t);
             }
             // rack: fresh tires
-            foreach (var s in rackSlots)
+            for (int slot = 0; slot < rackSlots.Length; slot++)
             {
+                var s = rackSlots[slot];
                 var t = Instantiate(tirePrefab);
                 t.SetWorn(false);
+                if (plan != null && plan.PrepareTires) t.Preparation = new WheelPreparation(plan, slot);
                 s.Put(t, true);
                 _spawned.Add(t);
             }

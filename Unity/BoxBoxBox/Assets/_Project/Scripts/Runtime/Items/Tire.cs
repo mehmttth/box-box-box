@@ -61,6 +61,7 @@ namespace BoxBoxBox
         public bool IsWorn { get; private set; }
         public WheelHub MountedOn { get; private set; }
         public RackSlot Rack { get; private set; }
+        internal WheelPreparation Preparation { get; set; }
         public float LastThrownTime { get; private set; } = -99f;
 
         public Highlight Highlight => highlight;
@@ -247,6 +248,7 @@ namespace BoxBoxBox
             if (hands.HoldsGun) return new Prompt("E", "ELLERİN DOLU", false);
             if (hands.GrabbedJack) return Prompt.None;
             if (!hands.CanTakeTire) return new Prompt("E", $"EN FAZLA {TireStack.MaxTires} LASTİK", false);
+            if (State == TireState.Racked && Preparation != null) return Preparation.Prompt();
             if (IsAirborne) return new Prompt("E", "YAKALA");
             return new Prompt("E", IsWorn ? "ESKİ LASTİĞİ AL" : "YENİ LASTİĞİ AL");
         }
@@ -255,7 +257,14 @@ namespace BoxBoxBox
         {
             if (State == TireState.OnHelmet) return;
             if (State == TireState.Mounted) { if (MountedOn) MountedOn.Interact(hands); return; }
-            if (hands.CanTakeTire && !hands.HoldsGun) hands.TakeTire(this, IsAirborne);
+            if (!hands.CanTakeTire || hands.HoldsGun) return;
+            if (State == TireState.Racked && Preparation != null && !Preparation.Ready)
+            {
+                Preparation.Advance();
+                Sfx.Play(SfxId.UiTick, transform.position, .4f, 1.1f);
+                return;
+            }
+            hands.TakeTire(this, IsAirborne);
         }
 
         // ------------------------------------------------------------ sounds / ground

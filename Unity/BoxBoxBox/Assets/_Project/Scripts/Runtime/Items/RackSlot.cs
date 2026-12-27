@@ -19,6 +19,7 @@ namespace BoxBoxBox
 
         public void Put(Tire t, bool instant)
         {
+            StopAllCoroutines(); // R or the next car can replace a sliding tire.
             Tire = t;
             t.SetRacked(this);
             if (instant)

@@ -50,7 +50,7 @@ namespace BoxBoxBox
         RectTransform _results; Text _resTitle, _resTime, _resBest, _resTires, _resBadge, _again;
         Image _serviceCard;
         Text _serviceHeading;
-        readonly Text[] _work = new Text[7];
+        readonly Text[] _work = new Text[8];
         RectTransform _pause;
 
         class PromptChip
@@ -141,6 +141,15 @@ namespace BoxBoxBox
                 var t = _work[row++];
                 t.text = (done ? "OK    " : "›      ") + label;
                 t.color = done ? UIKit.Green : UIKit.White;
+            }
+            if (plan.PrepareTires)
+            {
+                int ready = 0, required = 0;
+                foreach (var slot in session.rackSlots)
+                    if (slot.Tire && slot.Tire.Preparation != null && slot.Tire.Preparation.Ready) ++ready;
+                for (int i=0; i<4; ++i)
+                    if (plan.Replace(i) && (!car.hubs[i].Tire || car.hubs[i].Tire.IsWorn)) ++required;
+                if (required > 0) Line($"RAF   /   {ready} HAZIR", ready >= required);
             }
             for (int i = 0; i < 4; ++i)
                 if (plan.Replace(i)) Line(ServicePlan.Corners[i] + (plan.Wear[i] == 100 ? "  /  PATLAK" :
