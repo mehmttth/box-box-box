@@ -63,8 +63,9 @@ namespace BoxBoxBox
                 _blue = Paint(.08f, .52f, .98f);
                 _hostGrips = Bind(_session.hands, HostView);
                 _guestGrips = Bind(_guest, GuestView);
-                _hostBody = new PitSuit(_session.hands.transform, _orange, GuestView, _suit, _visor, _stripe);
-                _guestBody = new PitSuit(_guest.transform, _blue, HostView, _suit, _visor, _stripe);
+                var pilot = Resources.Load<GameObject>("BBB_Teammate");
+                _hostBody = PilotMechanicView.Create(pilot, _session.hands.transform, _orange, GuestView, _suit, _visor, _stripe);
+                _guestBody = PilotMechanicView.Create(pilot, _guest.transform, _blue, HostView, _suit, _visor, _stripe);
                 _hostTire = new HelmetTire(_session.hands, GuestView);
                 _guestTire = new HelmetTire(_guest, HostView);
                 Teammate.Bind(_session.hands, _hostTire);
