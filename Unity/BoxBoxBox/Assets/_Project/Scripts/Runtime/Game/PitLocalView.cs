@@ -57,7 +57,8 @@ namespace BoxBoxBox
                 sources[Arms+2]=arms.forearmL; sources[Arms+3]=arms.forearmR;
                 sources[Arms+4]=arms.gripL; sources[Arms+5]=arms.gripR;
 
-                var roots=new HashSet<Transform>(sources.Values);
+                var roots=new HashSet<Transform>();
+                foreach(var pair in sources) roots.Add(MeshRoot(pair.Key,pair.Value));
                 foreach(var pair in sources) Copy(pair.Key,pair.Value,roots);
                 Copy(Spare,s.gun.transform,roots);
                 foreach(int id in new int[]{Players,HostEye,Eye,Arms,Arms+1}) Node(id);
@@ -102,16 +103,30 @@ namespace BoxBoxBox
 
         // Separate moving child parts (nut, jack arm, grip) each get their own
         // network pose. Mesh offsets are measured in metres from that pose.
+        static Transform MeshRoot(int id,Transform source)
+        {
+            // The grip is a marker beside the finger joints under Wrist_L/R.
+            // Exclude that entire branch from the sleeve, but keep the offsets
+            // relative to the transmitted grip, not the wrist pivot.
+            if(id==Arms+4 || id==Arms+5)
+            {
+                var wrist=source.parent;
+                if(wrist && wrist.name==(id==Arms+4?"Wrist_L":"Wrist_R")) return wrist;
+            }
+            return source;
+        }
+
         void Copy(int id,Transform source,HashSet<Transform> roots)
         {
             var anchor=Node(id);
+            var branch=MeshRoot(id,source);
             var inv=Quaternion.Inverse(source.rotation);
-            foreach(var src in source.GetComponentsInChildren<MeshRenderer>(true))
+            foreach(var src in branch.GetComponentsInChildren<MeshRenderer>(true))
             {
                 if(src.name.Contains("Outline") || src.name.Contains("ContactShadow")) continue;
                 var t=src.transform;
-                while(t!=source && !roots.Contains(t)) t=t.parent;
-                if(t!=source || !src.TryGetComponent<MeshFilter>(out var mf) || !mf.sharedMesh) continue;
+                while(t!=branch && !roots.Contains(t)) t=t.parent;
+                if(t!=branch || !src.TryGetComponent<MeshFilter>(out var mf) || !mf.sharedMesh) continue;
                 var go=new GameObject(src.name,typeof(MeshFilter),typeof(MeshRenderer));
                 go.layer=MechanicLayers.GuestView;
                 go.transform.SetParent(anchor,false);
