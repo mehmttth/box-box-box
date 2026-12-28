@@ -14,30 +14,36 @@ namespace BoxBoxBox
         readonly CrewSeats seats;
         readonly Window[] streams=new Window[4];
         readonly string listen, transmit;
+        internal readonly byte Driver;
+        uint Protocol => Magic^((uint)Driver<<24);
 
         internal CrewRadio(CrewSeats seats,CrewLink link)
         {
             this.seats=seats;
             this.link=link;
-            listen=link.Epoch.ToString("X16")+"+";
-            transmit=link.Epoch.ToString("X16")+"m";
+            Driver=link.Roles.Driver;
+            string stamp=link.Epoch.ToString("X16")+(Driver==0?"":"/"+Driver);
+            listen=stamp+"+";
+            transmit=stamp+"m";
         }
 
         internal string Preference(bool enabled,bool muted) => !enabled?"-":muted?transmit:listen;
         internal bool Subscribed(string preference,bool receiving) =>
             preference==listen || (!receiving && preference==transmit);
 
-        internal bool Live(float now) => link.Fresh(now) && link.State.Sequence!=0 &&
+        internal bool Live(float now) => Driver==link.Roles.Driver && link.Fresh(now) && link.State.Sequence!=0 &&
             !link.State.Paused && link.State.Stage!=CrewStage.Finish;
 
         internal bool LocalActive(float now,bool optedIn,bool focused,bool overlay,bool menu,bool batch) =>
             optedIn && focused && !overlay && !menu && !batch && Live(now);
 
         internal bool CanTransmit(float now,string engineerPreference) => Live(now) &&
-            (link.Slot!=0 || (Ready(1,now) && Subscribed(engineerPreference,true)));
+            (link.Slot!=0 || Driver!=0 || (Ready(1,now) && Subscribed(engineerPreference,true)));
 
         internal bool Pair(int source,int target) => (uint)source<4 && (uint)target<4 && source!=target &&
-            (source==1 || target==1 || (source>=2 && target>=2 && link.State.Stage==CrewStage.Service));
+            (source==1 || target==1 || (Spatial(source,target) && link.State.Stage==CrewStage.Service));
+
+        internal bool Spatial(int source,int target) => link.Roles.Role(source)>=2 && link.Roles.Role(target)>=2;
 
         internal bool Ready(int seat,float now) => (uint)seat<4 && Live(now) &&
             (link.Slot!=0 || seat==0 || link.FreshPeer(seat,now));
@@ -69,7 +75,7 @@ namespace BoxBoxBox
         byte[] Wrap(int source,int target,int size)
         {
             var data=new byte[Header+size];
-            BitConverter.TryWriteBytes(data.AsSpan(),Magic);
+            BitConverter.TryWriteBytes(data.AsSpan(),Protocol);
             BitConverter.TryWriteBytes(data.AsSpan(4),link.Epoch);
             data[12]=(byte)source;
             data[13]=(byte)target;
@@ -84,9 +90,9 @@ namespace BoxBoxBox
             return data;
         }
 
-        static bool Position(int source,int target,float x,float y,float z)
+        bool Position(int source,int target,float x,float y,float z)
         {
-            if(source<2 || target<2) return x==0 && y==0 && z==0;
+            if(!Spatial(source,target)) return x==0 && y==0 && z==0;
             return x*x+y*y+z*z<VoiceDistance.MaxCutoff*VoiceDistance.MaxCutoff;
         }
 
@@ -117,7 +123,7 @@ namespace BoxBoxBox
             bool host=link.Slot==0;
             int head=host?GuestHead:HostHead;
             if(sender==0 || data==null || data.Length<=Header+head || data.Length>Header+head+MaxBlock ||
-                BitConverter.ToUInt32(data,0)!=Magic || BitConverter.ToUInt64(data,4)!=link.Epoch ||
+                BitConverter.ToUInt32(data,0)!=Protocol || BitConverter.ToUInt64(data,4)!=link.Epoch ||
                 data[13]!=(host?Up:link.Slot) || data[Header]!=(host?'G':'H')) return false;
             int slot=data[12];
             if(!Ready(slot,now)) return false;

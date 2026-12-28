@@ -14,18 +14,22 @@ namespace BoxBoxBox
         internal readonly ulong Epoch;
         internal readonly int Slot;
         internal readonly ulong Pilot;
-        internal ulong Partner => Slot==2 ? seats.Member(3) : Slot==3 ? seats.Member(2) : 0;
+        internal readonly DriverTransfer Transfer;
+        internal DriverFrame Roles => Transfer?.Frame??default;
+        internal int LocalRole => Roles.Role(Slot);
+        internal ulong Partner => LocalRole>=2 ? seats.Member(Slot==Roles.First?Roles.Second:Roles.First) : 0;
         internal bool Current => seats.Playing && seats.Epoch==Epoch && seats.LocalSlot==Slot;
         internal bool Connected => Slot==0 ? heard[1] && heard[2] && heard[3] : heard[0];
         internal CrewRaceState State { get; private set; }
         internal bool Box { get; private set; }
         uint sequence;
 
-        internal CrewLink(CrewSeats seats,float now)
+        internal CrewLink(CrewSeats seats,float now,bool transfers=false)
         {
             if(seats==null || !seats.Playing || seats.LocalSlot<0) throw new ArgumentException();
             this.seats=seats;
             Epoch=seats.Epoch; Slot=seats.LocalSlot; Pilot=seats.Member(0);
+            if(transfers) Transfer=new DriverTransfer(this,seats);
             for(int i=0;i<4;i++) seen[i]=now;
         }
 
@@ -51,6 +55,7 @@ namespace BoxBoxBox
             {
                 if(seats.Member(i)!=sender) continue;
                 interrupted[i]=true;
+                Transfer?.Interrupt(i);
                 if(i==1) Box=false;
                 return true;
             }
@@ -59,16 +64,17 @@ namespace BoxBoxBox
 
         internal void GarageFrame(float now)
         {
-            if(Current && Slot>=2 && State.Stage==CrewStage.Service && now>=lastGarage)
+            if(Current && Slot!=0 && LocalRole>=2 && State.Stage==CrewStage.Service && now>=lastGarage)
                 lastGarage=now;
         }
 
-        internal bool GarageExpired(float now) => Current && Slot>=2 &&
+        internal bool GarageExpired(float now) => Current && Slot!=0 && LocalRole>=2 &&
             State.Stage==CrewStage.Service && now-lastGarage>20;
 
-        internal byte[] GuestCommand(bool call,byte[] keys,PitFocus focus)
+        internal byte[] GuestCommand(bool call,byte[] keys,PitFocus focus,byte buttons=0)
         {
             if(!Current || Slot==0) return null;
+            if(Transfer!=null) return Transfer.Command(++sequence,call,keys,focus,buttons);
             return Slot==1 ? PitCrewRoom.Call(Epoch,++sequence,call) :
                 PitCommand.Encode(Epoch,++sequence,focus,keys);
         }
@@ -76,7 +82,13 @@ namespace BoxBoxBox
         internal bool Route(ulong sender,byte[] bytes,float now,out PitCrewAction action)
         {
             action=default;
-            if(!Current || Slot!=0 || sender==Pilot || !seats.Room.Route(sender,bytes,now,out action)) return false;
+            if(!Current || Slot!=0 || sender==Pilot) return false;
+            if(Transfer!=null)
+            {
+                int seat=sender==seats.Member(1)?1:sender==seats.Member(2)?2:sender==seats.Member(3)?3:-1;
+                if(seat<1 || !(now>=seen[seat]) || !Transfer.Route(sender,bytes,now,out action)) return false;
+            }
+            else if(!seats.Room.Route(sender,bytes,now,out action)) return false;
             seen[action.Slot]=now;
             heard[action.Slot]=true;
             interrupted[action.Slot]=false;
@@ -88,24 +100,35 @@ namespace BoxBoxBox
         internal bool Drive(float steer,float throttle,float brake,float now,out PitCrewAction action)
         {
             action=default;
-            return Current && Slot==0 && Connected &&
+            return Current && Slot==0 && Roles.Driver==0 && Connected &&
                 seats.Room.Route(Pilot,PitCrewRoom.Drive(Epoch,++sequence,steer,throttle,brake),now,out action);
         }
 
-        internal byte[] Publish(CrewRaceState state)
+        internal byte[] Publish(CrewRaceState state,float now=0,DriverFrame view=default)
         {
             if(!Current || Slot!=0) return null;
             if(!state.CanCall) Box=false;
             state.Epoch=Epoch; state.Sequence=State.Sequence+1; state.Box=Box;
             var data=state.Encode();
+            if(Transfer!=null)
+            {
+                Transfer.Publish(state,now,view);
+                data=Roles.Encode(data);
+            }
             State=state;
             return data;
         }
 
         internal bool Receive(ulong sender,byte[] data,float now)
         {
-            if(!Current || Slot==0 || sender!=Pilot || !(now>=seen[0] && now<=float.MaxValue) ||
-                !CrewRaceState.TryDecode(data,Epoch,State.Sequence,out var state)) return false;
+            if(!Current || Slot==0 || sender!=Pilot || !(now>=seen[0] && now<=float.MaxValue)) return false;
+            CrewRaceState state;
+            if(Transfer!=null)
+            {
+                if(!DriverFrame.Decode(data,Epoch,State.Sequence,Roles,out state,out var frame)) return false;
+                Transfer.Observe(frame,state);
+            }
+            else if(!CrewRaceState.TryDecode(data,Epoch,State.Sequence,out state)) return false;
             if(state.Stage==CrewStage.Service && State.Stage!=CrewStage.Service) lastGarage=now;
             State=state;
             seen[0]=now;

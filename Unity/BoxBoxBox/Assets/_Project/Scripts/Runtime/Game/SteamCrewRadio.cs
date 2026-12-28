@@ -62,6 +62,11 @@ namespace BoxBoxBox
                 Voice?.Tick(false,false,false,false,true);
                 return;
             }
+            if(radio.Driver!=run.Roles.Driver)
+            {
+                EndCrewRadio();
+                BeginCrewRadio();
+            }
             PublishRadioPreference();
             if(hosting && now>=nextSubscriptions)
             {
@@ -117,14 +122,14 @@ namespace BoxBoxBox
             {
                 if(!radio.Pair(source,target) || !radio.Subscribed(subscriptions[target],true)) continue;
                 Vector3 place=Vector3.zero;
-                if(source>=2 && target>=2)
+                if(radio.Spatial(source,target))
                 {
                     var s=PitStopSession.I;
                     if(!crewService || !s || !s.hands || !s.Guest || !s.hands.motor || !s.Guest.motor) continue;
                     var first=s.hands.motor;
                     var second=s.Guest.motor;
                     if(!first.head || !second.head) continue;
-                    place=target==2 ? VoiceMix.Relative(first,second) : VoiceMix.Relative(second,first);
+                    place=target==run.Roles.First ? VoiceMix.Relative(first,second) : VoiceMix.Relative(second,first);
                 }
                 var frame=radio.Downlink(source,target,block,place.x,place.y,place.z,now);
                 if(frame==null) continue;
@@ -187,7 +192,8 @@ namespace BoxBoxBox
             else for(int i=0;i<4;i++)
             {
                 if(listeners[i]?.Hearing(Now)!=true) continue;
-                label+=i==0?"   ·   PİLOT":i==1?"   ·   MÜHENDİS":"   ·   M"+(i-1);
+                int role=run.Roles.Role(i);
+                label+=role==0?"   ·   PİLOT":role==1?"   ·   MÜHENDİS":"   ·   M"+(role-1);
             }
             GUI.Box(new Rect(12,Screen.height*.62f,294,28),label);
         }
