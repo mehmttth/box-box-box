@@ -13,6 +13,7 @@ namespace BoxBoxBox
         const int Laps = 3;
         enum Mode { Off, Grid, Driving, Parking, Service, Finish }
         Mode mode;
+        CrewLink team;
         Action<ServicePlan> enter;
         Action<bool> finish;
         ServicePlan pending;
@@ -43,9 +44,27 @@ namespace BoxBoxBox
         internal int WearAt(int index) => Mathf.FloorToInt(wear[index]);
         internal string Damage => front ? (rear ? "İKİ KANAT" : "ÖN KANAT") : rear ? "ARKA KANAT" : "YOK";
 
-        internal void Begin(RaceWeather conditions, Color team, Action<ServicePlan> enterPit, Action<bool> finished)
+        internal CrewRaceState Telemetry(int jobs,int done,float seconds)
+        {
+            return new CrewRaceState {
+                Stage=mode switch
+                {
+                    Mode.Grid=>CrewStage.Grid,Mode.Parking=>CrewStage.Parking,
+                    Mode.Service=>CrewStage.Service, Mode.Finish=>CrewStage.Finish,
+                    _=>CrewStage.Driving
+                },
+                Lap=Lap,Position=Position,Fuel=FuelPercent,Heat=HeatC,Speed=InService?0:SpeedKph,
+                LF=WearAt(0),RF=WearAt(1),LR=WearAt(2),RR=WearAt(3),
+                Progress=progress,Elapsed=Elapsed,Jobs=jobs,Done=done,PitTime=seconds,
+                BotA=bots[0],BotB=bots[1],BotC=bots[2],Front=front,Rear=rear,Wet=wet,Serviced=serviced
+            };
+        }
+
+        internal void Begin(RaceWeather conditions, Color team, Action<ServicePlan> enterPit, Action<bool> finished,
+            CrewLink link=null)
         {
             Cancel();
+            this.team=link;
             enter=enterPit;
             finish=finished;
             weather=conditions;
@@ -99,6 +118,7 @@ namespace BoxBoxBox
 
         internal void Cancel()
         {
+            team=null;
             mode=Mode.Off;
             if (overlay) overlay.SetActive(false);
             pending=null; enter=null; finish=null;
@@ -148,6 +168,11 @@ namespace BoxBoxBox
                     -(k.aKey.isPressed || k.leftArrowKey.isPressed ? 1 : 0);
                 bool throttle=k.wKey.isPressed || k.upArrowKey.isPressed;
                 bool brake=k.sKey.isPressed || k.downArrowKey.isPressed;
+                if(team!=null)
+                {
+                    if(!team.Drive(turn,throttle?1:0,brake?1:0,Time.realtimeSinceStartup,out var drive)) return;
+                    turn=drive.Steer; throttle=drive.Throttle>0; brake=drive.Brake>0;
+                }
                 float remaining=dt;
                 while (remaining>0 && (mode==Mode.Driving || mode==Mode.Parking))
                 {
@@ -425,6 +450,7 @@ namespace BoxBoxBox
                     if (fast) instruction.color=new Color(1,.68f,.22f);
                     instruction.text=$"PİT   {toEntry:0} m    ·    SAĞ ŞERİT    ·    {(fast?"FREN  ":"")}100 km/sa ALTINA İN";
                 }
+                else if(team?.Box==true) instruction.text=$"MÜHENDİS    /    BOX BOX BOX!    ·    {toEntry:0} m";
                 else instruction.text=$"ZORUNLU PİT   ·   {toEntry:0} m   ·   SAĞ ŞERİT";
             }
         }

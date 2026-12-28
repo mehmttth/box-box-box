@@ -1,0 +1,120 @@
+using System;
+
+namespace BoxBoxBox
+{
+    public static class CrewRaceChecks
+    {
+        public static int Run()
+        {
+            int count = 0;
+            const ulong epoch = 0xfedcba9876543210UL;
+            void Check(bool ok, string label)
+            {
+                if (!ok) throw new InvalidOperationException("Crew race: " + label);
+                ++count;
+            }
+            void RoundTrip(CrewRaceState value, string label)
+            {
+                Check(CrewRaceState.TryDecode(value.Encode(), epoch, value.Sequence - 1, out var read)
+                    && read.Equals(value), label);
+            }
+            void Reject(byte[] data, string label)
+            {
+                Check(!CrewRaceState.TryDecode(data, epoch, 0, out var read)
+                    && read.Equals(default(CrewRaceState)), label);
+            }
+            void Invalid(CrewRaceState value, string label)
+            {
+                try { value.Encode(); }
+                catch (ArgumentException) { ++count; return; }
+                throw new InvalidOperationException("Crew race accepted " + label);
+            }
+
+            var state = new CrewRaceState
+            {
+                Epoch = epoch, Sequence = 1, Stage = CrewStage.Grid, Lap = 1, Position = 4,
+                Fuel = 72, Heat = 76, BotA = 14, BotB = 27, BotC = 40
+            };
+            RoundTrip(state, "first grid frame");
+            state.Stage = CrewStage.Driving;
+            state.Sequence = 29;
+            state.Position = 1;
+            state.Progress = 1600;
+            state.Lap = 2;
+            state.Speed = 259;
+            state.Elapsed = 36.375f;
+            state.LF = 100; state.RF = 79; state.LR = 23; state.RR = 8;
+            state.Front = state.Wet = state.Box = true;
+            RoundTrip(state, "new lap at speed");
+            state.Stage = CrewStage.Parking;
+            state.Progress = 3034.25f;
+            state.Speed = -18;
+            RoundTrip(state, "reverse in pit lane");
+            state.Stage = CrewStage.Service;
+            state.Speed = 0;
+            state.Jobs = 7;
+            state.Done = 4;
+            state.PitTime = 8.5f;
+            state.Front = state.Wet = state.Box = false;
+            state.Rear = state.Paused = true;
+            RoundTrip(state, "paused service");
+            var packet = state.Encode();
+            Check(packet.Length == 55 && packet[3] == 1 && packet[4] == 0x10 && packet[17] == 34,
+                "fixed layout and flags");
+            Check(CrewRaceState.TryDecode(packet, epoch, 1, out _), "missing intermediate frames");
+            Check(!CrewRaceState.TryDecode(packet, epoch + 1, 0, out _), "wrong session");
+            Check(!CrewRaceState.TryDecode(packet, epoch, 29, out _), "duplicate");
+            Check(!CrewRaceState.TryDecode(packet, epoch, 30, out _), "out of order");
+            Reject(null, "null");
+            Reject(new byte[56], "oversize");
+            var shortFrame = new byte[54];
+            Array.Copy(packet, shortFrame, shortFrame.Length);
+            Reject(shortFrame, "truncated");
+            void Corrupt(int index, byte value, string label)
+            {
+                var damaged = (byte[])packet.Clone();
+                damaged[index] = value;
+                Reject(damaged, label);
+            }
+            Corrupt(0, 0, "magic");
+            Corrupt(3, 2, "version");
+            Corrupt(12, 0, "zero sequence");
+            Corrupt(16, 5, "stage");
+            Corrupt(17, 0x80, "reserved flags");
+            Corrupt(18, 3, "wrong lap for distance");
+            Corrupt(20, 0, "position zero");
+            Corrupt(20, 5, "position outside field");
+            Corrupt(21, 101, "fuel");
+            Corrupt(22, 251, "temperature");
+            Corrupt(24, 2, "speed");
+            for (int i = 25; i <= 28; ++i) Corrupt(i, 101, "wheel wear");
+            Corrupt(29, 8, "job count");
+            Corrupt(30, 8, "completed more than assigned");
+            for (int i = 31; i < packet.Length; i += 4)
+            {
+                var damaged = (byte[])packet.Clone();
+                damaged[i+2] = 0xc0;
+                damaged[i+3] = 0x7f;
+                Reject(damaged, "non-finite float at " + i);
+            }
+            state.Stage = CrewStage.Finish;
+            state.Serviced = true;
+            state.Paused = false;
+            state.Done = 7;
+            state.Lap = 5;
+            state.Progress = 8000;
+            state.BotA = state.BotB = state.BotC = 4800;
+            state.Sequence = uint.MaxValue;
+            RoundTrip(state, "finish after two missed stops");
+            var invalid = state; invalid.Progress -= 1; Invalid(invalid, "premature flag");
+            invalid = state; invalid.Epoch = 0; Invalid(invalid, "zero epoch");
+            invalid = state; invalid.Sequence = 0; Invalid(invalid, "zero sequence");
+            invalid = state; invalid.Speed = -5; Invalid(invalid, "reverse outside pit");
+            invalid = state; invalid.LF = 256; Invalid(invalid, "truncating wear");
+            invalid = state; invalid.Elapsed = float.PositiveInfinity; Invalid(invalid, "infinite time");
+            invalid = state; invalid.PitTime = -1; Invalid(invalid, "negative pit time");
+            invalid = state; invalid.BotB = -1; Invalid(invalid, "negative bot distance");
+            return count;
+        }
+    }
+}
