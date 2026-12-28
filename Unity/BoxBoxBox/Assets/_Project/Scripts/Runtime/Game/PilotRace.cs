@@ -254,15 +254,7 @@ namespace BoxBoxBox
         }
 
         // Positive bend means the road turns to the right. The entry and box are on a straight.
-        static float Bend(float d)
-        {
-            float z=Mathf.Repeat(d,Length);
-            if (z<160 || z>=1220) return 0;
-            if (z<490) return Mathf.Sin((z-160)*Mathf.PI/330);
-            if (z<730) return -.76f*Mathf.Sin((z-490)*Mathf.PI/240);
-            if (z<970) return .87f*Mathf.Sin((z-730)*Mathf.PI/240);
-            return -Mathf.Sin((z-970)*Mathf.PI/250);
-        }
+        static float Bend(float d) => CircuitMap.Bend(d);
 
         void AdvanceBots(float dt)
         {
@@ -403,7 +395,7 @@ namespace BoxBoxBox
         }
 
         bool Racing(int i) => bots[i]<Length*Laps && pitWait[i]<=0;
-        float Separation(int i) => Mathf.Repeat(bots[i]-progress+Length*.5f,Length)-Length*.5f;
+        float Separation(int i) => CircuitMap.Gap(progress,bots[i]);
 
         void BuildOverlay()
         {
