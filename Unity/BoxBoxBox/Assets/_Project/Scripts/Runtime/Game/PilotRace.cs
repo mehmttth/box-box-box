@@ -32,6 +32,8 @@ namespace BoxBoxBox
         string message;
         GameObject overlay;
         RaceProjection display;
+        CircuitView circuit;
+        bool roadVisible, flatOnly;
         Text rank, timing, instruction, gauge, status, help, engineer, advice, sectors;
         bool monitoring;
         Font font;
@@ -172,6 +174,7 @@ namespace BoxBoxBox
 
         internal void Cancel()
         {
+            SuspendCircuit();
             remoteView=false;
             rendered=shownTicket=0;
             shownSeat=0;
@@ -184,7 +187,48 @@ namespace BoxBoxBox
         void OnDestroy()
         {
             Cancel();
+            circuit?.Dispose();
             if (overlay) Destroy(overlay);
+        }
+
+        void OnDisable() => SuspendCircuit();
+
+        void SuspendCircuit()
+        {
+            if(circuit==null) return;
+            circuit.Suspend();
+            if(roadVisible && display) display.SetVerticesDirty();
+            roadVisible=false;
+        }
+
+        // After both local simulation and remote snapshot presentation.
+        // This is the only path that creates or updates the optional 3D layer.
+        void LateUpdate()
+        {
+            if(flatOnly) return;
+            if(!Active || !overlay || !overlay.activeInHierarchy)
+            {
+                SuspendCircuit();
+                return;
+            }
+            try
+            {
+                circuit??=new CircuitView((RectTransform)display.transform.parent);
+                float pitch=impactTime>.85f?-.26f*Mathf.Sin(Elapsed*84):0;
+                bool visible=circuit.Present(progress,side,steering,pitch,wet,serviced,bots,lane,pitWait,Length*Laps);
+                if(roadVisible==visible) return;
+                roadVisible=visible;
+                display.SetVerticesDirty();
+            }
+            catch(Exception e)
+            {
+                flatOnly=true;
+                roadVisible=false;
+                circuit?.Dispose();
+                circuit=null;
+                display.SetVerticesDirty();
+                Debug.LogWarning("Circuit unavailable, keeping perspective road: "+e.Message);
+            }
         }
 
         void Notify(string text)
@@ -399,6 +443,8 @@ namespace BoxBoxBox
 
         void BuildOverlay()
         {
+            flatOnly=Application.isBatchMode ||
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-bbb-flat-track")>=0;
             overlay=new GameObject("Race cockpit",typeof(RectTransform),typeof(Canvas));
             var canvas=overlay.GetComponent<Canvas>();
             canvas.renderMode=RenderMode.ScreenSpaceOverlay;
@@ -504,7 +550,7 @@ namespace BoxBoxBox
             }
         }
 
-        void Draw(RaceProjection g)
+        void DrawFlatTrack(RaceProjection g)
         {
             Color ink=Hex(0x122033), milk=Hex(0xfff2d1), dark=Hex(0x263344), mint=Hex(0x57edb7);
             float horizon=280;
@@ -596,6 +642,12 @@ namespace BoxBoxBox
                 }
                 far=near;
             }
+        }
+
+        void Draw(RaceProjection g)
+        {
+            if(!roadVisible) DrawFlatTrack(g);
+            Color ink=Hex(0x122033), milk=Hex(0xfff2d1), dark=Hex(0x263344), mint=Hex(0x57edb7);
             if (wet)
                 for (int i=0;i<80;i++)
                 {

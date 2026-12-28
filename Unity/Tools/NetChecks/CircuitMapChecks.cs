@@ -80,6 +80,23 @@ namespace BoxBoxBox
             geo.Car(0xe8453e); Inspect();
             Check(geo.Faces.Count<140 && geo.Faces.Exists(f=>f.RGB==0xe8453e),"bot budget and paint");
             Check(fits && valid,"finite geometry in 16-bit buffers");
+            var frames=new CircuitFrames();
+            Check(!frames.Visible && !frames.Lost(1000),"no camera before a race");
+            frames.Start(12);
+            Check(!frames.Visible && !frames.Lost(17) && frames.Lost(18),"first frame timeout");
+            frames.Start(30);
+            frames.Rendered(30);
+            Check(frames.Visible && !frames.Lost(31),"rendered frame enables camera layer");
+            frames.Rendered(34);
+            Check(!frames.Lost(39) && frames.Lost(40),"lost camera falls back");
+            frames.Suspend();
+            frames.Rendered(41);
+            Check(!frames.Visible && !frames.Lost(500),"garage suspends camera and ignores callbacks");
+            frames.Start(510);
+            frames.Rendered(509);
+            Check(!frames.Visible,"pre-service target cannot leak");
+            frames.Rendered(511);
+            Check(frames.Visible && !frames.Lost(512),"resume with fresh frame");
             return checks;
         }
     }

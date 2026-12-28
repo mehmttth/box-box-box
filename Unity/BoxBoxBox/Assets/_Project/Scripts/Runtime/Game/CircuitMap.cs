@@ -3,6 +3,19 @@ using System.Collections.Generic;
 
 namespace BoxBoxBox
 {
+    // Keep the flat road until the camera actually returns a frame. Do not
+    // reuse a frame left in the target before service or a focus interruption.
+    internal sealed class CircuitFrames
+    {
+        int first=-1,last=-1;
+        internal bool Active => first>=0;
+        internal bool Visible => Active && last>=first;
+        internal void Start(int now) { first=now; last=-1; }
+        internal void Rendered(int now) { if(Active && now>=first) last=now; }
+        internal bool Lost(int now) => Active && now-Math.Max(first,last)>5;
+        internal void Suspend() { first=last=-1; }
+    }
+
     // Local metric frame. The car's distance and side offset remain authoritative.
     // The last 320 m repeat lap one's start in the finish line's tangent frame.
     internal sealed class CircuitMap
