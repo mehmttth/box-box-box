@@ -13,7 +13,7 @@ namespace BoxBoxBox
     public sealed class SteamPit : MonoBehaviour
     {
         const string Key = "bbb-pit";
-        internal const string Protocol = "pit-duo-04";
+        internal const string Protocol = "pit-duo-05";
         internal static string BuildId => Application.isEditor ? "editor" : Application.buildGUID;
         internal static bool Compatible(string protocol, string build) =>
             protocol == Protocol && !string.IsNullOrEmpty(build) && build == BuildId;
@@ -29,6 +29,17 @@ namespace BoxBoxBox
         public bool Hosting => hosting;
         public bool InRoom => lobby.IsValid();
         public bool HasPeer => peer.IsValid();
+        public bool Playing { get; private set; }
+        public bool Waiting => InRoom && !Playing;
+        public bool GuestReady { get; private set; }
+        public bool CanStart => Waiting && hosting && HasPeer && GuestReady;
+        public string HostName => hosting ? selfName : peerName;
+        public string GuestName => hosting ? peerName : selfName;
+        internal bool SoloRace { get; set; }
+        const string SeatKey = "seat", RunKey = "run";
+        const string VersionHint = "Sürüm farklı • İki PC'de aynı tam oyun paketini açın";
+        string selfName, peerName, seat;
+        bool differentBuild;
         /// <summary>Packets from the other mechanic are arriving, not just the lobby seat.</summary>
         public bool Linked => peer.IsValid() && alive && Now-lastPacket<3;
         public bool Busy => creating || pending.IsValid() || waiting.Count != 0;
@@ -71,7 +82,11 @@ namespace BoxBoxBox
 
         void Start()
         {
-            if (!Application.isEditor && !Application.isBatchMode) Init();
+            if (Application.isEditor || Application.isBatchMode || !Init()) return;
+            var args=Environment.GetCommandLineArgs();
+            int at=Array.IndexOf(args,"+connect_lobby");
+            if(at>=0 && at+1<args.Length && ulong.TryParse(args[at+1],out var id))
+                AcceptInvite(new CSteamID(id));
         }
 
         void Tell(string text) => status=text;
@@ -84,6 +99,7 @@ namespace BoxBoxBox
             {
                 if (!SteamAPI.Init()) { Tell("Steam bağlantısı yok • Steam açıkken tekrar dene"); return false; }
                 ready=true;
+                selfName=CleanName(SteamFriends.GetPersonaName());
                 SteamNetworkingUtils.InitRelayNetworkAccess();
                 roomData=Callback<LobbyDataUpdate_t>.Create(RoomData);
                 entered=Callback<LobbyEnter_t>.Create(Enter);
@@ -111,7 +127,8 @@ namespace BoxBoxBox
 
         public void RefreshRooms()
         {
-            if (Busy || InRoom || !Init()) return;
+            if (Busy || InRoom || SoloRace || !Init()) return;
+            differentBuild=false;
             Rooms.Clear();
             candidates.Clear();
             deadline = Now + 5f;
@@ -133,6 +150,7 @@ namespace BoxBoxBox
         }
 
         void RoomStatus() => Tell(waiting.Count>0 ? "Arkadaş odaları aranıyor…" :
+            Rooms.Count==0 && differentBuild ? VersionHint :
             Rooms.Count==0 ? "Açık arkadaş odası bulunamadı" : "Katılmak için oda seç");
 
         void RoomData(LobbyDataUpdate_t e)
@@ -141,6 +159,15 @@ namespace BoxBoxBox
             if (e.m_ulSteamIDMember != id || !waiting.Remove(id)) return;
             var room = new CSteamID(id);
             bool invite = id == invited;
+            string protocol=SteamMatchmaking.GetLobbyData(room,Key);
+            if (e.m_bSuccess!=0 && !string.IsNullOrEmpty(protocol) &&
+                protocol.StartsWith("pit-duo-",StringComparison.Ordinal) && !Compatible(room))
+            {
+                differentBuild=true;
+                if(invite) invited=0;
+                RoomStatus();
+                return;
+            }
             if (invite)
             {
                 // The sender is not always the host, so go by the room's owner
@@ -156,7 +183,7 @@ namespace BoxBoxBox
             if (e.m_bSuccess != 0 && Compatible(room) &&
                 SteamMatchmaking.GetLobbyData(room,"owner")==owner.m_SteamID.ToString() &&
                 SteamMatchmaking.GetLobbyData(room,"open")=="1")
-                Rooms.Add((SteamFriends.GetFriendPersonaName(owner),id));
+                Rooms.Add((CleanName(SteamFriends.GetFriendPersonaName(owner)),id));
             RoomStatus();
             if (!invite) return;
             if (Rooms.Count == 0) Tell("Davet edilen oda dolu ya da farklı sürümde");
@@ -169,11 +196,14 @@ namespace BoxBoxBox
         }
 
         // An invitation or "Join game" accepted in Steam while the game is open.
-        void Invited(GameLobbyJoinRequested_t e)
+        void Invited(GameLobbyJoinRequested_t e) => AcceptInvite(e.m_steamIDLobby);
+
+        void AcceptInvite(CSteamID room)
         {
-            var room = e.m_steamIDLobby;
             if (!room.IsLobby() || room == lobby) return;
+            if (SoloRace) { Tell("Önce yarışı bitir veya yarıştan ayrıl"); return; }
             if (InRoom || creating || pending.IsValid()) { Tell("Davet için önce odadan ayrıl"); return; }
+            differentBuild=false;
             waiting.Clear();
             Rooms.Clear();
             candidates.Clear();
@@ -186,7 +216,7 @@ namespace BoxBoxBox
 
         public void HostRoom()
         {
-            if (Busy || InRoom || !Init()) return;
+            if (Busy || InRoom || SoloRace || !Init()) return;
             creating=true;
             deadline=Now+15;
             SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly,2);
@@ -195,7 +225,7 @@ namespace BoxBoxBox
 
         public void JoinRoom(ulong id)
         {
-            if (Busy || InRoom || !ready || !Rooms.Exists(r=>r.id==id) ||
+            if (Busy || InRoom || SoloRace || !ready || !Rooms.Exists(r=>r.id==id) ||
                 !candidates.TryGetValue(id,out expectedHost)) return;
             pending=new CSteamID(id);
             deadline=Now+15;
@@ -222,6 +252,7 @@ namespace BoxBoxBox
             SteamMatchmaking.SetLobbyData(lobby,"build",BuildId);
             SteamMatchmaking.SetLobbyData(lobby,"owner",SteamUser.GetSteamID().m_SteamID.ToString());
             SteamMatchmaking.SetLobbyData(lobby,"open","1");
+            SteamMatchmaking.SetLobbyData(lobby,RunKey,"-");
             Tell("Oda açık • Arkadaş bekleniyor");
             Rooms.Clear();
         }
@@ -232,20 +263,23 @@ namespace BoxBoxBox
             if (id==lobby || creating) return;
             if (!pending.IsValid() || pending!=id) { if(id.IsValid()) SteamMatchmaking.LeaveLobby(id); return; }
             pending=CSteamID.Nil;
-            if (e.m_EChatRoomEnterResponse!=1 || !Compatible(id) ||
+            if (e.m_EChatRoomEnterResponse!=1)
+            {
+                Tell("Oda dolu veya artık açık değil");
+                return;
+            }
+            bool compatible=Compatible(id);
+            if (!compatible ||
                 SteamMatchmaking.GetLobbyMemberLimit(id)!=2 || SteamMatchmaking.GetLobbyOwner(id)!=expectedHost ||
                 !SteamFriends.HasFriend(expectedHost, EFriendFlags.k_EFriendFlagImmediate))
             {
                 SteamMatchmaking.LeaveLobby(id);
-                Tell("Uyumlu BOX BOX BOX lobisi bulunamadı");
+                Tell(compatible ? "Oda sahibi veya arkadaşlık değişti" : VersionHint);
                 return;
             }
             lobby=id;
             Application.runInBackground=true;
             Rooms.Clear();
-            PitStopSession.I.ViewingGuestStream=true;
-            PitStopSession.I.SetPaused(true);
-            GameInput.LockCursor(true);
             RefreshPeer();
         }
 
@@ -258,11 +292,74 @@ namespace BoxBoxBox
                 var id=SteamMatchmaking.GetLobbyMemberByIndex(lobby,i);
                 if (id!=SteamUser.GetSteamID()) other=id;
             }
-            if (Guest && (!other.IsValid() || other!=SteamMatchmaking.GetLobbyOwner(lobby)))
+            if (Guest && (!other.IsValid() || other!=expectedHost || other!=SteamMatchmaking.GetLobbyOwner(lobby)))
             { Leave(); Tell("Ev sahibi ayrıldı"); return; }
             if (other.IsValid() && !SteamFriends.HasFriend(other, EFriendFlags.k_EFriendFlagImmediate))
             { Leave(); Tell("Yalnızca Steam arkadaşları katılabilir"); return; }
             ChangePeer(other);
+            if (HasPeer) SyncSeat();
+        }
+
+        static string CleanName(string value)
+        {
+            var text=(value??"").Replace('<','‹').Replace('>','›').Replace('\n',' ').Replace('\r',' ').Trim();
+            return text.Length==0 ? "Mekaniker" : text;
+        }
+
+        // Each join gets a new guest nonce. Old readiness and start messages cannot
+        // start a later connection to the same friend in the same Steam lobby.
+        internal static bool ReadSeat(string value,out string id,out bool isReady)
+        {
+            id=null; isReady=false;
+            if (value==null || value.Length!=33 || (value[32]!='0' && value[32]!='1')) return false;
+            string key=value.Substring(0,32);
+            if(!Guid.TryParseExact(key,"N",out _)) return false;
+            id=key;
+            isReady=value[32]=='1';
+            return true;
+        }
+
+        public void ToggleReady()
+        {
+            if(!Guest || !Waiting || !HasPeer || seat==null) return;
+            GuestReady=!GuestReady;
+            SteamMatchmaking.SetLobbyMemberData(lobby,SeatKey,seat+(GuestReady?"1":"0"));
+        }
+
+        void SyncSeat()
+        {
+            if(hosting)
+            {
+                string data=SteamMatchmaking.GetLobbyMemberData(lobby,peer,SeatKey);
+                if(!ReadSeat(data,out var id,out bool isReady)) { GuestReady=false; return; }
+                if(Playing && seat!=id)
+                {
+                    ChangePeer(CSteamID.Nil);
+                    return;
+                }
+                seat=id;
+                GuestReady=isReady;
+            }
+            else if(!Playing && seat!=null && SteamMatchmaking.GetLobbyData(lobby,RunKey)==seat)
+                BeginMatch();
+        }
+
+        public void StartMatch()
+        {
+            if(!CanStart) return;
+            RefreshPeer();
+            if(!CanStart || seat==null) return;
+            if(!SteamMatchmaking.SetLobbyData(lobby,RunKey,seat))
+            { Tell("Başlatılamadı • Tekrar dene"); return; }
+            BeginMatch();
+        }
+
+        void BeginMatch()
+        {
+            Playing=true;
+            lastPacket=Now;
+            PitStopSession.I.ViewingGuestStream=Guest;
+            Tell("Servis başlıyor • Bağlantı kuruluyor");
         }
 
         internal void ChangePeer(CSteamID other)
@@ -271,9 +368,18 @@ namespace BoxBoxBox
             EndPeer();
             peer=other;
             if (hosting) SteamMatchmaking.SetLobbyData(lobby,"open",peer.IsValid()?"0":"1");
-            Tell(peer.IsValid()?"Arkadaşın odada • Bağlantı kuruluyor":"Oda açık • Arkadaş bekleniyor");
+            Tell(peer.IsValid()?"Arkadaşın odada":"Oda açık • Arkadaş bekleniyor");
             if(!peer.IsValid()) return;
-            if (ready) remote.SetSteamID(peer);
+            if (ready)
+            {
+                remote.SetSteamID(peer);
+                peerName=CleanName(SteamFriends.GetFriendPersonaName(peer));
+                if(Guest)
+                {
+                    seat=Guid.NewGuid().ToString("N");
+                    SteamMatchmaking.SetLobbyMemberData(lobby,SeatKey,seat+"0");
+                }
+            }
             lastPacket=Now;
             sequence=received=previous=0;
             nextDraw=nextInput=0;
@@ -301,19 +407,18 @@ namespace BoxBoxBox
                 else { Leave(); Tell("Steam isteği zaman aşımına uğradı"); }
             }
             if(!Application.isFocused && Guest) turn=Vector2.zero;
-            if(k!=null && k.f8Key.wasPressedThisFrame && !covered)
+            if(k!=null && k.f8Key.wasPressedThisFrame && !covered && (InRoom || Busy))
             { Leave(); Tell("Tek oyuncu"); return; }
             if(!lobby.IsValid()) return;
             if(Now>=nextRoster) { nextRoster=Now+.4f; RefreshPeer(); }
-            if(!peer.IsValid()) return;
+            if(!peer.IsValid() || !Playing) return;
             if(Guest) GuestInput();
             Receive();
 
             if(Now-lastPacket<=20) return;
-            // A silent guest only loses the seat in the garage. The next roster
-            // check offers it again while they are still in the lobby.
-            if(hosting) { ChangePeer(CSteamID.Nil); Tell("Arkadaşın yanıt vermiyor • Oda açık"); }
-            else { Leave(); Tell("Pit bağlantısı kesildi"); }
+            // A dead transport may still own a lobby seat. Do not silently reuse its start.
+            Leave();
+            Tell("Pit bağlantısı kesildi • Yeni oda aç veya tekrar katıl");
         }
 
         internal void SetOverlay(bool active)
@@ -480,14 +585,14 @@ namespace BoxBoxBox
 
         void OnGUI()
         {
-            if(Guest)
+            if(Guest && Playing)
             {
                 GUI.depth=-100;
                 GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.blackTexture);
                 if(gotImage) GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),frame,ScaleMode.ScaleToFit);
                 else GUI.Box(new Rect(10,10,360,32),"Pit görüntüsü bekleniyor • F8 Ayrıl");
             }
-            if(InRoom && Voice!=null) VoiceStatus();
+            if(Playing && Voice!=null) VoiceStatus();
         }
 
         // Left edge, between the work order and the balance bar. The words change
@@ -519,6 +624,9 @@ namespace BoxBoxBox
 
         internal void EndPeer()
         {
+            if(hosting && InRoom && Playing) SteamMatchmaking.SetLobbyData(lobby,RunKey,"-");
+            seat=peerName=null;
+            GuestReady=Playing=false;
             Voice?.Reset();
             alive=false;
             if (ready && peer.IsValid()) SteamNetworkingMessages.CloseSessionWithUser(ref remote);
@@ -545,7 +653,7 @@ namespace BoxBoxBox
             pending=lobby=CSteamID.Nil;
             creating=hosting=false;
             Application.runInBackground=background;
-            if(guest && PitStopSession.I) { PitStopSession.I.ViewingGuestStream=false; PitStopSession.I.SetPaused(false); }
+            if(guest && PitStopSession.I) PitStopSession.I.ViewingGuestStream=false;
         }
 
         void Shutdown()

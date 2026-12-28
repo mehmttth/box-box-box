@@ -12,7 +12,7 @@ namespace BoxBoxBox
         Canvas hud;
         Font font;
         Texture2D shade;
-        bool visible, playing, connected, binding;
+        bool visible, playing, connected, binding, inMatch;
         int tab, page;
         ServicePlan draft = new ServicePlan { Front = true, Fuel = 40 };
         int series = 3;
@@ -62,11 +62,30 @@ namespace BoxBoxBox
 
         void Update()
         {
-            if(net.InRoom && !connected) { connected=true; Play(); }
-            if(!net.InRoom && connected) { connected=false; Open(); }
+            if(net.Waiting && (!connected || inMatch))
+            {
+                connected=true; inMatch=false;
+                Open(); tab=1;
+                return;
+            }
+            if(net.Playing && !inMatch)
+            {
+                connected=inMatch=true;
+                Play();
+                if(net.Hosting) session.StartPractice(null,0);
+                return;
+            }
+            if(!net.InRoom && connected)
+            {
+                connected=inMatch=false;
+                Open(); tab=1;
+                return;
+            }
             if(!visible || tab!=2) binding=false;
             if(binding) { binding=!VoicePrefs.Bind(); return; }
             if(!GameInput.I.PauseDown) return;
+            if(net.Waiting) { tab=1; return; }
+            if(net.Busy) { net.LeaveRoom(); tab=1; return; }
             if(!visible) Open();
             else if(tab==4) tab=3;
             else if(tab!=0) tab=0;
@@ -113,9 +132,11 @@ namespace BoxBoxBox
             Label(new Rect(64,30,360,28),"PIT CREW    /    01",16,Orange);
             for(int i=0;i<3;i++) Label(new Rect(55,42+i*68,380,108),i==2?"BOX!":"BOX",96,i==2?Orange:Color.white,true);
             for(int i=0;i<20;i++)Fill(new Rect(66+i*12,292+10*(i%2),10,10),Color.white);
-            if(!session.ViewingGuestStream && Button(64,322,340,"GARAJ ANTRENMANI",tab==3)) tab=3;
-            if(Button(64,380,340,playing?"DEVAM ET":"OYNA",tab==0) && !net.Busy) Play();
-            if(Button(64,444,340,"MULTIPLAYER",tab==1))
+            if(!net.InRoom && !net.Busy && Button(64,322,340,"GARAJ ANTRENMANI",tab==3)) tab=3;
+            if(net.Waiting)
+                Label(new Rect(64,330,354,78),"PİT EKİBİ   /   "+(net.HasPeer?"2":"1")+" / 2",26,Orange,true);
+            else if(!net.Busy && Button(64,380,340,playing?"DEVAM ET":"OYNA",tab==0)) Play();
+            if(Button(64,444,340,net.InRoom?"TAKIM LOBİSİ":"MULTIPLAYER",tab==1))
             {
                 tab=1; page=0;
                 if(!net.InRoom) net.RefreshRooms();
@@ -126,7 +147,7 @@ namespace BoxBoxBox
                 if(Button(64,572,340,"ODADAN AYRIL"))net.LeaveRoom();
             }
             else if(Button(64,572,340,"ÇIKIŞ")) Application.Quit();
-            Label(new Rect(64,658,1100,32),tab!=0?"ESC   /   GERİ":net.Status??"",17,Pale);
+            Label(new Rect(64,658,400,32),net.Busy?"ESC   /   İPTAL":net.Waiting?"F8   /   ODADAN AYRIL":tab!=0?"ESC   /   GERİ":net.Status,17,Pale);
             if(tab==0)return;
             Fill(new Rect(480,86,730,540),Dark);
             Fill(new Rect(480,86,730,5),Orange);
@@ -145,7 +166,7 @@ namespace BoxBoxBox
                 if(v!=level) PlayerPrefs.SetFloat("pit.volume",AudioListener.volume=v);
                 if(m!=sens) PlayerPrefs.SetFloat("pit.look",GameInput.I.mouseSensitivity=m);
                 VoiceSettings();
-                if(Button(520,535,230,"GERİ"))tab=0;
+                if(Button(520,535,230,"GERİ"))tab=net.Waiting?1:0;
             }
         }
 
@@ -168,7 +189,7 @@ namespace BoxBoxBox
 
         internal void StartRun(ServicePlan selected, int length)
         {
-            if(net.Busy || session.ViewingGuestStream) return;
+            if(net.Busy || net.InRoom || session.ViewingGuestStream) return;
             Play();
             session.StartPractice(selected, length);
         }
@@ -227,7 +248,7 @@ namespace BoxBoxBox
         void Rooms()
         {
             Label(new Rect(520,162,655,40),net.InRoom?"ORTAK PİT    /    "+(net.HasPeer?"2/2":"1/2"):"STEAM ARKADAŞLARININ ODALARI",18,Orange);
-            if (!session.ViewingGuestStream)
+            if (!net.InRoom || net.Hosting)
             {
                 var rig = session.GetComponent<CoopRig>();
                 if(Button(845,455,330,rig.LongRescue ? "KASK  /  E + 5 SN" : "KASK  /  E + 2 SN",rig.LongRescue))
@@ -235,9 +256,37 @@ namespace BoxBoxBox
             }
             if(net.InRoom)
             {
-                Label(new Rect(520,252,645,50),net.Linked?"Ekip hazır":net.HasPeer?"Arkadaşın odada, bağlantı kuruluyor":"Arkadaşının katılması bekleniyor",23,Color.white);
-                if(Button(520,535,300,"PİTE DÖN"))Play();
+                void Member(float y,string role,string name,string state,bool active)
+                {
+                    Fill(new Rect(518,y,658,76),new Color(.09f,.14f,.23f));
+                    Fill(new Rect(518,y,5,76),active?Orange:Pale);
+                    Label(new Rect(538,y+6,396,24),role,15,Pale);
+                    Label(new Rect(538,y+29,404,40),name,23,Color.white,true);
+                    Label(new Rect(949,y+17,218,42),state,17,active?Orange:Pale);
+                }
+                Member(211,net.Hosting?"EV SAHİBİ   /   SEN":"EV SAHİBİ",net.HostName,
+                    net.Playing?"PİTTE":"HAZIR",true);
+                Member(296,net.Hosting?"MİSAFİR":"MİSAFİR   /   SEN",net.HasPeer?net.GuestName:"Boş koltuk",
+                    !net.HasPeer?"DAVET BEKLİYOR":net.Playing?"PİTTE":net.GuestReady?"HAZIR":"BEKLİYOR",
+                    net.HasPeer && (net.Playing || net.GuestReady));
+                string hint=net.Playing?net.Status:!net.HasPeer?"Bir Steam arkadaşını davet et.":
+                    net.GuestReady?"Ev sahibi ortak servisi başlatabilir.":"Misafirin hazır olması bekleniyor.";
+                Label(new Rect(520,382,651,50),hint,20,Color.white);
+                Label(new Rect(520,455,320,52),"KLASİK   /   İKİ PİT",18,Pale);
+                if(net.Playing)
+                {
+                    if(Button(520,535,300,"PİTE DÖN"))Play();
+                }
+                else if(net.Hosting)
+                {
+                    GUI.enabled=net.CanStart;
+                    if(Button(520,535,300,"SERVİSİ BAŞLAT",net.CanStart)) net.StartMatch();
+                    GUI.enabled=true;
+                }
+                else if(Button(520,535,340,net.GuestReady?"HAZIRLIĞI GERİ AL":"HAZIRIM",!net.GuestReady))
+                    net.ToggleReady();
                 if(net.Hosting && !net.HasPeer && Button(845,535,330,"ARKADAŞ DAVET ET")) net.InviteFriend();
+                if(!net.Playing) Label(new Rect(490,639,725,40),net.Status,16,Pale);
                 return;
             }
             int count=net.Rooms.Count;

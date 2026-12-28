@@ -245,10 +245,16 @@ namespace BoxBoxBox
             AudioListener.volume = 0;
             yield return new WaitForSeconds(.25f);
             Check(!menu.Visible && !s.Paused,"menu starts service");
-            Check(SteamPit.Protocol == "pit-duo-04" && SteamPit.Compatible(SteamPit.Protocol,SteamPit.BuildId)
+            Check(SteamPit.Protocol == "pit-duo-05" && SteamPit.Compatible(SteamPit.Protocol,SteamPit.BuildId)
+                && !SteamPit.Compatible("pit-duo-04",SteamPit.BuildId)
                 && !SteamPit.Compatible(SteamPit.Protocol,"old") && !SteamPit.Compatible(SteamPit.Protocol,"")
                 && !SteamPit.Compatible("pit-duo-03",SteamPit.BuildId) && !SteamPit.Compatible("pit-duo-02",SteamPit.BuildId),
                 "version and protocol gate");
+            const string seat = "e13be78267b14b1686d1ef9411083074";
+            Check(SteamPit.ReadSeat(seat+"0",out var joined,out var ready) && joined==seat && !ready &&
+                SteamPit.ReadSeat(seat+"1",out var same,out ready) && same==seat && ready &&
+                !SteamPit.ReadSeat(seat+"2",out _,out _) && !SteamPit.ReadSeat(null,out _,out _) &&
+                !SteamPit.ReadSeat(new string('!',32)+"1",out _,out _),"lobby seat and readiness metadata");
             var image = new Texture2D(CoopView.Width,CoopView.Height,TextureFormat.RGB24,false);
             var jpeg = image.EncodeToJPG(52);
             Destroy(image);
