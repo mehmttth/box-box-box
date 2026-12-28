@@ -22,7 +22,13 @@ namespace BoxBoxBox
         internal const int Channel = 48231, VoiceChannel = 48232;
         const int StateChannel=48233;
         const string StateKey="bbb-state-v2";
+        const string ViewKey="bbb-local-view";
         bool stateEnabled;
+        PitLocalView localView;
+        bool preferStream, viewFailed, complete, announcedLocal, warmStream;
+        float lastState;
+        ulong localId;
+        bool Local => localView?.Active==true;
         PitAuthority seats;
         PitStateFeed stateFeed;
         PitReplica replica;
@@ -364,6 +370,7 @@ namespace BoxBoxBox
                 if(seats!=null && Playing && !stateFeed &&
                     duo.AllowsState(stateEnabled,SteamMatchmaking.GetLobbyMemberData(lobby,peer,StateKey)))
                     StartFeed();
+                if(stateFeed) warmStream=duo.AllowsState(stateEnabled,SteamMatchmaking.GetLobbyMemberData(lobby,peer,ViewKey));
             }
             else if(!Playing && duo.ObserveRun(SteamMatchmaking.GetLobbyData(lobby,RunKey),Now))
                 BeginMatch();
@@ -387,6 +394,7 @@ namespace BoxBoxBox
                 stateRun=duo.Epoch;
                 if(Guest)
                 {
+                    localId=SteamUser.GetSteamID().m_SteamID;
                     replica=new PitReplica(peer.m_SteamID,stateRun);
                     SteamMatchmaking.SetLobbyMemberData(lobby,StateKey,duo.Run);
                 }
@@ -459,6 +467,8 @@ namespace BoxBoxBox
             if(duo.PollDue(Now)) RefreshPeer();
             if(!peer.IsValid() || !Playing) return;
             if(replica!=null) ReceiveState();
+            if(replica!=null && !covered && k!=null && k.f10Key.wasPressedThisFrame)
+                preferStream=!preferStream;
             if(duo.SendInput) GuestInput();
             Receive();
 
@@ -476,7 +486,11 @@ namespace BoxBoxBox
 
         void OnApplicationFocus(bool focused) { if (!focused) Voice?.StopTalking(); }
         void OnApplicationPause(bool paused) { if (paused) Voice?.StopTalking(); }
-        void OnDisable() => Voice?.Reset();
+        void OnDisable()
+        {
+            localView?.Suspend();
+            Voice?.Reset();
+        }
 
         internal void TickVoice(bool held, bool pressed, bool focused)
         {
@@ -524,7 +538,7 @@ namespace BoxBoxBox
         {
             var input=GameInput.I;
             if (!input) return;
-            bool active=!covered && Application.isFocused && gotImage;
+            bool active=!covered && Application.isFocused && (gotImage || Local);
             int held=active ? (input.Sprint?1:0)|(input.JumpDown?2:0)|(input.Crouch?4:0)|
                 (input.InteractDown?8:0)|(input.UseHeld?16:0)|(input.ThrowHeld?32:0)|(input.CancelDown?64:0) : 0;
             turn=active?turn+input.Look:Vector2.zero;
@@ -556,7 +570,13 @@ namespace BoxBoxBox
                     if(sender!=peer || msg.m_cbSize<17 || msg.m_cbSize>PitSnapshot.MaxBytes) continue;
                     var bytes=new byte[msg.m_cbSize];
                     Marshal.Copy(msg.m_pData,bytes,0,bytes.Length);
-                    replica.Apply(sender.m_SteamID,bytes);
+                    if(!replica.Apply(sender.m_SteamID,bytes)) continue;
+                    complete=PitLayout.Complete(replica,peer.m_SteamID,localId);
+                    if(complete)
+                    {
+                        lastState=Now;
+                        Alive();
+                    }
                 }
                 finally { SteamNetworkingMessage_t.Release(inbox[i]); }
             }
@@ -641,10 +661,18 @@ namespace BoxBoxBox
 
         void LateUpdate()
         {
-            if(!duo.SendFrames || !rigActive || Now<nextDraw || Now-duo.LastPacket>2f) return;
-            nextDraw=Now+1f/20;
+            if(replica!=null) PresentGuest();
+            if(!duo.SendFrames || !rigActive || Now-duo.LastPacket>2f) return;
+            if(!PitStopSession.I || !PitStopSession.I.Guest) return;
+            // A local renderer needs only a warm fallback. Camera rendering
+            // happens after LateUpdate, so arm the camera one frame ahead.
+            var camera=PitStopSession.I.Guest.cam.cam;
+            if(Now<nextDraw) return;
+            if(stateFeed && !camera.enabled) { camera.enabled=true; return; }
+            nextDraw=Now+(warmStream?.35f:.05f);
             if(sequence==0) { sequence++; return; }
             var jpg=CoopView.Capture(target,frame);
+            if(warmStream) camera.enabled=false;
             if(!CoopView.ValidFrame(jpg)) return;
             var data=new byte[4+jpg.Length];
             BitConverter.TryWriteBytes(data.AsSpan(),++sequence);
@@ -652,18 +680,70 @@ namespace BoxBoxBox
             Send(data,Constants.k_nSteamNetworkingSend_UnreliableNoNagle|Constants.k_nSteamNetworkingSend_AutoRestartBrokenSession);
         }
 
+        void PresentGuest()
+        {
+            var s=PitStopSession.I;
+            if(PitLayout.CanPresent(duo.SendInput && s && s.ViewingGuestStream && s.Paused,
+                preferStream || viewFailed,complete,Now-lastState))
+            {
+                try
+                {
+                    localView??=new PitLocalView(s);
+                    localView.Present(replica);
+                }
+                catch(Exception e)
+                {
+                    localView?.Dispose();
+                    localView=null;
+                    viewFailed=true;
+                    Debug.LogWarning("Local view unavailable, keeping JPEG: "+e.Message);
+                }
+            }
+            else localView?.Suspend();
+            if(announcedLocal==Local || !Guest) return;
+            announcedLocal=Local;
+            SteamMatchmaking.SetLobbyMemberData(lobby,ViewKey,Local?duo.Run:"-");
+        }
+
         void OnGUI()
         {
             if(Guest && Playing)
             {
                 GUI.depth=-100;
-                GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.blackTexture);
-                if(gotImage) GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),frame,ScaleMode.ScaleToFit);
-                else GUI.Box(new Rect(10,10,360,32),"Pit görüntüsü bekleniyor • F8 Ayrıl");
+                if(Local) DrawLocalStatus();
+                else
+                {
+                    GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.blackTexture);
+                    if(gotImage) GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),frame,ScaleMode.ScaleToFit);
+                    else GUI.Box(new Rect(10,10,360,32),"Pit görüntüsü bekleniyor • F8 Ayrıl");
+                }
                 if(replica!=null && !covered && Keyboard.current?.f9Key.isPressed==true)
                     DrawReplica();
             }
             if(Playing && Voice!=null) VoiceStatus();
+        }
+
+        void DrawLocalStatus()
+        {
+            if(Event.current.type!=EventType.Repaint || GameInput.I.Blocked) return;
+            replica.TryGet(PitLayout.Body,out var car);
+            replica.TryGet(PitLayout.Can,out var fuel);
+            int secure=0;
+            for(int i=0;i<4;i++)
+                if(replica.TryGet((ushort)(PitLayout.Hubs+i),out var hub) && (hub.Flags&7)==3) secure++;
+            string job=(car.Flags&4)==0 ? "LASTİK SERVİSİ" : "KANAT VE YAKIT";
+            if((car.Flags&8)!=0) job="ÇIKIŞI AÇ";
+            GUI.Box(new Rect(14,14,330,34),$"{job}   ·   {secure}/4 sıkı   ·   Yakıt %{fuel.Flags&127}");
+            GUI.Box(new Rect(Screen.width-256,14,242,34),"YEREL   ·   F9 harita   ·   F10 yayın");
+            float x=Screen.width*.5f,y=Screen.height*.5f;
+            GUI.DrawTexture(new Rect(x-2,y-2,4,4),Texture2D.whiteTexture);
+            var focus=PitFocus.From(replica);
+            if(focus.Id!=0)
+            {
+                string item=focus.Id>=PitLayout.Tires?"LASTİK":focus.Id>=PitLayout.Wings?"KANAT":
+                    focus.Id==PitLayout.Can?"YAKIT":focus.Id>=PitLayout.Jacks?"KRİKO":"TABANCA";
+                GUI.Box(new Rect(x-84,y+26,168,32),"E    /    "+item);
+            }
         }
 
         // Diagnostic overhead view drawn entirely from the guest replica. F9
@@ -733,6 +813,13 @@ namespace BoxBoxBox
 
         internal void EndPeer()
         {
+            localView?.Dispose();
+            localView=null;
+            if(warmStream && PitStopSession.I && PitStopSession.I.Guest)
+                PitStopSession.I.Guest.cam.cam.enabled=true;
+            announcedLocal=warmStream=preferStream=complete=viewFailed=false;
+            lastState=0;
+            localId=0;
             if(stateFeed) { stateFeed.Unbind(); Destroy(stateFeed); }
             stateFeed=null;
             seats=null;

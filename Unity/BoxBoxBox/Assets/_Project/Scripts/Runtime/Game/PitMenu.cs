@@ -60,7 +60,7 @@ namespace BoxBoxBox
             if(!playing) session.car.transform.SetPositionAndRotation(parked,direction);
             playing=true;
             visible=false;
-            hud.enabled=true;
+            hud.enabled=!session.ViewingGuestStream;
             GameInput.I.Blocked=false;
             if(!session.ViewingGuestStream) session.SetPaused(false);
             else GameInput.LockCursor(true);

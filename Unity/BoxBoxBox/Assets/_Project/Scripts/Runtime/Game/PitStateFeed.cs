@@ -98,7 +98,7 @@ namespace BoxBoxBox
         void LateUpdate()
         {
             // GameInput (-100) samples before SteamPit (-80). Pair the next
-            // frame's E edge with this frame's accepted input, even at 12.5 Hz.
+            // frame's E edge with this frame's accepted input.
             stream.NextFrame();
             if(stream.Negotiated && guest && guest.CheckRemoteAction==null) guest.CheckRemoteAction=AllowAction;
             if(!session || !session.Guest || !roster.Playing || Time.realtimeSinceStartup<next) return;

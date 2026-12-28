@@ -122,7 +122,7 @@ namespace BoxBoxBox
             var rot=root.rotation;
             float crouch=Mathf.InverseLerp(1.62f,1f,pose.EyeHeight);
             float target=pose.Free?0f:1f;
-            carry=initialized?Mathf.MoveTowards(carry,target,Time.deltaTime*8f):target;
+            carry=initialized?Mathf.MoveTowards(carry,target,(pose.Replica?Time.unscaledDeltaTime:Time.deltaTime)*8f):target;
             initialized=true;
             shell.SetPositionAndRotation(root.position,rot);
             int n=joints.Length;

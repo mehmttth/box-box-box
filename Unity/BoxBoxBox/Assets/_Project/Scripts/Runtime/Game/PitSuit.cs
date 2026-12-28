@@ -17,9 +17,19 @@ namespace BoxBoxBox
         internal readonly Vector3 Velocity;
         internal readonly float EyeHeight, StepPhase;
         internal readonly bool Free;
+        internal readonly bool Replica;
+
+        internal MechanicPose(Transform body,Transform head,Transform left,Transform right,bool free,Vector3 velocity,float phase)
+        {
+            Root=body; Head=head;
+            Left=new Pose(left.position,left.rotation); Right=new Pose(right.position,right.rotation);
+            Velocity=velocity; StepPhase=phase; EyeHeight=head.position.y-body.position.y;
+            Free=free; Replica=true;
+        }
 
         internal MechanicPose(PlayerHands hands, FPSHands arms)
         {
+            Replica=false;
             var m = hands.motor;
             Root = m.transform;
             Head = m.head;
