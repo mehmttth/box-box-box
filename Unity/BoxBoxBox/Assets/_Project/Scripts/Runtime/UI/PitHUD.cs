@@ -366,14 +366,16 @@ namespace BoxBoxBox
                     return;
                 }
                 int done = plan.Completed(car);
+                var signal = session.Signal;
+                bool released = signal is BaySignal.Ready or BaySignal.Leaving or BaySignal.Clear;
                 _ctxLabel.text = session.SeriesLabel + "   ·   SERVİS";
                 _ctxFill.fillAmount = done / (float)plan.Jobs;
-                _ctxFill.color = done == plan.Jobs ? UIKit.Green : UIKit.Orange;
+                _ctxFill.color = released ? UIKit.Green : UIKit.Orange;
                 _ctxValue.text = $"{done} / {plan.Jobs}";
                 _countIcon.sprite = plan.TireCount > 0 ? UIKit.TireIcon : UIKit.WingIcon;
                 _countIcon.enabled = plan.Front || plan.Rear || plan.TireCount > 0;
-                _count.text = done == plan.Jobs ? "HAZIR" : "GARAJ";
-                _count.color = done == plan.Jobs ? UIKit.Green : UIKit.White;
+                _count.text = PitServiceRules.Counter(signal);
+                _count.color = released ? UIKit.Green : done == plan.Jobs ? UIKit.Amber : UIKit.White;
                 return;
             }
             _countIcon.enabled = true;
@@ -505,7 +507,7 @@ namespace BoxBoxBox
             string reason = car.ExitReason;
             if (car.Plan != null)
             {
-                _statusFoot.text = car.Plan.NeedsInspection ? "TEŞHİS" : reason ?? (car.WorkDone ? "HAZIR" : "GARAJ");
+                _statusFoot.text = car.Plan.NeedsInspection ? "TEŞHİS" : reason ?? PitServiceRules.Counter(session.Signal);
                 _statusFoot.color = reason == null ? UIKit.Green : UIKit.Orange;
                 return;
             }

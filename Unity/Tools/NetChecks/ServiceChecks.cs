@@ -78,6 +78,36 @@ namespace BoxBoxBox
             return count;
         }
 
+        public static int GarageSignals()
+        {
+            int n = 0;
+            void Expect(SessionPhase phase, bool serviced, bool blocked, string reason,
+                BaySignal expected, string sign, string counter)
+            {
+                var signal = PitServiceRules.Signal(phase, serviced, blocked, reason);
+                if (signal != expected || PitServiceRules.Sign(signal) != sign ||
+                    PitServiceRules.Counter(signal) != counter)
+                    throw new InvalidOperationException($"Garage {phase} {reason}: {signal}, expected {expected}");
+                n++;
+            }
+            const SessionPhase service = SessionPhase.Service;
+            Expect(SessionPhase.WaitingForCar,false,false,null,BaySignal.Incoming,"▼   ARAÇ GELİYOR   ▼","GARAJ");
+            Expect(service,false,false,null,BaySignal.Working,"SERVİS","GARAJ"); // inspection pending
+            Expect(service,false,false,"YAKIT GEREKLİ",BaySignal.Working,"SERVİS","GARAJ");
+            foreach (string reason in new[]{"ÖN KRİKOYU İNDİR","ARKA KRİKOYU İNDİR","ARAÇ İNİYOR",
+                "ÖN KRİKOYU ÇEK","ARKA KRİKOYU ÇEK","BİJON İŞLEMİ"})
+                Expect(service,true,false,reason,BaySignal.Waiting,"SERVİS","BEKLE");
+            foreach (string reason in new[]{"YOLDAN ÇEKİL","YOLDA KRİKO VAR","YOLDA LASTİK VAR",
+                "YOLDA TABANCA VAR","YOLDA YAKIT BİDONU VAR","YOLDA KANAT VAR"})
+                Expect(service,true,true,reason,BaySignal.Blocked,"ÇIKIŞI AÇ","ÇIKIŞI AÇ");
+            Expect(service,true,false,null,BaySignal.Ready,"ÇIKIŞ HAZIR","HAZIR");
+            Expect(service,true,true,"YOLDAN ÇEKİL",BaySignal.Blocked,"ÇIKIŞI AÇ","ÇIKIŞI AÇ");
+            Expect(SessionPhase.Leaving,true,false,null,BaySignal.Leaving,"ARAÇ ÇIKIYOR","ÇIKIYOR");
+            Expect(SessionPhase.Results,true,false,null,BaySignal.Clear,"PİT BOŞ","BİTTİ");
+            Expect(SessionPhase.WaitingForCar,true,true,"old",BaySignal.Incoming,"▼   ARAÇ GELİYOR   ▼","GARAJ");
+            return n;
+        }
+
         public static int WheelFlight()
         {
             int n = 0;

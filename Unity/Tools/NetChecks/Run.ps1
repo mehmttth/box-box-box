@@ -46,6 +46,7 @@ Add-Type -Path $files -CompilerOptions '/parallel-'
 "Placement PASS $([BoxBoxBox.PlacementChecks]::Run())"
 "Pit service PASS $([BoxBoxBox.ServiceChecks]::Run())"
 "Wheel flight PASS $([BoxBoxBox.ServiceChecks]::WheelFlight())"
+"Garage signals PASS $([BoxBoxBox.ServiceChecks]::GarageSignals())"
 "Driver transfer PASS $([BoxBoxBox.DriverHandoffChecks]::Run())"
 "Seats PASS $([BoxBoxBox.CrewSeatChecks]::Run())"
 "Race packets PASS $([BoxBoxBox.CrewRaceChecks]::Run())"

@@ -3,8 +3,6 @@ using UnityEngine;
 
 namespace BoxBoxBox
 {
-    public enum SessionPhase { WaitingForCar, Service, Leaving, Results, Paused }
-
     /// <summary>
     /// Classic two-stop practice and optional garage drills. Only the first
     /// classic stop can set the four-tire record.
@@ -34,6 +32,7 @@ namespace BoxBoxBox
         public float arriveDelay = 2.5f;
 
         public SessionPhase Phase { get; private set; } = SessionPhase.WaitingForCar;
+        internal BaySignal Signal => PitServiceRules.Signal(Phase, car.Serviced, car.ExitBlocked, car.ExitReason);
         public float PitTime { get; private set; }
         public float TireTime { get; private set; }
         public float BestTime { get; private set; }

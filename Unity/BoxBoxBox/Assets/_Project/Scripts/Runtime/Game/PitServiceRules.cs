@@ -2,8 +2,43 @@ using System;
 
 namespace BoxBoxBox
 {
+    public enum SessionPhase { WaitingForCar, Service, Leaving, Results, Paused }
+    internal enum BaySignal { Incoming, Working, Waiting, Blocked, Ready, Leaving, Clear }
+
     internal static class PitServiceRules
     {
+        // The checklist measures work. Only the car's release checks can
+        // confirm that the axles are down, the jacks out and the lane clear.
+        internal static BaySignal Signal(SessionPhase phase, bool serviced, bool blocked, string reason)
+        {
+            if (phase == SessionPhase.WaitingForCar) return BaySignal.Incoming;
+            if (phase == SessionPhase.Leaving) return BaySignal.Leaving;
+            if (phase == SessionPhase.Results) return BaySignal.Clear;
+            if (phase != SessionPhase.Service || !serviced) return BaySignal.Working;
+            if (blocked) return BaySignal.Blocked;
+            return reason == null ? BaySignal.Ready : BaySignal.Waiting;
+        }
+
+        internal static string Sign(BaySignal state) => state switch
+        {
+            BaySignal.Incoming => "▼   ARAÇ GELİYOR   ▼",
+            BaySignal.Blocked => "ÇIKIŞI AÇ",
+            BaySignal.Ready => "ÇIKIŞ HAZIR",
+            BaySignal.Leaving => "ARAÇ ÇIKIYOR",
+            BaySignal.Clear => "PİT BOŞ",
+            _ => "SERVİS"
+        };
+
+        internal static string Counter(BaySignal state) => state switch
+        {
+            BaySignal.Waiting => "BEKLE",
+            BaySignal.Blocked => "ÇIKIŞI AÇ",
+            BaySignal.Ready => "HAZIR",
+            BaySignal.Leaving => "ÇIKIYOR",
+            BaySignal.Clear => "BİTTİ",
+            _ => "GARAJ"
+        };
+
         // The marker and the E action must pass the same geometric test.
         internal static bool InDockWindow(float gap, float range, float alignment, float heightError) =>
             gap < range && alignment > .6f && Math.Abs(heightError) <= .01f;

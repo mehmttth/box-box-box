@@ -202,17 +202,23 @@ namespace BoxBoxBox
             control.Label.color = count > 0 && hot == count ? Teal : Amber;
         }
 
-        void Update()
+        BaySignal lastSignal;
+        string lastReason;
+        void LateUpdate()
         {
-            if (game.Paused || Plan == null || Time.time < nextRefresh) return;
+            if (game.Paused || Plan == null) return;
+            var state = game.Signal;
+            string reason = game.car.ExitReason;
+            if (Time.time < nextRefresh && state == lastSignal && reason == lastReason) return;
+            lastSignal = state;
+            lastReason = reason;
             nextRefresh = Time.time + .2f;
-            bool incoming = game.Phase == SessionPhase.WaitingForCar;
-            bool outLane = game.Phase == SessionPhase.Leaving;
-            bool clear = game.Phase == SessionPhase.Results;
-            entry.Label.text = incoming ? "▼   ARAÇ GELİYOR   ▼" : outLane ? "ÇIKIŞI AÇ" : clear ? "PİT BOŞ" : "SERVİS";
-            entry.Label.color = incoming || outLane ? (Mathf.Repeat(Time.time,1f)<.5f ? Amber : Cream) : clear ? Teal : UIKit.Red;
-            signals[0].color = incoming || outLane || clear ? UIKit.NavySolid : UIKit.Red;
-            signals[1].color = incoming || outLane ? entry.Label.color : UIKit.NavySolid;
+            bool caution = state is BaySignal.Incoming or BaySignal.Blocked or BaySignal.Ready or BaySignal.Leaving;
+            bool clear = state == BaySignal.Clear;
+            entry.Label.text = PitServiceRules.Sign(state);
+            entry.Label.color = caution ? (Mathf.Repeat(Time.time,1f)<.5f ? Amber : Cream) : clear ? Teal : UIKit.Red;
+            signals[0].color = caution || clear ? UIKit.NavySolid : UIKit.Red;
+            signals[1].color = caution ? entry.Label.color : UIKit.NavySolid;
             signals[2].color = clear ? Teal : UIKit.NavySolid;
             for (int i = 0; i < lenses.Length; ++i)
             {
@@ -221,8 +227,9 @@ namespace BoxBoxBox
                 lensTint.SetColor("_EmissionColor", c == UIKit.NavySolid ? Color.black : c * .6f);
                 lenses[i].SetPropertyBlock(lensTint);
             }
+            string detail = state is BaySignal.Waiting or BaySignal.Blocked ? reason : null;
             Monitor.Label.text = game.SeriesLabel + "    /    " + entry.Label.text + "\n" +
-                (Plan.NeedsInspection ? "E  •  TEŞHİS ET" : Plan.Summary().Replace("  ·  ","  /  ") + "\n" +
+                (Plan.NeedsInspection ? "E  •  TEŞHİS ET" : (detail ?? Plan.Summary().Replace("  ·  ","  /  ")) + "\n" +
                  $"{Plan.Completed(game.car)} / {Plan.Jobs}     {UIKit.FormatTime(game.PitTime)}");
             if (game.Air.Active)
             {
