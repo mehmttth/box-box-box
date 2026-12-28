@@ -40,7 +40,7 @@ namespace BoxBoxBox
             return $"{tenths/600:00}:{tenths/10%60:00}.{tenths%10}";
         }
 
-        internal void Draw(Font font,int localSlot,bool hasData,CrewRaceState state,bool requested)
+        internal void Draw(Font font,int localSlot,bool hasData,CrewRaceState state,bool requested,CrewLink run)
         {
             if(Event.current.type!=EventType.Repaint) return;
             int depth=GUI.depth;
@@ -59,10 +59,11 @@ namespace BoxBoxBox
                 style??=new GUIStyle(GUI.skin.label) { clipping=TextClipping.Clip,wordWrap=false,padding=new RectOffset() };
                 style.font=font;
                 string role=localSlot switch { 0=>"PİLOT", 1=>"YARIŞ MÜHENDİSİ", 2=>"MEKANİKER  01", _=>"MEKANİKER  02" };
+                if(run.Roles.Driver!=0 && localSlot!=0) role+="    /    PİLOT M"+(run.Roles.Driver-1);
                 for(int i=0;i<6;i++) Fill(48+12*i,39+12*(i%2),12,12,Orange);
                 Text(140,24,240,54,"BOX BOX BOX!",31,White,italic:true);
-                Text(392,24,390,54,role,24,Orange);
-                Text(810,24,422,54,localSlot==0?"ESC   /   YARIŞI BIRAK       F8   /   AYRIL":"F8   /   ODADAN AYRIL",16,Pale,true);
+                Text(392,24,390,54,role,run.Roles.Driver!=0?19:24,Orange);
+                Text(810,24,422,54,run.Slot==0?"ESC   /   YARIŞI BIRAK       F8   /   AYRIL":"F8   /   ODADAN AYRIL",16,Pale,true);
                 if(!hasData)
                 {
                     Fill(48,312,6,90,Orange);
@@ -74,7 +75,7 @@ namespace BoxBoxBox
                 Track(state);
                 Vehicle(state);
                 Pit(state,localSlot==1,requested);
-                Brief(state,localSlot);
+                Brief(state,localSlot,run);
             }
             finally
             {
@@ -191,10 +192,18 @@ namespace BoxBoxBox
             Text(536,465,240,48,requested!=s.Box?"GÖNDERİLİYOR":requested?"ÇAĞRIYI GERİ AL":"PİTE ÇAĞIR",19,White);
         }
 
-        void Brief(CrewRaceState s,int slot)
+        void Brief(CrewRaceState s,int slot,CrewLink run)
         {
             string text;
-            if(s.Paused) text="Yarış duraklatıldı. Ev sahibinin devam etmesini bekle.";
+            if(s.Paused && run.Roles.Driver!=0) text="Araç durdu. Pilot devri için ekip bağlantıları doğrulanıyor.";
+            else if(s.Paused) text="Yarış duraklatıldı. Ev sahibinin devam etmesini bekle.";
+            else if(slot>=2 && run.Transfer!=null && s.CanCall)
+                text=run.Roles.Candidate==run.Slot
+                    ?(run.Roles.Agreed?"Pilot onayladı.":"Pilot onayı bekleniyor.")+$"    ·    {run.Roles.EntryLap}. turda parkta değişim    ·    H  Vazgeç"
+                    :run.Roles.Candidate!=0?"Diğer mekaniker pilot değişimi istedi. Sen servise hazırlan.":
+                        run.Transfer.Vote!=0?"İstek gönderiliyor    ·    H  Vazgeç":"H   /   Sonraki pit girişinde pilot olmak için gönüllü ol.";
+            else if(slot==0 && run.Roles.Driver!=0 && s.Stage==CrewStage.Service)
+                text="Pilot sensin. Servis bitince sürüş tuşlarını bırak, sonra W ile piste dön.";
             else if(s.Stage==CrewStage.Finish) text=$"Servis {Clock(s.PitTime)}    ·    Servis dışı {Clock(s.Elapsed-s.PitTime)}    ·    Pilotun lobiye dönmesini bekle.";
             else if(s.Stage==CrewStage.Service) text=slot==0
                 ?"Ekip aracı hazırlıyor. Servis bitince kokpite döneceksin."

@@ -20,6 +20,9 @@ namespace BoxBoxBox
         readonly PitStateFeed[] feeds=new PitStateFeed[2];
         RenderTexture parkedEye;
         readonly byte[] idleKeys=new byte[18];
+        ServicePlan parkedPlan;
+        bool RemoteCockpit => !hosting && run!=null && run.LocalRole==0 && run.Roles.Phase>=2 && run.Fresh(Now);
+        bool CrewKeys => !covered && Application.isFocused && Keyboard.current!=null;
 
         partial void UpdateCrewRun()
         {
@@ -27,7 +30,7 @@ namespace BoxBoxBox
             if(!Playing) return;
             if(run==null)
             {
-                run=new CrewLink(Crew,Now);
+                run=new CrewLink(Crew,Now,SwapMode);
                 BeginCrewRadio();
                 dashboardFont=FindAnyObjectByType<PitHUD>()?.fontBlack;
                 nextTelemetry=nextPulse=nextInput=0;
@@ -42,6 +45,8 @@ namespace BoxBoxBox
             if(hosting)
             {
                 ReadCrewPackets(CrewLink.Controls);
+                if(run.Transfer?.Failed(Now)==true)
+                { ReturnToRoom("Pilot devri kesildi • Takım güvenli şekilde durdu"); return; }
                 if(run.Expired(Now)) { ReturnToRoom("Bir oyuncudan veri alınamadı"); return; }
                 if(!run.Connected) return;
                 if(!pilot)
@@ -50,10 +55,29 @@ namespace BoxBoxBox
                     pilot.Begin(RaceWeather.Dry,new Color(1,.42f,.075f),StartTeamService,
                         finished=>ReturnToRoom(finished?"Yarış tamamlandı":"Pilot yarıştan ayrıldı"),run);
                 }
-                if(crewService)
+                if(SwapMode && CrewKeys && Keyboard.current.yKey.wasPressedThisFrame)
+                    pilot.ConfirmShownTransfer(Now);
+                if(parkedPlan!=null)
                 {
                     if(Keyboard.current?.escapeKey.wasPressedThisFrame==true)
-                    { ReturnToRoom("Pilot servisi iptal etti"); return; }
+                    { ReturnToRoom("Pilot devri iptal edildi"); return; }
+                    if(run.Transfer.AllReady(Now))
+                    {
+                        var plan=parkedPlan;
+                        parkedPlan=null;
+                        try { OpenTeamService(plan); }
+                        catch(Exception e)
+                        {
+                            Debug.LogWarning("Crew handoff garage unavailable: "+e.Message);
+                            ReturnToRoom("Devir sonrası garaj açılamadı"); return;
+                        }
+                    }
+                }
+                if(crewService)
+                {
+                    if(run.Roles.Driver!=0) GameInput.I.Blocked=!CrewKeys;
+                    if(Keyboard.current?.escapeKey.wasPressedThisFrame==true)
+                    { ReturnToRoom("Ev sahibi servisi iptal etti"); return; }
                     var s=PitStopSession.I;
                     if(s.Phase==SessionPhase.Results && s.JobsDone==crewJobs)
                     {
@@ -68,7 +92,29 @@ namespace BoxBoxBox
             else
             {
                 ReadCrewPackets(CrewLink.Telemetry);
-                if(run.Slot>=2) ReadCrewPackets(CrewLink.Garage);
+                if(run.Transfer?.Failed(Now)==true) { Leave(); Tell("Devir bağlantısı kesildi"); return; }
+                if(run.LocalRole==0)
+                {
+                    try
+                    {
+                        if(!pilot)
+                        {
+                            localView?.Dispose(); localView=null;
+                            replica=null; complete=false;
+                            pilot=GetComponent<PilotRace>();
+                            pilot.PrepareRemote(run);
+                            GameInput.I.Blocked=true;
+                            nextPulse=0;
+                        }
+                        pilot.PresentRemote(RemoteCockpit);
+                    }
+                    catch(Exception e)
+                    {
+                        Debug.LogWarning("Remote cockpit unavailable: "+e.Message);
+                        Leave(); Tell("Pilot kokpiti açılamadı"); return;
+                    }
+                }
+                else if(run.LocalRole>=2) ReadCrewPackets(CrewLink.Garage);
                 if(run.GarageExpired(Now)) { Leave(); Tell("Garaj verisi kesildi • Odaya yeniden katıl"); return; }
                 if(run.Expired(Now)) { Leave(); Tell("Pilot bağlantısı kesildi • Yeniden katıl"); return; }
                 SendSeatInput();
@@ -78,33 +124,56 @@ namespace BoxBoxBox
         void SendTelemetry()
         {
             var s=PitStopSession.I;
-            int done=crewService && s.car.Plan!=null ? s.car.Plan.Completed(s.car) : crewService?0:crewJobs;
+            int done=crewService && s.car.Plan!=null ? s.car.Plan.Completed(s.car) : crewService || parkedPlan!=null?0:crewJobs;
             var state=pilot.Telemetry(crewJobs,done,crewService?s.PitTime:crewSeconds);
-            bool transition=run.State.Sequence==0 || run.State.Stage!=state.Stage;
-            var bytes=run.Publish(state);
+            state.Paused=parkedPlan!=null;
+            bool transition=run.State.Sequence==0 || run.State.Stage!=state.Stage || run.State.Paused!=state.Paused;
+            var bytes=run.Publish(state,Now,SwapMode?pilot.View:default);
             for(int i=1;i<4;i++) SendCrew(Crew.Member(i),CrewLink.Telemetry,bytes,transition);
-            nextTelemetry=Now+.1f;
+            nextTelemetry=Now+(run.Roles.Phase==2?1f/30:.1f);
         }
 
         void SendSeatInput()
         {
             bool engineer=run.Slot==1;
             bool driving=run.Fresh(Now) && run.State.CanCall;
+            if(SwapMode && run.LocalRole>=2 && CrewKeys && driving && Keyboard.current.hKey.wasPressedThisFrame)
+            {
+                run.Transfer.ToggleVote();
+                nextPulse=0;
+            }
             if(!driving) requested=false;
             bool call=engineer && driving && !covered && Application.isFocused &&
                 Keyboard.current?.bKey.wasPressedThisFrame==true;
             if(call) requested=!requested;
-            bool service=!engineer && run.State.Stage==CrewStage.Service && run.Fresh(Now);
-            if(!service && !call && Now<nextPulse) return;
+            bool service=run.LocalRole>=2 && run.State.Stage==CrewStage.Service && !run.State.Paused && run.Fresh(Now);
+            bool driver=run.LocalRole==0;
+            byte buttons=driver ? DriverKeys() : (byte)0;
+            if(!service && !call && buttons!=DriverTransfer.Finish && Now<nextPulse) return;
             byte[] controls=service ? ReadControls(Local) : idleKeys;
             if(controls==null) return;
-            var bytes=run.GuestCommand(requested,controls,service?PitFocus.From(replica):default);
-            if(SendCrew(run.Pilot,CrewLink.Controls,bytes,true))
+            var bytes=run.GuestCommand(requested,controls,service?PitFocus.From(replica):default,buttons);
+            bool wheel=driver && run.Roles.Phase==2;
+            if(SendCrew(run.Pilot,CrewLink.Controls,bytes,!wheel))
             {
                 previous=controls[0];
                 turn=Vector2.zero;
-                nextPulse=Now+.25f;
+                nextPulse=Now+(wheel?1f/40:.25f);
             }
+        }
+
+        byte DriverKeys()
+        {
+            var k=Keyboard.current;
+            if(run.Roles.Phase==3)
+                return CrewKeys && k.enterKey.wasPressedThisFrame?DriverTransfer.Finish:(byte)0;
+            if(run.Roles.Phase!=2) return 0;
+            if(!CrewKeys || !RemoteCockpit) return DriverTransfer.Inactive;
+            return (byte)((k.aKey.isPressed || k.leftArrowKey.isPressed?DriverTransfer.Left:0) |
+                (k.dKey.isPressed || k.rightArrowKey.isPressed?DriverTransfer.Right:0) |
+                (k.wKey.isPressed || k.upArrowKey.isPressed?DriverTransfer.Gas:0) |
+                (k.sKey.isPressed || k.downArrowKey.isPressed?DriverTransfer.Brake:0) |
+                (k.spaceKey.isPressed?DriverTransfer.Hand:0));
         }
 
         bool SendCrew(ulong recipient,int channel,byte[] bytes,bool reliable)
@@ -135,17 +204,29 @@ namespace BoxBoxBox
                     if(!hosting && sender!=run.Pilot) continue;
                     if(hosting && sender!=Crew.Member(1) && sender!=Crew.Member(2) && sender!=Crew.Member(3)) continue;
                     int size=msg.m_cbSize;
-                    if(channel==CrewLink.Controls ? (size!=17 && size!=PitCommand.Size) :
-                        channel==CrewLink.Telemetry ? size!=CrewRaceState.Bytes : size<17 || size>PitSnapshot.MaxBytes) continue;
+                    if(channel==CrewLink.Controls ? (SwapMode?size!=DriverTransfer.Short && size!=DriverTransfer.Long:
+                        size!=17 && size!=PitCommand.Size) :
+                        channel==CrewLink.Telemetry ? size!=(SwapMode?DriverFrame.Bytes:CrewRaceState.Bytes) :
+                        size<17 || size>PitSnapshot.MaxBytes+(SwapMode?DriverTransfer.GarageHead:0)) continue;
                     var bytes=new byte[size];
                     Marshal.Copy(msg.m_pData,bytes,0,size);
                     if(channel==CrewLink.Controls)
                     {
-                        if(run.Route(sender,bytes,Now,out var action) && crewService && action.Slot>=2)
-                            feeds[action.Slot-2].Feed(run,action);
+                        if(run.Route(sender,bytes,Now,out var action) && crewService && action.Role==PitRole.Mechanic)
+                            feeds[action.Slot-2]?.Feed(run,action);
                     }
-                    else if(channel==CrewLink.Telemetry) run.Receive(sender,bytes,Now);
-                    else if(replica.Apply(sender,bytes))
+                    else if(channel==CrewLink.Telemetry)
+                    {
+                        byte old=run.Roles.Phase;
+                        if(run.Receive(sender,bytes,Now) && old!=run.Roles.Phase)
+                        {
+                            nextInput=nextPulse=0;
+                            previous=0; turn=Vector2.zero;
+                            GameInput.I.Flush();
+                        }
+                    }
+                    else if(run.State.Stage==CrewStage.Service && (SwapMode?
+                        run.Transfer.ApplyCamera(replica,sender,bytes):replica.Apply(sender,bytes)))
                     {
                         complete=PitLayout.Complete(replica,run.Partner,localId);
                         if(complete) { lastState=Now; run.GarageFrame(lastState); }
@@ -155,27 +236,44 @@ namespace BoxBoxBox
             }
         }
 
-        // Only the pilot's process owns service physics. Lend the existing
-        // primary and secondary mechanic controllers to slots 2 and 3.
+        // Never start the garage until all guests acknowledge the parked roles.
         void StartTeamService(ServicePlan plan)
         {
-            var s=PitStopSession.I;
             crewJobs=plan.Jobs;
+            if(run.Roles.Driver!=0)
+            {
+                parkedPlan=plan;
+                nextTelemetry=0;
+                return;
+            }
+            OpenTeamService(plan);
+        }
+
+        void OpenTeamService(ServicePlan plan)
+        {
+            var s=PitStopSession.I;
             crewService=true;
             GameInput.I.Flush();
-            GameInput.I.Remote=true;
+            GameInput.I.Remote=run.Roles.Driver==0;
             GameInput.I.Blocked=false;
             GetComponent<PitMenu>().LeaveShowcase();
             s.StartPractice(plan,1);
+            if(run.Roles.Driver!=0) GetComponent<PitMenu>().ShowServiceHands(true);
             rig=GetComponent<CoopRig>();
             parkedEye=new RenderTexture(16,16,0);
             rig.Connect(parkedEye);
             s.Guest.cam.cam.enabled=false;
+            if(run.Roles.Driver!=0 && (!s.hands || !s.playerCamera.cam.isActiveAndEnabled ||
+                !s.LocalCrewService || GameInput.I.Remote))
+                throw new InvalidOperationException("Local mechanic is unavailable.");
             for(int i=0;i<2;i++)
             {
-                ulong id=Crew.Member(i+2),other=Crew.Member(3-i);
-                feeds[i]=gameObject.AddComponent<PitStateFeed>();
-                feeds[i].BindMechanic(s,run,i==0,other,id,data=>SendCrew(id,CrewLink.Garage,data,false));
+                int seat=i==0?run.Roles.First:run.Roles.Second;
+                if(seat==0) continue; // Former pilot now owns local hands and camera.
+                ulong id=Crew.Member(seat),other=Crew.Member(i==0?run.Roles.Second:run.Roles.First);
+                feeds[seat-2]=gameObject.AddComponent<PitStateFeed>();
+                feeds[seat-2].BindMechanic(s,run,i==0,other,id,
+                    data=>SendCrew(id,CrewLink.Garage,SwapMode?run.Transfer.Camera(seat,data):data,false));
             }
             nextTelemetry=0;
         }
@@ -190,6 +288,11 @@ namespace BoxBoxBox
                 feeds[i]=null;
             }
             var s=PitStopSession.I;
+            if(s && s.LocalCrewService)
+            {
+                s.LocalCrewService=false;
+                if(TryGetComponent<PitMenu>(out var menu)) menu.ShowServiceHands(false);
+            }
             if(s && s.Guest) s.Guest.cam.cam.enabled=true;
             if(rig) rig.Disconnect();
             if(parkedEye) { parkedEye.Release(); Destroy(parkedEye); parkedEye=null; }
@@ -204,7 +307,7 @@ namespace BoxBoxBox
 
         void PresentCrew()
         {
-            if(run==null || run.Slot<2) return;
+            if(run==null || hosting || run.LocalRole<2) return;
             bool display=run.Current && run.Fresh(Now) && run.State.Stage==CrewStage.Service;
             if(PitLayout.CanPresent(display,viewFailed,complete,Now-lastState))
             {
@@ -226,7 +329,8 @@ namespace BoxBoxBox
 
         void DrawCrew()
         {
-            if(run==null || !run.Current || (hosting && pilot && pilot.Active)) return;
+            if(run==null || !run.Current || RemoteCockpit ||
+                (hosting && (run.LocalRole==0 && pilot && pilot.Active || run.LocalRole>=2 && crewService))) return;
             if(Local)
             {
                 DrawLocalStatus();
@@ -234,8 +338,8 @@ namespace BoxBoxBox
             }
             else
             {
-                dashboard.Draw(dashboardFont,run.Slot,run.Fresh(Now) && run.State.Sequence!=0,run.State,requested);
-                if(run.Slot>=2 && run.State.Stage==CrewStage.Service)
+                dashboard.Draw(dashboardFont,run.LocalRole,run.Fresh(Now) && run.State.Sequence!=0,run.State,requested,run);
+                if(run.LocalRole>=2 && run.State.Stage==CrewStage.Service && !run.State.Paused)
                     GUI.Box(new Rect(Screen.width*.5f-180,12,360,34),"Garaj görüntüsü bekleniyor…");
             }
         }
@@ -252,6 +356,7 @@ namespace BoxBoxBox
         partial void StopCrewRun()
         {
             if(run==null) return;
+            parkedPlan=null;
             EndCrewRadio();
             StopTeamService();
             if(pilot) pilot.Cancel();

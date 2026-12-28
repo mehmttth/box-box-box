@@ -12,8 +12,11 @@ namespace BoxBoxBox
     {
         const float Length=RaceLoop.Length, Entry=RaceLoop.Entry, Box=RaceLoop.Box, PitSide=RaceLoop.PitSide;
         readonly RaceLoop loop=new();
-        Mode mode => loop.Mode;
-        bool serviced => loop.Serviced;
+        bool remoteView;
+        uint rendered, shownTicket;
+        int shownSeat;
+        Mode mode => remoteView ? (team.State.Stage==CrewStage.Finish?Mode.Finish:Mode.Driving) : loop.Mode;
+        bool serviced => remoteView || loop.Serviced;
         int Laps => loop.Laps;
         bool PitDue => team==null || team.Box || Lap>=5 || front || rear || wearMax>=75;
         CrewLink team;
@@ -38,7 +41,53 @@ namespace BoxBoxBox
         internal bool Active => mode != Mode.Off && mode != Mode.Service;
         internal bool InService => mode == Mode.Service;
         internal int Position { get; private set; }
-        internal float Elapsed => loop.Elapsed;
+        internal float Elapsed => remoteView?team.State.Elapsed:loop.Elapsed;
+        internal DriverFrame View => new DriverFrame {
+            Side=side, Steering=steering, Impact=Mathf.Max(0,impactTime),
+            LaneA=lane[0], LaneB=lane[1], LaneC=lane[2],
+            WaitingBots=(byte)((pitWait[0]>0?1:0)|(pitWait[1]>0?2:0)|(pitWait[2]>0?4:0))
+        };
+
+        internal void ConfirmShownTransfer(float now)
+        {
+            if(!remoteView && shownTicket!=0 && team?.Transfer?.Confirm(shownSeat,shownTicket,now)==true)
+                labelTime=0;
+        }
+
+        // Create the overlay before acknowledging the parked transfer. This
+        // instance draws snapshots only. It never calls Step or touches physics.
+        internal void PrepareRemote(CrewLink link)
+        {
+            Cancel();
+            team=link;
+            loop.Start(true);
+            remoteView=true;
+            monitoring=false;
+            messageTime=0;
+            paint=new Color(1,.42f,.075f);
+            if(!overlay) BuildOverlay();
+            overlay.SetActive(false);
+        }
+
+        internal void PresentRemote(bool visible)
+        {
+            if(!remoteView) return;
+            if(overlay.activeSelf!=visible) overlay.SetActive(visible);
+            if(!visible || rendered==team.State.Sequence) return;
+            var state=team.State;
+            var view=team.Roles;
+            rendered=state.Sequence;
+            progress=state.Progress; speed=state.Speed/3.6f; side=view.Side;
+            steering=view.Steering; impactTime=view.Impact; Position=state.Position;
+            heat=state.Heat; fuel=state.Fuel; front=state.Front; rear=state.Rear;
+            wear[0]=state.LF; wear[1]=state.RF; wear[2]=state.LR; wear[3]=state.RR;
+            wearMax=Mathf.Max(Mathf.Max(wear[0],wear[1]),Mathf.Max(wear[2],wear[3]));
+            wet=state.Wet; weather=wet?RaceWeather.Rain:RaceWeather.Dry;
+            bots[0]=state.BotA; bots[1]=state.BotB; bots[2]=state.BotC;
+            lane[0]=view.LaneA; lane[1]=view.LaneB; lane[2]=view.LaneC;
+            for(int i=0;i<3;i++) pitWait[i]=(view.WaitingBots&(1<<i))!=0?1:0;
+            Refresh();
+        }
         internal int Lap => Mathf.FloorToInt(progress / Length) + (mode == Mode.Finish ? 0 : 1);
         internal float LapFraction => Mathf.Repeat(progress,Length)/Length;
         internal int FuelPercent => Mathf.FloorToInt(fuel);
@@ -116,13 +165,16 @@ namespace BoxBoxBox
             speed=drift=steering=0;
             side=PitSide;
             pending=null;
-            overlay.SetActive(true);
+            overlay.SetActive(team==null || team.Roles.Driver==0);
             Notify($"SERVİS   {seconds:0.0} sn    ·    W ile piste dön");
             Refresh();
         }
 
         internal void Cancel()
         {
+            remoteView=false;
+            rendered=shownTicket=0;
+            shownSeat=0;
             team=null;
             loop.Cancel();
             if (overlay) overlay.SetActive(false);
@@ -143,12 +195,14 @@ namespace BoxBoxBox
 
         void Update()
         {
-            if (!Active) return;
+            if (remoteView || !Active) return;
             var k=Keyboard.current;
-            if (k==null) return;
+            bool delegated=team!=null && team.Roles.Driver!=0;
+            if (k==null && !delegated) return;
             if(mode==Mode.Finish && team!=null && team.State.Stage!=CrewStage.Finish) return;
-            if (k.escapeKey.wasPressedThisFrame ||
-                (mode==Mode.Finish && (k.enterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame)))
+            if (k?.escapeKey.wasPressedThisFrame==true ||
+                (mode==Mode.Finish && (delegated?team.Transfer.FinishRequested:
+                    k.enterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame)))
             {
                 bool complete=mode==Mode.Finish;
                 var callback=finish;
@@ -157,7 +211,7 @@ namespace BoxBoxBox
                 return;
             }
             if (mode==Mode.Finish) return;
-            if (k.tabKey.wasPressedThisFrame)
+            if (!delegated && k.tabKey.wasPressedThisFrame)
             {
                 monitoring=!monitoring;
                 labelTime=0;
@@ -169,24 +223,31 @@ namespace BoxBoxBox
             }
             else
             {
-                float turn=(k.dKey.isPressed || k.rightArrowKey.isPressed ? 1 : 0)
-                    -(k.aKey.isPressed || k.leftArrowKey.isPressed ? 1 : 0);
-                bool throttle=k.wKey.isPressed || k.upArrowKey.isPressed;
-                bool brake=k.sKey.isPressed || k.downArrowKey.isPressed;
-                if(team!=null)
+                float turn;
+                bool throttle,brake,hand;
+                if(delegated)
                 {
-                    if(!team.Drive(turn,throttle?1:0,brake?1:0,Time.realtimeSinceStartup,out var drive)) return;
+                    if(!team.Transfer.Driving(Time.realtimeSinceStartup,out var drive,out hand)) return;
                     turn=drive.Steer; throttle=drive.Throttle>0; brake=drive.Brake>0;
+                }
+                else
+                {
+                    turn=(k.dKey.isPressed || k.rightArrowKey.isPressed ? 1 : 0)
+                        -(k.aKey.isPressed || k.leftArrowKey.isPressed ? 1 : 0);
+                    throttle=k.wKey.isPressed || k.upArrowKey.isPressed;
+                    brake=k.sKey.isPressed || k.downArrowKey.isPressed;
+                    hand=k.spaceKey.isPressed;
+                    if(team!=null && !team.Drive(turn,throttle?1:0,brake?1:0,Time.realtimeSinceStartup,out _)) return;
                 }
                 float remaining=dt;
                 while (remaining>0 && (mode==Mode.Driving || mode==Mode.Parking))
                 {
                     float h=Mathf.Min(remaining,1f/60f);
-                    Step(h,turn,throttle,brake,k.spaceKey.isPressed);
+                    Step(h,turn,throttle,brake,hand);
                     remaining-=h;
                 }
             }
-            if (!Active) return;
+            if (!Active || delegated) return;
             display.SetVerticesDirty();
             labelTime-=dt;
             if (labelTime<=0 || mode==Mode.Finish) Refresh();
@@ -306,6 +367,7 @@ namespace BoxBoxBox
             }
             if (parking && loop.Park(progress,side,speed,dt))
             {
+                team?.Transfer?.Park(loop,Time.realtimeSinceStartup);
                 pending=WorkOrder();
                 overlay.SetActive(false);
                 enter?.Invoke(pending.Copy());
@@ -401,12 +463,20 @@ namespace BoxBoxBox
         {
             display.SetVerticesDirty();
             labelTime=.08f;
-            rank.text=$"P{Position} / 4    ·    TUR {Lap}/{Mathf.RoundToInt(loop.FinishAt/Length)}";
+            rank.text=$"P{Position} / 4    ·    TUR {Lap}/{Mathf.Max(Lap,Mathf.RoundToInt(loop.FinishAt/Length))}";
             timing.text=$"{(wet?"YAĞMUR":"GÜNEŞ")}    {Mathf.FloorToInt(Elapsed/60):00}:{Elapsed%60:00.0}";
             gauge.text=$"{SpeedKph} km/sa";
             status.text=$"MOTOR {HeatC}°    ·    AŞINMA %{Mathf.FloorToInt(wearMax)}    ·    HASAR  {Damage}";
             status.color=front || rear || heat>112 || wearMax>=75 ? new Color(1,.68f,.28f) : Color.white;
             help.text="W  Gaz      S  Fren      A / D  Yön      Boşluk  Sert fren      Tab  Mühendis      Esc  Ayrıl";
+            if(remoteView) help.text="W  Gaz      S  Fren      A / D  Yön      Boşluk  Sert fren      F8  Odadan ayrıl";
+            if(team?.Transfer!=null && !remoteView)
+            {
+                shownTicket=team.Roles.Ticket;
+                shownSeat=team.Roles.Candidate;
+                if(shownTicket!=0 && mode==Mode.Driving)
+                    help.text=$"M{shownSeat-1} pilot olmak istiyor    ·    {team.Roles.EntryLap}. tur    ·    Y  {(team.Roles.Agreed?"Onayı geri al":"Kutuda yer değiştir")}";
+            }
             EngineerReport();
             instruction.color=new Color(.5f,1,.79f);
             if (mode==Mode.Finish)
@@ -427,7 +497,8 @@ namespace BoxBoxBox
             else
             {
                 float toEntry=RaceLoop.ToEntry(progress);
-                if (messageTime>0) instruction.text=message;
+                if (remoteView && !team.Roles.Armed) instruction.text="DEVİR    ·    SÜRÜŞ TUŞLARINI BIRAK";
+                else if (messageTime>0) instruction.text=message;
                 else if (serviced) instruction.text="SERVİS TAMAM    ·    FİNİŞE DEVAM";
                 else if (!PitDue) instruction.text="PİT PLANI    ·    5–6. TUR";
                 else if (toEntry<315)

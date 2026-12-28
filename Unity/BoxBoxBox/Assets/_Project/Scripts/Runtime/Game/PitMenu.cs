@@ -73,6 +73,12 @@ namespace BoxBoxBox
             else GameInput.LockCursor(true);
         }
 
+        internal void ShowServiceHands(bool active)
+        {
+            hud.enabled=active;
+            session.LocalCrewService=active;
+        }
+
         void Cockpit()
         {
             session.SetPaused(true);
@@ -155,7 +161,7 @@ namespace BoxBoxBox
                 return;
             }
             if(!visible || tab!=2) binding=false;
-            if(binding) { binding=!VoicePrefs.Bind(net.CrewMode); return; }
+            if(binding) { binding=!VoicePrefs.Bind(net.CrewMode,net.SwapMode); return; }
             if(!GameInput.I.PauseDown) return;
             if(net.Waiting || (net.CrewMode && net.InRoom)) { tab=1; return; }
             if(net.Busy) { net.LeaveRoom(); tab=1; return; }
@@ -267,7 +273,7 @@ namespace BoxBoxBox
                 if(crew) VoicePrefs.CrewEnabled=!mic;
                 else VoicePrefs.Mic=!mic;
             }
-            string talk=crew?VoicePrefs.Label(VoicePrefs.CrewTalkKey):VoicePrefs.TalkLabel;
+            string talk=crew?VoicePrefs.Label(VoicePrefs.TeamKey(net.SwapMode)):VoicePrefs.TalkLabel;
             if(Button(852,284,324,binding?"BİR TUŞA BAS":"KONUŞ TUŞU    "+talk,binding)) binding=!binding;
             if(Button(518,346,324,crew?(muted?"DİNLEME    KAPALI":"DİNLEME    AÇIK"):
                 (muted?"ARKADAŞ    SESSİZ":"ARKADAŞ    DUYULUYOR"),muted)) VoicePrefs.Muted=!muted;
@@ -344,7 +350,9 @@ namespace BoxBoxBox
         {
             var crew=net.Crew;
             if(crew==null) return;
-            Label(new Rect(520,160,660,36),$"PİLOT EV SAHİBİ    /    {RaceLoop.TeamLaps} TUR    /    1 ZORUNLU PİT    /    HEDEF 5–8 DK",17,Orange);
+            Label(new Rect(520,160,660,36),net.SwapMode?
+                "DEVİRLİ YARIŞ    /    H  GÖNÜLLÜ OL    /    Y  PİLOT ONAYI    /    10 TUR":
+                $"PİLOT EV SAHİBİ    /    {RaceLoop.TeamLaps} TUR    /    1 ZORUNLU PİT    /    HEDEF 5–8 DK",17,Orange);
             for(int i=0;i<4;i++)
             {
                 int y=207+i*68;

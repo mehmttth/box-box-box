@@ -59,16 +59,21 @@ namespace BoxBoxBox
                 Math.Abs(f.LaneA)<=8 && Math.Abs(f.LaneB)<=8 && Math.Abs(f.LaneC)<=8)) return false;
             if(f.Driver==1 || f.Driver>3 || f.Candidate==1 || f.Candidate>3 ||
                 f.Phase<prior.Phase || f.Phase>prior.Phase+1 || (prior.Driver!=0 && f.Driver!=prior.Driver)) return false;
-            if(f.Candidate==0 ? f.Ticket!=0 || f.EntryLap!=0 || f.Agreed :
-                f.Ticket==0 || f.Driver!=0 || f.EntryLap<1 || race.Serviced ||
-                (race.Stage!=CrewStage.Parking && !race.CanCall)) return false;
             if(f.Driver==0)
             {
                 if(f.Phase!=0 || f.Armed) return false;
+                if(f.Candidate==0 ? f.Ticket!=0 || f.EntryLap!=0 || f.Agreed :
+                    f.Ticket==0 || f.EntryLap<1 || race.Serviced ||
+                    (race.Stage!=CrewStage.Parking && !race.CanCall)) return false;
             }
-            else if(f.Phase==1 ? race.Stage!=CrewStage.Service || race.Speed!=0 || race.Serviced || f.Armed :
-                f.Phase==2 ? race.Stage!=CrewStage.Driving || !race.Serviced :
-                f.Phase!=3 || race.Stage!=CrewStage.Finish || !race.Serviced) return false;
+            else
+            {
+                if(f.Candidate!=0 || f.Ticket==0 || f.EntryLap<1 || !f.Agreed || f.EntryLap>race.Lap ||
+                    prior.Driver!=0 && (f.Ticket!=prior.Ticket || f.EntryLap!=prior.EntryLap)) return false;
+                if(f.Phase==1 ? race.Stage!=CrewStage.Service || race.Speed!=0 || race.Serviced || f.Armed || f.EntryLap!=race.Lap :
+                    f.Phase==2 ? race.Stage!=CrewStage.Driving || !race.Serviced :
+                    f.Phase!=3 || race.Stage!=CrewStage.Finish || !race.Serviced) return false;
+            }
             frame=f;
             return true;
         }
@@ -79,7 +84,7 @@ namespace BoxBoxBox
         const uint DriverMagic=0x01534242;
         const int Head=10;
         internal const int Short=Head+17, Long=Head+PitCommand.Size;
-        internal const byte Left=1,Right=2,Gas=4,Brake=8,Hand=16,Finish=32;
+        internal const byte Left=1,Right=2,Gas=4,Brake=8,Hand=16,Finish=32,Inactive=64;
         readonly CrewLink link;
         readonly CrewSeats seats;
         readonly uint[] latest=new uint[4];
@@ -136,8 +141,13 @@ namespace BoxBoxBox
             bool commit=Frame.Agreed && link.State.Stage==CrewStage.Parking && !link.State.Paused &&
                 Frame.EntryLap==link.State.Lap && loop.PitOrigin==(Frame.EntryLap-1)*RaceLoop.Length &&
                 link.FreshPeer(1,now) && link.FreshPeer(2,now) && link.FreshPeer(3,now);
-            if(commit) { Frame.Driver=Frame.Candidate; ChangePhase(1,now); }
-            Clear();
+            if(commit)
+            {
+                Frame.Driver=Frame.Candidate;
+                Frame.Candidate=0;
+                ChangePhase(1,now);
+            }
+            else Clear();
             return commit;
         }
 
@@ -163,10 +173,15 @@ namespace BoxBoxBox
             Frame.LaneA=view.LaneA; Frame.LaneB=view.LaneB; Frame.LaneC=view.LaneC; Frame.WaitingBots=view.WaitingBots;
         }
 
-        internal void Observe(DriverFrame frame,CrewRaceState state)
+        internal bool Observe(DriverFrame frame,CrewRaceState state)
         {
+            // The host could have missed a late withdrawal. Never acknowledge
+            // a cockpit assignment that this client no longer requested.
+            if(frame.Driver==link.Slot && Frame.Driver==0 && (Vote!=frame.Ticket || lap!=frame.EntryLap))
+                return false;
             Frame=frame;
-            if(!state.CanCall || DriverFrame.NextEntry(state)!=lap) Vote=0;
+            if(state.Stage!=CrewStage.Parking && (!state.CanCall || DriverFrame.NextEntry(state)!=lap)) Vote=0;
+            return true;
         }
 
         internal bool AllReady(float now)
@@ -217,9 +232,10 @@ namespace BoxBoxBox
             {
                 if(data.Length!=Short || BitConverter.ToUInt32(data,Head)!=DriverMagic) return false;
                 byte buttons=data[Head+16];
-                if(Frame.Phase==1?buttons!=0:Frame.Phase==2?buttons>=Finish:buttons!=0 && buttons!=Finish) return false;
+                if(Frame.Phase==1?buttons!=0:Frame.Phase==2?buttons>=Finish && buttons!=Inactive:buttons!=0 && buttons!=Finish) return false;
+                if(buttons==Inactive && Frame.Armed) { Frame.Armed=false; changedAt=now; }
                 if(Frame.Phase==2 && buttons==0) Frame.Armed=true;
-                keys=buttons;
+                if(!FinishRequested) keys=buttons;
                 inputAt=now;
                 action=new PitCrewAction { Sender=sender, Epoch=link.Epoch, Slot=seat, Role=PitRole.Pilot, Sequence=seq };
             }
@@ -239,6 +255,30 @@ namespace BoxBoxBox
         }
 
         internal bool FinishRequested => Frame.Phase==3 && keys==Finish;
+
+        // PitSnapshot still validates epoch, tick and object identities. This
+        // envelope prevents confusing a previous role or the other camera.
+        internal const int GarageHead=4;
+        internal byte[] Camera(int target,byte[] data)
+        {
+            if(!link.Current || link.Slot!=0 || link.State.Stage!=CrewStage.Service ||
+                target<2 || target>3 || Frame.Role(target)<2 || data==null || data.Length>PitSnapshot.MaxBytes)
+                return null;
+            var packet=new byte[data.Length+GarageHead];
+            packet[0]=0xd3; packet[1]=Frame.Driver; packet[2]=Frame.Phase; packet[3]=(byte)target;
+            Buffer.BlockCopy(data,0,packet,GarageHead,data.Length);
+            return packet;
+        }
+
+        internal bool ApplyCamera(PitReplica replica,ulong sender,byte[] data)
+        {
+            if(!link.Current || link.Slot<2 || link.LocalRole<2 || sender!=link.Pilot ||
+                link.State.Stage!=CrewStage.Service || replica==null || data==null ||
+                data.Length<=GarageHead || data.Length>PitSnapshot.MaxBytes+GarageHead ||
+                data[0]!=0xd3 || data[1]!=Frame.Driver || data[2]!=Frame.Phase || data[3]!=link.Slot) return false;
+            return replica.Apply(sender,data.AsSpan(GarageHead).ToArray());
+        }
+
         internal bool Driving(float now,out PitCrewAction action,out bool hand)
         {
             action=default; hand=true;

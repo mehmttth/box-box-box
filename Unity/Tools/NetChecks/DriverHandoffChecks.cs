@@ -45,6 +45,10 @@ namespace BoxBoxBox
                 }
                 Check(Send(1) && Send(2) && Send(3),"pulses");
                 var initial=Emit();
+                var withdrawn=new CrewLink(seats[driver],0,true);
+                Check(withdrawn.Receive(30,initial,1),"withdrawal endpoint");
+                withdrawn.Transfer.ToggleVote();
+                withdrawn.Transfer.ToggleVote();
                 Check(!pilot.Receive(ids[1],initial,1) && !pilot.Receive(ids[0],new byte[55],1),"only extended host frame");
                 Check(!new CrewLink(seats[driver],0).Receive(ids[0],initial,1),"normal room rejects swap frame");
                 Deliver(initial);
@@ -70,7 +74,12 @@ namespace BoxBoxBox
                 Deliver(Emit());
                 Check(host.Roles.Candidate==0 && pilot.Transfer.Vote==0,"missed entry clears agreement");
                 race.Progress=2900; race.Lap=2;
-                Deliver(Emit());
+                var nextLap=Emit();
+                Deliver(nextLap);
+                Check(withdrawn.Receive(30,nextLap,1),"same target lap for withdrawal");
+                withdrawn.Transfer.ToggleVote();
+                withdrawn.Transfer.ToggleVote();
+                withdrawn.Transfer.ToggleVote();
                 pilot.Transfer.ToggleVote();
                 Check(Send(driver) && swap.Confirm(driver,host.Roles.Ticket,1) &&
                     swap.Confirm(driver,host.Roles.Ticket,1) && !host.Roles.Agreed,"pilot can withdraw");
@@ -88,6 +97,12 @@ namespace BoxBoxBox
                 Check(swap.Park(loop,1) && !swap.Park(loop,1) && !host.Drive(0,1,0,1,out _),"one transfer, former pilot loses drive");
                 race.Stage=CrewStage.Service; race.Progress=3030; race.Jobs=2;
                 byte[] stopped=Emit();
+                Check(withdrawn.Transfer.Vote==host.Roles.Ticket,"same outstanding ticket before withdrawal");
+                withdrawn.Transfer.ToggleVote();
+                Check(!withdrawn.Receive(30,stopped,1) && withdrawn.LocalRole==driver,"late withdrawal blocks acknowledgment");
+                var forged=(byte[])stopped.Clone();
+                BitConverter.TryWriteBytes(forged.AsSpan(CrewRaceState.Bytes+4),host.Roles.Ticket+1);
+                Check(!pilot.Receive(30,forged,1),"driver checks own ticket");
                 Check(!swap.AllReady(1) && swap.Failed(8),"no start without acknowledgements");
                 Deliver(stopped);
                 Check(host.LocalRole==driver && pilot.LocalRole==0 && mech.LocalRole==other &&
@@ -99,6 +114,17 @@ namespace BoxBoxBox
                 Check(radio.Pair(0,other) && radio.Spatial(0,other) && !radio.Pair(driver,other) &&
                     radio.Pair(driver,1) && !radio.Receive(ids[other],oldVoice,1,out _,out _),"new voice routes");
                 Check(!pilot.GarageExpired(22) && mech.GarageExpired(22),"garage watchdog follows role");
+                var replica=new PitReplica(30,host.Epoch);
+                byte[] world=PitSnapshot.Encode(host.Epoch,1,new[]{new PitObjectState{Id=11,Qw=1,Revision=1,Owner=30}});
+                byte[] camera=swap.Camera(other,world);
+                Check(swap.Camera(driver,world)==null && !pilot.Transfer.ApplyCamera(replica,30,camera) &&
+                    !mech.Transfer.ApplyCamera(replica,ids[driver],camera),"camera only for active mechanic");
+                var wrongView=(byte[])camera.Clone(); wrongView[1]=0;
+                Check(!mech.Transfer.ApplyCamera(replica,30,wrongView),"old role camera");
+                wrongView=(byte[])camera.Clone(); wrongView[3]=(byte)driver;
+                Check(!mech.Transfer.ApplyCamera(replica,30,wrongView) &&
+                    mech.Transfer.ApplyCamera(replica,30,camera) && !mech.Transfer.ApplyCamera(replica,30,camera),
+                    "recipient and replay checks");
                 keys[0]=keys[1]=8;
                 var tool=mech.GuestCommand(false,keys,new PitFocus(121,1));
                 Check(host.Route(ids[other],tool,1,out var action) && action.Sender==ids[other] &&
@@ -106,6 +132,7 @@ namespace BoxBoxBox
                 var delayed=Input(other);
                 race.Stage=CrewStage.Driving; race.Serviced=true; race.Done=2;
                 var driving=Emit();
+                Check(!withdrawn.Receive(30,driving,1),"no skipped parked handshake");
                 var broken=(byte[])driving.Clone();
                 BitConverter.TryWriteBytes(broken.AsSpan(CrewRaceState.Bytes+12),float.NaN);
                 Check(!pilot.Receive(30,broken,1) && !pilot.Receive(30,stopped,1),"reject invalid view and replay");
@@ -123,6 +150,9 @@ namespace BoxBoxBox
                     drive.Steer==-1 && drive.Throttle==1 && !hand,"remote drive");
                 Check(Send(driver,DriverTransfer.Brake|DriverTransfer.Hand) &&
                     swap.Driving(1,out drive,out hand) && drive.Brake==1 && hand,"remote brake");
+                Check(Send(driver,DriverTransfer.Inactive) && !swap.Driving(1,out _,out _) &&
+                    Send(driver,DriverTransfer.Gas) && !swap.Driving(1,out _,out _) &&
+                    Send(driver) && swap.Driving(1,out _,out _),"focus recovery requires neutral");
                 Check(!swap.Driving(1.26f,out _,out _) && !Send(driver,DriverTransfer.Finish),"stale input and premature finish");
                 race.Stage=CrewStage.Finish; race.Progress=16000; race.Lap=10;
                 Deliver(Emit());
@@ -131,6 +161,59 @@ namespace BoxBoxBox
                 Check(host.Interrupt(ids[driver]) && swap.Failed(1) && !Send(driver),"broken route fails closed");
                 seats[0].ResetRun();
                 Check(!host.Current && !swap.AllReady(1),"retired race");
+            }
+            // Repeat an opt-in race without swapping, including both camera
+            // recipients, then verify the ordinary non-extended crew path.
+            foreach(bool swap in new[]{true,false})
+            {
+                ulong[] ids={101,102,103,104};
+                var seats=Array.ConvertAll(ids,id=>new CrewSeats(101,id));
+                bool Poll() => seats[0].Poll(ids,id=>seats[(int)id-101].LocalData,null);
+                bool Join(int i) => seats[i].Poll(ids,null,seats[0].Roster);
+                Check(Poll(),"fresh room");
+                for(int i=1;i<4;i++) if(!Join(i) || !seats[i].ToggleReady()) throw new InvalidOperationException();
+                Check(Poll() && seats[0].Start(),"fresh start");
+                var peers=new CrewLink[4];
+                for(int i=0;i<4;i++)
+                {
+                    if(i!=0 && !Join(i)) throw new InvalidOperationException();
+                    peers[i]=new CrewLink(seats[i],0,swap);
+                }
+                var owner=peers[0];
+                var state=new CrewRaceState{Stage=CrewStage.Driving,Position=1,Lap=1};
+                void Sync()
+                {
+                    var bytes=owner.Publish(state,1);
+                    for(int i=1;i<4;i++)
+                    {
+                        if(!peers[i].Receive(101,bytes,1) ||
+                            !owner.Route(ids[i],peers[i].GuestCommand(true,new byte[18],default),1,out _))
+                            throw new InvalidOperationException("default role sync");
+                    }
+                }
+                Sync();
+                Check(owner.Box && owner.Drive(0,1,0,1,out _),"ordinary box call");
+                if(swap) peers[2].Transfer.ToggleVote();
+                Sync();
+                state.Stage=CrewStage.Parking; state.Progress=1360; Sync();
+                var stop=new RaceLoop();
+                stop.Start(true); stop.Tick(3); stop.Cross(1359,1360,5,16);
+                for(int k=0;k<4;k++) stop.Park(1430,5,0,.1f);
+                Check(owner.Transfer?.Park(stop,1)!=true && !owner.Box,"no agreement no transfer");
+                state.Stage=CrewStage.Service; state.Progress=1430; Sync();
+                Check(peers[2].Partner==104 && peers[3].Partner==103 && owner.LocalRole==0,"unchanged partners");
+                if(swap)
+                {
+                    byte[] snap=PitSnapshot.Encode(owner.Epoch,1,new[]{new PitObjectState{Id=11,Qw=1,Revision=1}});
+                    for(int i=2;i<=3;i++)
+                    {
+                        var replica=new PitReplica(101,owner.Epoch);
+                        Check(!peers[i].Transfer.ApplyCamera(replica,101,owner.Transfer.Camera(5-i,snap)) &&
+                            peers[i].Transfer.ApplyCamera(replica,101,owner.Transfer.Camera(i,snap)),"two views");
+                    }
+                }
+                state.Stage=CrewStage.Driving; state.Serviced=true; Sync();
+                Check(owner.Drive(0,1,0,1,out var drive) && drive.Sender==101 && !owner.Box,"host retains control");
             }
             return checks;
         }

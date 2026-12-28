@@ -9,10 +9,11 @@ namespace BoxBoxBox
         const string CrewKey="crew-v1", MemberKey="member-v1";
         Callback<LobbyChatUpdate_t> crewChange;
         internal bool CrewMode { get; private set; }
+        internal bool SwapMode { get; private set; }
         internal CrewSeats Crew { get; private set; }
         internal int CrewCount { get; private set; }
         internal int Capacity => CrewMode ? 4 : 2;
-        string RoomProtocol => CrewMode ? "pit-crew-01" : Protocol;
+        string RoomProtocol => SwapMode ? "pit-crew-swap-01" : CrewMode ? "pit-crew-01" : Protocol;
         float nextCrewPoll;
         string lastPublished, openState;
         readonly string[] crewNames=new string[4];

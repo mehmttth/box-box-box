@@ -126,7 +126,7 @@ namespace BoxBoxBox
             if(Transfer!=null)
             {
                 if(!DriverFrame.Decode(data,Epoch,State.Sequence,Roles,out state,out var frame)) return false;
-                Transfer.Observe(frame,state);
+                if(!Transfer.Observe(frame,state)) return false;
             }
             else if(!CrewRaceState.TryDecode(data,Epoch,State.Sequence,out state)) return false;
             if(state.Stage==CrewStage.Service && State.Stage!=CrewStage.Service) lastGarage=now;

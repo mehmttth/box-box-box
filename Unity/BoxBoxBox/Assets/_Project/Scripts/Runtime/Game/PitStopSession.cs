@@ -21,6 +21,7 @@ namespace BoxBoxBox
         public PlayerCamera playerCamera;
         public PlayerHands hands;
         internal bool ViewingGuestStream { get; set; }
+        internal bool LocalCrewService { get; set; }
         internal PlayerHands Guest { get; set; }
         CoopRig _coop;
         public FloorJack[] jacks;
@@ -137,7 +138,7 @@ namespace BoxBoxBox
             if (ViewingGuestStream) return;
             if (input.PauseDown && !GetComponent("PitMenu")) SetPaused(!Paused);
             if (Paused) return;
-            if (input.ResetDown) { ResetRound(); return; }
+            if (!LocalCrewService && input.ResetDown) { ResetRound(); return; }
             Air.Tick(this,Time.deltaTime);
             if (Time.time >= _nextRecovery)
             {

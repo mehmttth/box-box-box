@@ -98,6 +98,7 @@ namespace BoxBoxBox
         {
             background=Application.runInBackground;
             CrewMode=Array.IndexOf(Environment.GetCommandLineArgs(),"-bbb-crew4")>=0;
+            SwapMode=CrewMode && Array.IndexOf(Environment.GetCommandLineArgs(),"-bbb-swap")>=0;
             stateEnabled=!CrewMode && Array.IndexOf(Environment.GetCommandLineArgs(),"-bbb-pit-state")>=0;
         }
 

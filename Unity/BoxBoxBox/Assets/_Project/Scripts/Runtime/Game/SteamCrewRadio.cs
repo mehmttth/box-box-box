@@ -85,7 +85,7 @@ namespace BoxBoxBox
             if(Voice!=null)
             {
                 Voice.Enabled=enabledHere;
-                var key=Keyboard.current?[VoicePrefs.CrewTalkKey];
+                var key=Keyboard.current?[VoicePrefs.TeamKey(SwapMode)];
                 bool linked=active && radio.CanTransmit(now,subscriptions[1]);
                 Voice.Tick(linked,key?.isPressed==true,key?.wasPressedThisFrame==true,Application.isFocused,covered);
             }
@@ -187,7 +187,7 @@ namespace BoxBoxBox
         {
             if(radio==null || Voice==null || !Voice.Enabled || !radio.Live(Now) || Event.current.type!=EventType.Repaint) return;
             string label=Voice.Talking?"KONUŞUYORSUN":!radio.CanTransmit(Now,subscriptions[1])?
-                "MÜHENDİS DİNLEMİYOR":"BAS KONUŞ   ["+VoicePrefs.Label(VoicePrefs.CrewTalkKey)+"]";
+                "MÜHENDİS DİNLEMİYOR":"BAS KONUŞ   ["+VoicePrefs.Label(VoicePrefs.TeamKey(SwapMode))+"]";
             if(VoicePrefs.Muted) label+="   ·   DİNLEME KAPALI";
             else for(int i=0;i<4;i++)
             {

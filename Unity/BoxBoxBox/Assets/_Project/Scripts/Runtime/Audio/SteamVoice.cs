@@ -150,7 +150,7 @@ namespace BoxBoxBox
         }
 
         /// <summary>True once answered: a free key was pressed, or Escape kept the old one.</summary>
-        internal static bool Bind(bool crew=false)
+        internal static bool Bind(bool crew=false,bool swap=false)
         {
             var keyboard = Keyboard.current;
             if (keyboard == null || keyboard.escapeKey.wasPressedThisFrame) return true;
@@ -158,12 +158,16 @@ namespace BoxBoxBox
             {
                 if (key == null || !key.wasPressedThisFrame || !Allowed(key.keyCode)) continue;
                 if(crew && !CrewAllowed(key.keyCode)) continue;
+                if(swap && ReservedTransferKey(key.keyCode)) continue;
                 if(crew) CrewTalkKey=key.keyCode;
                 else TalkKey = key.keyCode;
                 return true;
             }
             return false;
         }
+
+        static bool ReservedTransferKey(Key key) => key==Key.H || key==Key.Y;
+        internal static Key TeamKey(bool swap) => swap && ReservedTransferKey(CrewTalkKey)?Key.T:CrewTalkKey;
 
         internal static void Apply(VoiceLink voice)
         {
