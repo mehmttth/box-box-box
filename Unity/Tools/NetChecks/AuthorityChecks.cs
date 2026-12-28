@@ -54,6 +54,25 @@ namespace BoxBoxBox
             var rejoin=new PitAuthority(host,2);
             Check(rejoin.Assign(host,a,1,PitRole.Mechanic) && !rejoin.Find(a).Ready && rejoin.SetReady(a,true)
                 && rejoin.Start(host,run+1) && !rejoin.Receive(a,msg,55,out _,out _),"rejoin rejects old epoch");
+            var wire=new PitInputStream(rejoin,a);
+            var view=new PitReplica(host,run+1);
+            bool Take(byte[] bytes,bool paused=false) => wire.Accept(a,bytes,56,paused,out _);
+            Check(view.Input(keys)==keys && Take(keys) && !wire.Negotiated,"legacy controls until first snapshot");
+            Check(!view.Apply(b,snapshot) && !view.Apply(host,snapshot) && view.Input(keys)==keys,"stale snapshot cannot upgrade");
+            Check(view.Apply(host,PitSnapshot.Encode(run+1,0,new[]{new PitObjectState{
+                Id=100,Revision=9,Flags=PitFocus.Highlight,Qw=1}})) && view.Synced,"sync at tick zero");
+            var first=view.Input(keys);
+            Check(Take(first) && wire.Negotiated && !Take(keys) && !Take(first),"upgrade once, no fallback replay");
+            Check(!wire.Consume(100,9),"current frame has no E yet");
+            wire.NextFrame();
+            Check(Take(view.Input(new byte[18])) && wire.Consume(100,9) && !wire.Consume(100,9),"next frame E consumed once");
+            Check(Take(view.Input(keys)) && Take(view.Input(new byte[18])),"press then release in one frame");
+            wire.NextFrame();
+            Check(!wire.Consume(100,10) && !wire.Consume(100,9),"stale grab spent");
+            Check(Take(view.Input(keys),true),"paused heartbeat");
+            wire.NextFrame();
+            Check(!wire.Consume(100,9),"pause clears interaction");
+            Check(!wire.Accept(b,first,57,false,out _),"sender mismatch");
             return n;
         }
     }

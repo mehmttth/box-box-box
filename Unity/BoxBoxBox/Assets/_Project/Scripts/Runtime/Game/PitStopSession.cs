@@ -45,6 +45,8 @@ namespace BoxBoxBox
         public float NoticeTime { get; private set; } = -9f;
 
         readonly List<Tire> _spawned = new();
+        internal IReadOnlyList<Tire> SpawnedTires => _spawned;
+        internal uint BayGeneration { get; private set; }
         Vector3 _playerStart; float _playerYaw;
         readonly List<(Vector3 p, Quaternion r)> _jackStart = new();
         Vector3 _gunStart; Quaternion _gunStartRot;
@@ -315,6 +317,7 @@ namespace BoxBoxBox
         // Clearing both mechanics first avoids stale held objects on R or a new car.
         void PrepareBay(ServicePlan plan)
         {
+            ++BayGeneration;
             if (Paused) SetPaused(false);
             hands.ClearHands();
             if (Guest) Guest.ClearHands();

@@ -93,6 +93,11 @@ namespace BoxBoxBox
         PitObjectState[] current = new PitObjectState[PitSnapshot.MaxObjects];
         PitObjectState[] scratch = new PitObjectState[PitSnapshot.MaxObjects];
         uint? last;
+        uint command;
+        public bool Synced => last.HasValue;
+        internal byte[] Input(byte[] controls) => Synced
+            ? PitCommand.Encode(epoch,++command,PitFocus.From(this),controls)
+            : controls;
         public uint Tick => last ?? 0;
         public int Count { get; private set; }
         public PitObjectState this[int index] => (uint)index < (uint)Count

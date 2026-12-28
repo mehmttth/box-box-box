@@ -22,6 +22,7 @@ namespace BoxBoxBox
             Check(h.PollDue(0) && !h.PollDue(.2f) && h.PollDue(.41f),"member polling interval");
             Check(h.ObserveMember(g.MemberData) && !h.CanStart && !h.Toggle(),"initial seats");
             Check(!h.Start(21,Publish) && !g.Start(21,Publish) && run==null,"no early start");
+            Check(h.Epoch==0 && !h.AllowsState(true,null),"no early snapshot");
             for(int second=0;second<=45;second++)
                 if(h.TimedOut(second) || g.TimedOut(second) || h.SendFrames || g.SendInput ||
                     g.SendFrames || h.SendInput || h.Playing || g.Playing)
@@ -36,6 +37,10 @@ namespace BoxBoxBox
             Check(h.ObserveMember("bad") && !h.CanStart && !h.Start(47,Publish),"invalid metadata");
             Check(h.ObserveMember(g.MemberData) && h.Start(48,Publish) && !g.SendInput,"host starts first");
             Check(g.ObserveRun(run,49) && g.SendInput && h.SendFrames && !h.SendInput && !g.SendFrames,"directions");
+            Check(h.Epoch!=0 && h.Epoch==g.Epoch && !h.AllowsState(false,g.Run) &&
+                !h.AllowsState(true,null) && !g.AllowsState(true,h.Run) && h.AllowsState(true,g.Run),
+                "host and current guest opt in");
+            string firstTicket=run;
             Check(!h.Start(49,Publish) && !g.Toggle() && !g.ObserveRun(run,49),"one start per seat");
             Check(!h.TimedOut(68) && h.TimedOut(68.1f) && !g.TimedOut(68.1f),"timeout since actual start");
             g.Packet(68.5f);
@@ -50,6 +55,7 @@ namespace BoxBoxBox
             Check(h.ObserveMember(g.MemberData) && !h.CanStart && !g.Ready,"rejoin reset");
             Check(g.Toggle() && !g.ObserveRun(run,102) && h.ObserveMember(g.MemberData) &&
                 h.Start(102,Publish) && g.ObserveRun(run,103),"new run");
+            Check(!h.AllowsState(true,firstTicket) && h.AllowsState(true,g.Run),"old subscription rejected");
             return count;
         }
     }

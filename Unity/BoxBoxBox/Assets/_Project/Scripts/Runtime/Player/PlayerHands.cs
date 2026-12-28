@@ -38,6 +38,18 @@ namespace BoxBoxBox
         public FloorJack GrabbedJack { get; private set; }
 
         public IInteractable Target { get; private set; }
+        // Only an opted-in remote mechanic has this guard. Resolve against
+        // the same target and prompts as the normal E action, after aiming.
+        internal System.Func<bool> CheckRemoteAction;
+        internal Component ActionItem => _primary switch
+        {
+            PrimaryAction.SnapJack or PrimaryAction.ReleaseJack => GrabbedJack,
+            PrimaryAction.DropGun => Gun,
+            PrimaryAction.Target when Target is WheelHub hub => hub.Tire ? hub.Tire : stack.Top,
+            PrimaryAction.Target when Target is RackSlot rack => rack.Tire ? rack.Tire : stack.Top,
+            PrimaryAction.Target => Target as Component,
+            _ => null
+        };
         public WheelHub GunTarget { get; private set; }
         public Prompt PrimaryPrompt { get; private set; }
         public Prompt UsePrompt { get; private set; }
@@ -135,7 +147,7 @@ namespace BoxBoxBox
             // Resolve the E action against the original load. A simultaneous
             // click may drop a tire when E is disabled, but never do both.
             bool interacting = input.InteractDown && !winding && _primary != PrimaryAction.None;
-            if (interacting)
+            if (interacting && (CheckRemoteAction==null || CheckRemoteAction()))
             {
                 switch (_primary)
                 {

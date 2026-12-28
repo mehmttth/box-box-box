@@ -17,6 +17,18 @@ namespace BoxBoxBox
         internal bool SendFrames => Playing && host;
         internal string MemberData => joined && !host ? seat+(Ready?"1":"0") : null;
         internal string Run => Playing ? seat : null;
+        internal bool AllowsState(bool enabled,string subscription) =>
+            enabled && SendFrames && subscription==Run;
+        internal ulong Epoch
+        {
+            get
+            {
+                if(!Playing) return 0;
+                var nonce=Guid.ParseExact(seat,"N").ToByteArray();
+                ulong first=BitConverter.ToUInt64(nonce,0);
+                return first==0 ? BitConverter.ToUInt64(nonce,8) : first;
+            }
+        }
 
         internal void Leave()
         {

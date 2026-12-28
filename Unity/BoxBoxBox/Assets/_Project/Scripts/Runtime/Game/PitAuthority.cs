@@ -117,6 +117,40 @@ namespace BoxBoxBox
         }
     }
 
+    // One per remote mechanic. Never send the same E edge over two paths.
+    internal sealed class PitInputStream
+    {
+        readonly PitAuthority roster;
+        readonly ulong remote;
+        PitFocus? queued, sampled;
+        internal bool Negotiated { get; private set; }
+
+        internal PitInputStream(PitAuthority authority,ulong sender)
+        {
+            roster=authority;
+            remote=sender;
+        }
+
+        internal bool Accept(ulong sender,byte[] packet,float now,bool paused,out byte[] controls)
+        {
+            controls=null;
+            if(sender!=remote || !roster.Playing || roster.Find(sender)?.Role!=PitRole.Mechanic || packet==null) return false;
+            if(packet.Length==18 && !Negotiated) { controls=packet; return true; }
+            if(!roster.Receive(sender,packet,now,out controls,out var focus)) return false;
+            Negotiated=true;
+            if((controls[0]&8)!=0 && !paused) queued=focus;
+            return true;
+        }
+
+        internal void NextFrame() { sampled=queued; queued=null; }
+        internal bool Consume(ushort id,uint revision)
+        {
+            var request=sampled;
+            sampled=null;
+            return request.HasValue && request.Value.Matches(id,revision);
+        }
+    }
+
     internal static class PitCommand
     {
         internal const uint Magic=0x01434242; // BBC, v1

@@ -20,6 +20,13 @@ namespace BoxBoxBox
         static bool Compatible(CSteamID room) =>
             Compatible(SteamMatchmaking.GetLobbyData(room,Key), SteamMatchmaking.GetLobbyData(room,"build"));
         internal const int Channel = 48231, VoiceChannel = 48232;
+        const int StateChannel=48233;
+        const string StateKey="bbb-state-v1";
+        bool stateEnabled;
+        PitAuthority seats;
+        PitStateFeed stateFeed;
+        PitReplica replica;
+        ulong stateRun;
         readonly IntPtr[] inbox = new IntPtr[12];
         Callback<LobbyDataUpdate_t> roomData;
         readonly Dictionary<ulong,CSteamID> candidates = new();
@@ -80,7 +87,11 @@ namespace BoxBoxBox
             if(session && !session.GetComponent<PitMenu>()) session.gameObject.AddComponent<PitMenu>();
         }
 
-        void Awake() => background = Application.runInBackground;
+        void Awake()
+        {
+            background=Application.runInBackground;
+            stateEnabled=Array.IndexOf(Environment.GetCommandLineArgs(),"-bbb-pit-state")>=0;
+        }
 
         void Start()
         {
@@ -348,7 +359,11 @@ namespace BoxBoxBox
             if(hosting)
             {
                 string data=SteamMatchmaking.GetLobbyMemberData(lobby,peer,SeatKey);
-                if(!duo.ObserveMember(data)) ChangePeer(CSteamID.Nil);
+                if(!duo.ObserveMember(data)) { ChangePeer(CSteamID.Nil); return; }
+                if(seats!=null && !Playing) seats.SetReady(peer.m_SteamID,duo.Ready);
+                if(seats!=null && Playing && !stateFeed &&
+                    duo.AllowsState(stateEnabled,SteamMatchmaking.GetLobbyMemberData(lobby,peer,StateKey)))
+                    StartFeed();
             }
             else if(!Playing && duo.ObserveRun(SteamMatchmaking.GetLobbyData(lobby,RunKey),Now))
                 BeginMatch();
@@ -367,7 +382,25 @@ namespace BoxBoxBox
         void BeginMatch()
         {
             PitStopSession.I.ViewingGuestStream=Guest;
+            if(stateEnabled)
+            {
+                stateRun=duo.Epoch;
+                if(Guest)
+                {
+                    replica=new PitReplica(peer.m_SteamID,stateRun);
+                    SteamMatchmaking.SetLobbyMemberData(lobby,StateKey,duo.Run);
+                }
+            }
             Tell("Servis başlıyor • Bağlantı kuruluyor");
+        }
+
+        void StartFeed()
+        {
+            ulong owner=SteamUser.GetSteamID().m_SteamID;
+            if(!seats.Start(owner,stateRun)) return;
+            stateFeed=gameObject.AddComponent<PitStateFeed>();
+            stateFeed.Bind(PitStopSession.I,seats,stateRun,owner,peer.m_SteamID,
+                bytes=>Send(bytes,Constants.k_nSteamNetworkingSend_UnreliableNoNagle,StateChannel));
         }
 
         internal void ChangePeer(CSteamID other)
@@ -383,6 +416,12 @@ namespace BoxBoxBox
             {
                 remote.SetSteamID(peer);
                 peerName=CleanName(SteamFriends.GetFriendPersonaName(peer));
+                if(hosting && stateEnabled)
+                {
+                    ulong owner=SteamUser.GetSteamID().m_SteamID;
+                    seats=new PitAuthority(owner,2);
+                    seats.Assign(owner,peer.m_SteamID,1,PitRole.Mechanic);
+                }
                 if(Guest)
                 {
                     SteamMatchmaking.SetLobbyMemberData(lobby,SeatKey,duo.MemberData);
@@ -419,6 +458,7 @@ namespace BoxBoxBox
             if(!lobby.IsValid()) return;
             if(duo.PollDue(Now)) RefreshPeer();
             if(!peer.IsValid() || !Playing) return;
+            if(replica!=null) ReceiveState();
             if(duo.SendInput) GuestInput();
             Receive();
 
@@ -498,7 +538,28 @@ namespace BoxBoxBox
             BitConverter.TryWriteBytes(data.AsSpan(6),move.y);
             BitConverter.TryWriteBytes(data.AsSpan(10),turn.x);
             BitConverter.TryWriteBytes(data.AsSpan(14),turn.y);
+            // Stay on the original 18-byte format until the first validated
+            // snapshot. Exactly one reliable command goes out in either mode.
+            if(replica!=null) data=replica.Input(data);
             if(Send(data,Constants.k_nSteamNetworkingSend_ReliableNoNagle|Constants.k_nSteamNetworkingSend_AutoRestartBrokenSession)) { previous=held; turn=Vector2.zero; }
+        }
+
+        void ReceiveState()
+        {
+            int count=SteamNetworkingMessages.ReceiveMessagesOnChannel(StateChannel,inbox,inbox.Length);
+            for(int i=0;i<count;i++)
+            {
+                try
+                {
+                    var msg=SteamNetworkingMessage_t.FromIntPtr(inbox[i]);
+                    var sender=msg.m_identityPeer.GetSteamID();
+                    if(sender!=peer || msg.m_cbSize<17 || msg.m_cbSize>PitSnapshot.MaxBytes) continue;
+                    var bytes=new byte[msg.m_cbSize];
+                    Marshal.Copy(msg.m_pData,bytes,0,bytes.Length);
+                    replica.Apply(sender.m_SteamID,bytes);
+                }
+                finally { SteamNetworkingMessage_t.Release(inbox[i]); }
+            }
         }
 
         // Video and input reopen a broken session. Otherwise one lost route would
@@ -526,10 +587,11 @@ namespace BoxBoxBox
                     if(msg.m_identityPeer.GetSteamID()!=peer) continue;
                     if(hosting)
                     {
-                        if(msg.m_cbSize!=18) continue;
-                        var b=new byte[18];
+                        if(msg.m_cbSize!=18 && (!stateFeed || msg.m_cbSize!=PitCommand.Size)) continue;
+                        var b=new byte[msg.m_cbSize];
                         Marshal.Copy(msg.m_pData,b,0,b.Length);
-                        ApplyInput(b);
+                        if(!stateFeed) ApplyInput(b);
+                        else if(stateFeed.Input(peer.m_SteamID,b,Now,out var controls)) ApplyInput(controls);
                     }
                     else if(msg.m_cbSize>16 && msg.m_cbSize<=120004)
                     {
@@ -598,8 +660,43 @@ namespace BoxBoxBox
                 GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.blackTexture);
                 if(gotImage) GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),frame,ScaleMode.ScaleToFit);
                 else GUI.Box(new Rect(10,10,360,32),"Pit görüntüsü bekleniyor • F8 Ayrıl");
+                if(replica!=null && !covered && Keyboard.current?.f9Key.isPressed==true)
+                    DrawReplica();
             }
             if(Playing && Voice!=null) VoiceStatus();
+        }
+
+        // Diagnostic overhead view drawn entirely from the guest replica. F9
+        // never mutates the garage or requests a second camera from the host.
+        void DrawReplica()
+        {
+            if(Event.current.type!=EventType.Repaint) return;
+            var color=GUI.color;
+            float left=Screen.width-308;
+            GUI.color=new Color(.04f,.07f,.12f,.94f);
+            GUI.DrawTexture(new Rect(left,64,292,240),Texture2D.whiteTexture);
+            GUI.color=Color.white;
+            GUI.Label(new Rect(left+10,68,270,24),replica.Synced
+                ? $"PİT   /   #{replica.Tick}    ·    {replica.Count} nesne"
+                : "Standart bağlantı · durum paketi yok");
+            if(replica.TryGet(PitStateFeed.Players+1,out var me))
+            {
+                for(int i=replica.Count-1;i>=0;i--)
+                {
+                    var item=replica[i];
+                    bool person=item.Id>=PitStateFeed.Players && item.Id<PitStateFeed.Tires;
+                    bool focus=(item.Flags&PitFocus.Highlight)!=0;
+                    float size=focus?12:person?10:6;
+                    float x=Mathf.Clamp((item.X-me.X)*10,-132,132);
+                    float y=Mathf.Clamp((me.Z-item.Z)*10,-84,84);
+                    GUI.color=focus ? Color.yellow : person ? (item.Id==me.Id?Color.cyan:Color.white)
+                        : item.Id>=PitStateFeed.Tires ? new Color(.48f,.88f,.7f) : new Color(1,.5f,.18f);
+                    GUI.DrawTexture(new Rect(left+146+x-size/2,185+y-size/2,size,size),Texture2D.whiteTexture);
+                }
+                GUI.color=Color.white;
+                GUI.Label(new Rect(left+10,277,270,24),"Turuncu alet   ·   Yeşil lastik   ·   Sarı hedef");
+            }
+            GUI.color=color;
         }
 
         // Left edge, between the work order and the balance bar. The words change
@@ -631,6 +728,11 @@ namespace BoxBoxBox
 
         internal void EndPeer()
         {
+            if(stateFeed) { stateFeed.Unbind(); Destroy(stateFeed); }
+            stateFeed=null;
+            seats=null;
+            replica=null;
+            stateRun=0;
             if(hosting && InRoom && Playing) SteamMatchmaking.SetLobbyData(lobby,RunKey,"-");
             peerName=null;
             duo.Leave();
