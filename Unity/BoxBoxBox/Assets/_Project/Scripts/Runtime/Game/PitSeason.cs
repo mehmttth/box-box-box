@@ -21,10 +21,11 @@ namespace BoxBoxBox
 
         internal Font Font;
         GUIStyle style;
-        bool loaded, transient, rain, lastRain, pending, startedWet;
+        bool loaded, transient, pending;
+        RaceWeather weather, lastWeather, started;
         int points, finishes, team;
         float lastPit, bestPit;
-        internal bool Rain { get { Load(); return rain; } }
+        internal RaceWeather WeatherMode { get { Load(); return weather; } }
         internal Color TeamColor { get { Load(); return Teams[team].color; } }
 
         // Keep PlayerPrefs access out of MonoBehaviour field initializers and batch checks.
@@ -38,8 +39,8 @@ namespace BoxBoxBox
             finishes = transient ? 0 : Mathf.Max(0,PlayerPrefs.GetInt(Key+"finishes"));
             lastPit = transient ? 0 : PlayerPrefs.GetFloat(Key+"lastPit");
             bestPit = transient ? 0 : PlayerPrefs.GetFloat(Key+"bestPit");
-            rain = !transient && PlayerPrefs.GetInt(Key+"rain")==1;
-            lastRain = !transient && PlayerPrefs.GetInt(Key+"lastRain")==1;
+            weather=CircuitConditions.Read(transient ? 0 : PlayerPrefs.GetInt(Key+"rain"));
+            lastWeather=CircuitConditions.Read(transient ? 0 : PlayerPrefs.GetInt(Key+"lastRain"));
             team = transient ? 0 : PlayerPrefs.GetInt(Key+"team");
             if (team<0 || team>=Teams.Length || Teams[team].points>points) team=0;
         }
@@ -48,10 +49,8 @@ namespace BoxBoxBox
         {
             if (transient) return;
             PlayerPrefs.SetInt(Key+"team",team);
-            PlayerPrefs.SetInt(Key+"rain",rain ? 1 : 0);
+            PlayerPrefs.SetInt(Key+"rain",(int)weather);
         }
-
-        static int Reward(bool wet) => wet ? 3 : 2;
 
         internal void Cancel() => pending=false;
 
@@ -62,8 +61,8 @@ namespace BoxBoxBox
             pending=false;
             if (pitSeconds<=0 || float.IsNaN(pitSeconds) || float.IsInfinity(pitSeconds)) return;
             finishes++;
-            lastRain=startedWet;
-            points+=Reward(lastRain);
+            lastWeather=started;
+            points+=CircuitConditions.Reward(lastWeather);
             lastPit=pitSeconds;
             if (bestPit<=0 || lastPit<bestPit) bestPit=lastPit;
             if (transient) return;
@@ -71,7 +70,7 @@ namespace BoxBoxBox
             PlayerPrefs.SetInt(Key+"finishes",finishes);
             PlayerPrefs.SetFloat(Key+"lastPit",lastPit);
             PlayerPrefs.SetFloat(Key+"bestPit",bestPit);
-            PlayerPrefs.SetInt(Key+"lastRain",lastRain ? 1 : 0);
+            PlayerPrefs.SetInt(Key+"lastRain",(int)lastWeather);
             PlayerPrefs.Save();
         }
 
@@ -98,16 +97,16 @@ namespace BoxBoxBox
             GUI.Label(box,content,style);
         }
 
-        bool Weather(Rect box,bool wet)
+        bool Weather(Rect box,RaceWeather mode)
         {
             bool hover=GUI.enabled && box.Contains(Event.current.mousePosition);
-            bool selected=wet==rain;
+            bool selected=mode==weather;
             Fill(box,hover ? Orange : selected ? new Color(.16f,.23f,.33f) : Slate);
             if (selected) Fill(new Rect(box.x,box.y,6,box.height),hover ? Ink : Orange);
-            Text(new Rect(box.x+18,box.y,box.width-130,box.height),wet ? "YAĞMUR" : "KURU",
-                21,hover ? Ink : Color.white);
-            Text(new Rect(box.xMax-114,box.y,96,box.height),"+"+Reward(wet)+" PUAN",
-                17,hover ? Ink : Orange,TextAnchor.MiddleRight);
+            Text(new Rect(box.x+14,box.y,box.width-91,box.height),CircuitConditions.Name(mode),
+                18,hover ? Ink : Color.white);
+            Text(new Rect(box.xMax-78,box.y,66,box.height),"+"+CircuitConditions.Reward(mode)+" PUAN",
+                15,hover ? Ink : Orange,TextAnchor.MiddleRight);
             return GUI.Button(box,GUIContent.none,GUIStyle.none);
         }
 
@@ -123,18 +122,19 @@ namespace BoxBoxBox
 
             Fill(Row(58,74),Slate);
             string summary=finishes==0 ? "3 TUR    /    1 ZORUNLU PİT"
-                : $"SON YARIŞ    /    {(lastRain ? "YAĞMUR" : "KURU")}    +{Reward(lastRain)} PUAN";
+                : $"SON YARIŞ    /    {CircuitConditions.Name(lastWeather)}    +{CircuitConditions.Reward(lastWeather)} PUAN";
             Text(new Rect(x+16,y+62,width-32,31),summary,18,Color.white);
             string record=finishes==0 ? "Yarışı tamamla, puan topla ve yeni takım renklerini aç."
                 : $"{finishes} finiş     /     Son pit {lastPit:F2} sn     /     En iyi pit {bestPit:F2} sn";
             Text(new Rect(x+16,y+93,width-32,30),record,16,Pale);
 
             Text(Row(141,32),"PİST KOŞULLARI",17,Orange);
-            float half=(width-10)/2;
-            bool dry=Weather(new Rect(x,y+176,half,50),false);
-            bool wet=Weather(new Rect(x+half+10,y+176,half,50),true);
-            if (dry || wet) { rain=wet; SaveSelection(); }
-            Text(Row(229,32),rain ? "Islak zeminde tutuş azalır. Virajdan önce daha erken frenle."
+            float third=(width-16)/3;
+            for(int i=0;i<3;i++)
+                if(Weather(new Rect(x+i*(third+8),y+176,third,50),(RaceWeather)i))
+                { weather=(RaceWeather)i; SaveSelection(); }
+            Text(Row(229,32),weather==RaceWeather.Changing ? "İlk tur kuru başlar. Pit girişinden önce yağmur gelir." :
+                weather==RaceWeather.Rain ? "Mavi su birikintilerinde gaz kes ya da kuru çizgiyi seç."
                 : "Kuru zeminde tutuş daha yüksek. İlk yarış için ideal.",16,Pale);
 
             Text(Row(270,32),"TAKIM RENGİ    /    "+Teams[team].name,17,Orange);
@@ -168,7 +168,7 @@ namespace BoxBoxBox
             Fill(start,over ? Color.white : Orange);
             Text(start,"YARIŞI BAŞLAT",23,Ink,TextAnchor.MiddleCenter);
             if (!GUI.Button(start,GUIContent.none,GUIStyle.none)) return false;
-            startedWet=rain;
+            started=weather;
             pending=true;
             return true;
         }

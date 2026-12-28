@@ -74,14 +74,14 @@ namespace BoxBoxBox
             visible=hud.enabled=false;
         }
 
-        void BeginRace(bool rain,Color color)
+        void BeginRace(RaceWeather weather,Color color)
         {
             if(net.InRoom || net.Busy || net.SoloRace) return;
             net.SoloRace=true;
             serviceJobs=0;
             pitSeconds=0;
             Cockpit();
-            race.Begin(rain,color,EnterService,EndRace);
+            race.Begin(weather,color,EnterService,EndRace);
         }
 
         void EnterService(ServicePlan plan)
@@ -219,7 +219,7 @@ namespace BoxBoxBox
             if(tab==5)
             {
                 if(free && season.Draw(new Rect(492,100,706,514)))
-                    BeginRace(season.Rain,season.TeamColor);
+                    BeginRace(season.WeatherMode,season.TeamColor);
                 Label(new Rect(492,637,720,42),"Sağ şeride en fazla 100 km/sa ile gir. Kutuda boşlukla dur ve garajda servisi yap.",16,Pale);
                 return;
             }

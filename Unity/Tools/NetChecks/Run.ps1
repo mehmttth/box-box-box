@@ -12,6 +12,8 @@ $files = @(
     "$PSScriptRoot/LayoutChecks.cs"
     "$game/PitCrewRoom.cs"
     "$PSScriptRoot/CrewRoomChecks.cs"
+    "$game/CircuitConditions.cs"
+    "$PSScriptRoot/CircuitChecks.cs"
 )
 Add-Type -Path $files -CompilerOptions '/parallel-'
 "Lobby PASS $([BoxBoxBox.LobbyChecks]::Run())"
@@ -19,3 +21,4 @@ Add-Type -Path $files -CompilerOptions '/parallel-'
 "Authority PASS $([BoxBoxBox.AuthorityChecks]::Run())"
 "Layout PASS $([BoxBoxBox.LayoutChecks]::Run())"
 "Crew room PASS $([BoxBoxBox.CrewRoomChecks]::Run())"
+"Circuit PASS $([BoxBoxBox.CircuitChecks]::Run())"

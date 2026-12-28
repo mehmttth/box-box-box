@@ -9,7 +9,7 @@ namespace BoxBoxBox
     [DefaultExecutionOrder(540)]
     internal sealed class PilotRace : MonoBehaviour
     {
-        const float Length = 1600f, Entry = 1360f, Box = 1430f, PitSide = 5.35f;
+        const float Length = CircuitConditions.LapLength, Entry = 1360f, Box = 1430f, PitSide = 5.35f;
         const int Laps = 3;
         enum Mode { Off, Grid, Driving, Parking, Service, Finish }
         Mode mode;
@@ -20,11 +20,12 @@ namespace BoxBoxBox
         float gridTime, impactTime, stopped, messageTime, labelTime, finishAt, pitOrigin;
         readonly float[] wear = new float[4];
         bool front, rear, serviced, wet;
+        RaceWeather weather;
         Color paint;
         string message;
         GameObject overlay;
         RaceProjection display;
-        Text rank, timing, instruction, gauge, status, help, engineer, advice;
+        Text rank, timing, instruction, gauge, status, help, engineer, advice, sectors;
         bool monitoring;
         Font font;
         readonly float[] bots = new float[3], lane = new float[3];
@@ -42,12 +43,13 @@ namespace BoxBoxBox
         internal int WearAt(int index) => Mathf.FloorToInt(wear[index]);
         internal string Damage => front ? (rear ? "İKİ KANAT" : "ÖN KANAT") : rear ? "ARKA KANAT" : "YOK";
 
-        internal void Begin(bool rain, Color team, Action<ServicePlan> enterPit, Action<bool> finished)
+        internal void Begin(RaceWeather conditions, Color team, Action<ServicePlan> enterPit, Action<bool> finished)
         {
             Cancel();
             enter=enterPit;
             finish=finished;
-            wet=rain;
+            weather=conditions;
+            wet=CircuitConditions.Wet(weather,0);
             paint=team;
             progress=speed=side=drift=steering=Elapsed=impactTime=stopped=messageTime=labelTime=wearMax=0;
             // Even coasting to the first box uses at least 14.96 units. A clean
@@ -205,7 +207,13 @@ namespace BoxBoxBox
             float lapStart=Mathf.Floor(progress/Length)*Length;
             float z=progress-lapStart;
             bool parking=mode==Mode.Parking;
-            float grip=(wet?.8f:1f)*(1f-.002f*wearMax)*(rear?.88f:1f);
+            if(!wet && CircuitConditions.Wet(weather,progress))
+            {
+                wet=true;
+                Notify("YAĞMUR BAŞLADI    ·    ERKEN FRENLE");
+            }
+            float surface=CircuitConditions.Grip(wet,progress,side,speed);
+            float grip=surface*(1f-.002f*wearMax)*(rear?.88f:1f);
             float top=parking?17f:(wet?64f:72f)*(front?.88f:1)*(heat>112?.74f:1)*(fuel<=0?.45f:1);
             float desired=handbrake?0:brake?(parking?-5:0):throttle?top:0;
             float rate=handbrake || brake && speed>0 ? 32*grip : throttle || brake ? 14 : parking?12:4;
@@ -303,14 +311,19 @@ namespace BoxBoxBox
 
         void EngineerReport()
         {
-            engineer.enabled=advice.enabled=monitoring && mode!=Mode.Finish;
+            sectors.enabled=engineer.enabled=advice.enabled=monitoring && mode!=Mode.Finish;
             if(!engineer.enabled) return;
+            sectors.text=$"S{1+(int)(LapFraction*3)}    ·    {LapFraction*Length:0} m    /    1600 m";
             var plan=WorkOrder();
             engineer.text=$"MÜHENDİS    /    YAKIT %{FuelPercent}      ÖN  %{WearAt(0)}  %{WearAt(1)}      ARKA  %{WearAt(2)}  %{WearAt(3)}";
             float distance=Mathf.Repeat(Entry-progress,Length);
-            float braking=Mathf.Max(0,speed*speed-100*100/12.96f)/(64*(wet?.8f:1f)*(1-.002f*wearMax)*(rear?.88f:1));
+            float braking=Mathf.Max(0,speed*speed-100*100/12.96f)/
+                (64*CircuitConditions.Grip(wet,progress,side,speed)*(1-.002f*wearMax)*(rear?.88f:1));
+            int pool=CircuitConditions.Pool(wet,progress+100);
             string tip=mode==Mode.Parking ? "Kutuda tam dur" :
                 !serviced && distance<braking+speed*.8f && SpeedKph>100 ? "Şimdi frenle" :
+                pool!=0 ? (pool<0?"Solda su var, sağa geç":"Sağda su var, sola geç") :
+                weather==RaceWeather.Changing && !wet ? $"Yağmura {CircuitConditions.RainAt-progress:0} m" :
                 HeatC>109 ? "Motor sıcak, gaz kes" :
                 serviced ? "Finişe devam" :
                 Lap>=Laps || front || rear || wearMax>=75 ? "Bu tur pite gir" : "Sağdaki yeşil şeridi izle";
@@ -366,6 +379,7 @@ namespace BoxBoxBox
             timing=Label("Time",1115,46,268,44,23);
             instruction=Label("Pit radio",640,47,625,52,21);
             engineer=Label("Engineer telemetry",640,108,660,30,18);
+            sectors=Label("Circuit sector",151,211,240,27,16);
             advice=Label("Engineer strategy",640,141,660,32,18);
             advice.color=new Color(.5f,1,.79f);
             gauge=Label("Tachometer",640,574,204,52,33);
@@ -455,6 +469,13 @@ namespace BoxBoxBox
                 }
                 bool stripe=(slab&1)==0;
                 Band(-8,8,wet?Hex(stripe?0x48586a:0x4a5a6c):Hex(stripe?0x575b66:0x595d68));
+                int pool=CircuitConditions.Pool(wet,road);
+                if(pool!=0)
+                {
+                    float half=CircuitConditions.PuddleWidth*.5f;
+                    Band(pool-half,pool+half,Hex(stripe?0x4885a0:0x46809c));
+                    if(slab%3==0) Band(pool-.85f,pool-.6f,Hex(0x91c5d6));
+                }
                 for(int sign=-1;sign<=1;sign+=2)
                 {
                     float mark=sign*7.3f;
@@ -555,8 +576,37 @@ namespace BoxBoxBox
             {
                 g.Rect(296,88,688,76,ink);
                 g.Rect(296,88,5,76,mint);
+                DrawCircuit(g,ink,mint);
             }
             g.Rect(18,73,294*(mode==Mode.Finish?1:LapFraction),4,paint);
+        }
+
+        // Schematic lap ring. All four markers use the same distance scale.
+        void DrawCircuit(RaceProjection g,Color ink,Color mint)
+        {
+            g.Rect(18,88,266,142,ink);
+            Vector2 Point(float fraction)
+            {
+                float angle=fraction*2*Mathf.PI;
+                return new Vector2(151+103*Mathf.Sin(angle),143+38*Mathf.Cos(angle)-9*Mathf.Sin(3*angle));
+            }
+            var prev=Point(0);
+            for(int i=1;i<=60;i++)
+            {
+                var pt=Point(i/60f);
+                g.Line(prev.x,prev.y,pt.x,pt.y,6,i>50 && i<=54 ? mint : Hex(0x63788b));
+                if(i%20==0) g.Rect(pt.x-3,pt.y-6,6,12,Color.white);
+                prev=pt;
+            }
+            for(int i=0;i<3;i++)
+            {
+                if(bots[i]>=Length*Laps) continue;
+                var bot=Point(CircuitConditions.Fraction(bots[i]));
+                g.Disc(bot.x,bot.y,5,Hex(i==0?0xe8453e:i==1?0xffb426:0x58d1e8));
+            }
+            var me=Point(LapFraction);
+            g.Disc(me.x,me.y,8,Color.white);
+            g.Disc(me.x,me.y,5,paint);
         }
 
         static Color32 Hex(int c) => new((byte)(c>>16),(byte)(c>>8),(byte)c,255);
