@@ -9,6 +9,9 @@ namespace BoxBoxBox
     {
         PitStopSession session;
         SteamPit net;
+        PilotRace race;
+        int serviceJobs;
+        float pitSeconds;
         Canvas hud;
         Font font;
         Texture2D shade;
@@ -27,6 +30,7 @@ namespace BoxBoxBox
         {
             session=GetComponent<PitStopSession>();
             net=GetComponent<SteamPit>();
+            race=gameObject.AddComponent<PilotRace>();
             var ui=FindAnyObjectByType<PitHUD>();
             font=ui.fontBlack;
             hud=ui.GetComponentInChildren<Canvas>();
@@ -60,8 +64,52 @@ namespace BoxBoxBox
             else GameInput.LockCursor(true);
         }
 
+        void Cockpit()
+        {
+            session.SetPaused(true);
+            GameInput.I.Blocked=true;
+            GameInput.LockCursor(true);
+            visible=hud.enabled=false;
+        }
+
+        void BeginRace(bool rain,Color color)
+        {
+            if(net.InRoom || net.Busy || net.SoloRace) return;
+            net.SoloRace=true;
+            serviceJobs=0;
+            pitSeconds=0;
+            Cockpit();
+            race.Begin(rain,color,EnterService,EndRace);
+        }
+
+        void EnterService(ServicePlan plan)
+        {
+            serviceJobs=plan.Jobs;
+            Play();
+            session.StartPractice(plan,1);
+        }
+
+        void EndRace(bool finished)
+        {
+            race.Cancel();
+            net.SoloRace=false;
+            // Do not let Continue re-enter a completed or abandoned race service.
+            if(serviceJobs>0) session.StartPractice(null,0);
+            Open();
+            tab=5;
+        }
+
         void Update()
         {
+            if(race.Active) return;
+            if(race.InService && !visible && session.Phase==SessionPhase.Results &&
+                serviceJobs>0 && session.JobsDone==serviceJobs)
+            {
+                pitSeconds=session.SeriesTime;
+                Cockpit();
+                race.ResumeAfterService(pitSeconds);
+                return;
+            }
             if(net.ShowInvitation)
             {
                 net.ShowInvitation=false;
@@ -137,27 +185,44 @@ namespace BoxBoxBox
             Label(new Rect(64,30,360,28),"PIT CREW    /    01",16,Orange);
             for(int i=0;i<3;i++) Label(new Rect(55,42+i*68,380,108),i==2?"BOX!":"BOX",96,i==2?Orange:Color.white,true);
             for(int i=0;i<20;i++)Fill(new Rect(66+i*12,292+10*(i%2),10,10),Color.white);
-            if(!net.InRoom && !net.Busy && Button(64,322,340,"GARAJ ANTRENMANI",tab==3)) tab=3;
+            bool free=!net.InRoom && !net.Busy && !net.SoloRace;
+            if(free && Button(64,318,340,"GARAJ ANTRENMANI",tab==3)) tab=3;
             if(net.Waiting)
                 Label(new Rect(64,330,354,78),"PİT EKİBİ   /   "+(net.HasPeer?"2":"1")+" / 2",26,Orange,true);
-            else if(!net.Busy && Button(64,380,340,playing?"DEVAM ET":"OYNA",tab==0)) Play();
-            if(Button(64,444,340,net.InRoom?"TAKIM LOBİSİ":"MULTIPLAYER",tab==1))
+            else if(!net.Busy && Button(64,374,340,playing?"DEVAM ET":"OYNA",tab==0)) Play();
+            if(free && Button(64,430,340,"TEK KİŞİLİK YARIŞ",tab==5)) tab=5;
+            if(!net.SoloRace && Button(64,486,340,net.InRoom?"TAKIM LOBİSİ":"MULTIPLAYER",tab==1))
             {
                 tab=1; page=0;
                 if(!net.InRoom) net.RefreshRooms();
             }
-            if(Button(64,508,340,"AYARLAR",tab==2))tab=2;
-            if(net.InRoom)
+            if(Button(64,542,340,"AYARLAR",tab==2))tab=2;
+            if(net.SoloRace)
             {
-                if(Button(64,572,340,"ODADAN AYRIL"))net.LeaveRoom();
+                if(Button(64,598,340,"YARIŞTAN AYRIL")) { EndRace(false); return; }
             }
-            else if(Button(64,572,340,"ÇIKIŞ")) Application.Quit();
+            else if(net.InRoom)
+            {
+                if(Button(64,598,340,"ODADAN AYRIL"))net.LeaveRoom();
+            }
+            else if(Button(64,598,340,"ÇIKIŞ")) Application.Quit();
             Label(new Rect(64,658,400,32),net.Busy?"ESC   /   İPTAL":net.Waiting?"F8   /   ODADAN AYRIL":tab!=0?"ESC   /   GERİ":net.Status,17,Pale);
             if(tab==0)return;
             Fill(new Rect(480,86,730,540),Dark);
             Fill(new Rect(480,86,730,5),Orange);
             if(tab==3) { Garage(); return; }
             if(tab==4) { Equipment(); return; }
+            if(tab==5)
+            {
+                Label(new Rect(516,112,650,54),"TEK KİŞİLİK YARIŞ",32,Color.white,true);
+                Label(new Rect(516,182,650,42),"3 TUR    /    3 RAKİP    /    1 ZORUNLU PİT",22,Orange);
+                Label(new Rect(516,256,660,40),"W gaz, S fren, A ve D yön. Tab ile mühendise bak.",19,Pale);
+                Label(new Rect(516,308,660,40),"Sağdaki yeşil şeride 100 km/sa veya altında gir.",19,Pale);
+                Label(new Rect(516,360,660,40),"Kutuda boşlukla dur. Gerekirse S ile geri gel.",19,Pale);
+                Label(new Rect(516,412,660,40),"Servisi garajda tamamlayınca kokpite dönersin.",19,Pale);
+                if(free && Button(518,535,650,"YARIŞI BAŞLAT",true)) BeginRace(false,Orange);
+                return;
+            }
             Label(new Rect(515,110,650,52),tab==1?"MULTIPLAYER":"AYARLAR",36,Color.white,true);
             if(tab==1) Rooms();
             else
@@ -194,7 +259,7 @@ namespace BoxBoxBox
 
         internal void StartRun(ServicePlan selected, int length)
         {
-            if(net.Busy || net.InRoom || session.ViewingGuestStream) return;
+            if(net.Busy || net.InRoom || net.SoloRace || session.ViewingGuestStream) return;
             Play();
             session.StartPractice(selected, length);
         }
