@@ -122,14 +122,27 @@ namespace BoxBoxBox
 
         public JackPoint PointFor(Axle a) => a == Axle.Front ? frontPoint : rearPoint;
 
-        public bool AllWheelsReady
+        public bool AllWheelsReady => WheelBlocker() == null;
+
+        internal string WheelBlocker(Axle? lowering = null)
         {
-            get
+            if (hubs == null || hubs.Length != 4) return "LASTİK EKSİK";
+            int mounted = 0;
+            bool fitting = false, loose = false, turning = false;
+            foreach (var h in hubs)
             {
-                if (hubs == null || hubs.Length != 4) return false;
-                foreach (var h in hubs) if (!Mounted(h) || !h.NutTight) return false;
-                return true;
+                if (!Mounted(h) || (lowering.HasValue && h.axle != lowering.Value)) continue;
+                mounted++;
+                fitting |= h.Fitting;
+                loose |= !h.NutTight;
+                turning |= h.NutProgress > 0f;
             }
+            // The tool takes 0.36 s to approach the nut, longer than the
+            // 0.35 s release delay. Wait even before the first turn.
+            var session = PitStopSession.I;
+            if (!lowering.HasValue && session && session.car == this)
+                turning |= (session.hands && session.hands.GunJob) || (session.Guest && session.Guest.GunJob);
+            return PitServiceRules.WheelBlocker(mounted, fitting, loose, turning, lowering.HasValue);
         }
 
         static bool Mounted(WheelHub h) => h && h.Tire && h.Tire.State == TireState.Mounted && h.Tire.MountedOn == h;
@@ -169,17 +182,12 @@ namespace BoxBoxBox
             if (FrontWing && !FrontWing.Ready) return FrontWing.Wing ? "ÖN KANAT TAKILIYOR" : "ÖN KANAT EKSİK";
             if (RearWing && RearWing.Wing && RearWing.Wing.Damaged) return "ARKA KANAT HASARLI";
             if (RearWing && !RearWing.Ready) return RearWing.Wing ? "ARKA KANAT TAKILIYOR" : "ARKA KANAT EKSİK";
-            if (!AllWheelsReady)
-            {
-                if (hubs == null || hubs.Length != 4) return "LASTİK EKSİK";
-                foreach (var h in hubs) if (!Mounted(h)) return "LASTİK EKSİK";
-                return "GEVŞEK BİJON VAR";
-            }
+            string wheel = WheelBlocker();
+            if (wheel != null) return wheel;
             if (Plan != null)
                 for (int i = 0; i < 4; ++i)
                     if (Plan.Replace(i) && !Plan.TireDone(hubs[i])) return ServicePlan.Corners[i] + " LASTİK";
-            if (NeedsFuel && (!Fuel || !Fuel.Full || Fuel.Connected)) return Fuel && Fuel.Connected ? "YAKIT İKMALİ" : "YAKIT GEREKLİ";
-            return null;
+            return PitServiceRules.FuelBlocker(NeedsFuel, Fuel && Fuel.Full, Fuel && Fuel.Connected);
         }
 
         public void Bump(Axle a, float v)

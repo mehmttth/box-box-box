@@ -136,7 +136,8 @@ namespace BoxBoxBox
             float previous = _coupling;
             _coupling = Mathf.MoveTowards(_coupling, connect ? 1f : 0f, dt / .27f);
             if (previous >= 1f && !connect && !Full) Sfx.Play(SfxId.FuelStop, Inlet.position, .42f);
-            if (!Filling || !connect) return;
+            float nextLevel = PitServiceRules.FuelLevel(Level, connect, Filling, dt, FillSeconds);
+            if (nextLevel <= Level) return;
             if (previous < 1f)
             {
                 Sfx.Play(SfxId.FuelCouple, Inlet.position, .45f);
@@ -148,7 +149,7 @@ namespace BoxBoxBox
                 Sfx.Play(SfxId.FuelFlow, Inlet.position, .4f, .9f + .2f * Level);
                 _nextFlow = .34f;
             }
-            Level = Mathf.Min(1f, Level + dt / FillSeconds);
+            Level = nextLevel;
             if (Full)
             {
                 Sfx.Play(SfxId.FuelStop, Inlet.position, .42f);

@@ -250,10 +250,12 @@ namespace BoxBoxBox
             yield return GoToHub(hub);
             yield return AimSmooth(hub.transform.position);
             yield return null;
+            var intended = H.TireCount == 1 && !hub.Tire ? H.stack.Top : null;
             string prompt = H.MainPrompt.label;
             yield return E();
             yield return new WaitForSeconds(0.4f);
-            Check(hub.Tire != null, $"{hub.cornerName}: lastik takildi (istem '{prompt}')");
+            Check(intended && hub.Tire == intended && intended.MountedOn == hub && !hub.Fitting && H.TireCount == 0,
+                $"{hub.cornerName}: lastik takildi (istem '{prompt}')");
         }
 
         IEnumerator ThrowAway(bool record = false)
@@ -262,10 +264,12 @@ namespace BoxBoxBox
             // wall side, into the garage from the garage side) so the exit stays clear
             float yaw = M.transform.position.z > Car.transform.position.z ? 0f : 180f;
             yield return TurnTo(yaw, -8f, 0.3f);
+            var intended = H.TireCount == 1 ? H.stack.Top : null;
+            float started = Time.time;
             _in.throwKey = true; yield return new WaitForSeconds(0.35f);
             _in.throwKey = false; yield return null;
             yield return new WaitForSeconds(0.1f);
-            Check(H.TireCount == 0, "tek lastik Q ile firlatildi");
+            Check(intended && intended.LastThrownTime >= started && H.TireCount == 0, "tek lastik Q ile firlatildi");
         }
 
         RackSlot NextRackSlot()

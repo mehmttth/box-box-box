@@ -96,7 +96,7 @@ namespace BoxBoxBox
         Vector3 _handleAxisLocal;           // pivot->grip direction, handle local
         float _pumpPhase;                   // 0..1 per stroke
         bool _waitForTap;
-        bool Pumping => _pressing && !Lowering && Lift01 < .995f && (!_waitForTap || _pressTime >= .2f);
+        bool Pumping => _pressing && _dockBlend >= 1f && !Lowering && Lift01 < .995f && (!_waitForTap || _pressTime >= .2f);
         float _lowerFrom;
         float _lowerT;
         float _pressTime;
@@ -240,10 +240,15 @@ namespace BoxBoxBox
             get
             {
                 if (Lowering) return new Prompt("SOL TIK", "İNİYOR", false);
-                if (Lift01 >= 0.995f) return new Prompt("SOL TIK", "İNDİR");
+                if (DockedAt && _dockBlend < 1f) return new Prompt("SOL TIK", "HİZALANIYOR", false);
+                if (Lift01 >= .995f)
+                {
+                    var reason = LowerBlocker();
+                    return new Prompt("SOL TIK", reason ?? "İNDİR", reason == null);
+                }
                 // Once the car is ready to go, the only job left is hauling the jack out.
                 var car = PitStopSession.I ? PitStopSession.I.car : null;
-                if (car && DockedAt && car.JacksDown && car.WorkDone) return new Prompt("S", "KRİKOYU GERİ ÇEK");
+                if (car && DockedAt && Down && car.WorkDone) return new Prompt("S", "KRİKOYU GERİ ÇEK");
                 if (car && !DockedAt && car.ExitJack == this)
                 {
                     // Backing up clears the tail. In front of the car the way out is sideways.
@@ -253,7 +258,7 @@ namespace BoxBoxBox
                 }
                 if (car && !DockedAt && (car.WorkDone || car.Phase == CarPhase.Leaving)) return Prompt.None;
                 if (DockedAt == null) return new Prompt("W", "ARACIN ALTINA İT");
-                return new Prompt("SOL TIK", Lift01 > .005f && !_pressing
+                return new Prompt("SOL TIK", Lift01 > .005f && !_pressing && LowerBlocker() == null
                     ? "TIKLA İNDİR · BASILI TUT KALDIR" : "BASILI TUT · KALDIR");
             }
         }
@@ -309,9 +314,12 @@ namespace BoxBoxBox
             }
         }
 
+        string LowerBlocker() => DockedAt && DockedAt.car ? DockedAt.car.WheelBlocker(DockedAt.axle) : null;
+
         void StartLowering()
         {
             _pressing = false;
+            if (LowerBlocker() != null) return;
             _pumpPhase = 0f;
             Lowering = true;
             _lowerFrom = Lift01;
@@ -602,12 +610,20 @@ namespace BoxBoxBox
             return true;
         }
 
+        bool CanDock(JackPoint point, float gap, float alignment) =>
+            point.car && point.car.Phase == CarPhase.Stopped &&
+            PitServiceRules.InDockWindow(gap, snapRange, alignment, transform.position.y - point.transform.position.y) &&
+            FacingInto(point) && !PullingAway(point) && DockClear(point);
+
         /// <summary>E on a green point: glide onto the socket. Pumping stays manual.</summary>
         internal void Snap()
         {
             var point = SnapTarget;
             SnapTarget = null;
-            if (point && !point.Docked && !DockedAt && Holder) Dock(point);
+            if (!point || DockedAt || !Holder || !point.car) return;
+            float gap = Flat3(saddle.position - point.transform.position).magnitude;
+            float alignment = Vector3.Dot(Flat(-transform.forward), Flat(point.DockForward));
+            if (CanDock(point, gap, alignment)) Dock(point);
         }
 
         void UpdateDocking(float dt)
@@ -660,10 +676,7 @@ namespace BoxBoxBox
             {
                 // A bump can put the saddle over the marker while the rollers are
                 // airborne. Keep steering until the jack is back on the bay floor.
-                const float floorTolerance = .01f;
-                bool ready = bestD < snapRange && align > 0.6f &&
-                    Mathf.Abs(transform.position.y - best.transform.position.y) <= floorTolerance &&
-                    FacingInto(best) && !PullingAway(best) && DockClear(best);
+                bool ready = CanDock(best, bestD, align);
                 if (ready) SnapTarget = best;
                 // Full green means exactly one thing: E seats the jack now.
                 float good = Mathf.Clamp01(1f - (bestD - snapRange) / (dockRange - snapRange));
