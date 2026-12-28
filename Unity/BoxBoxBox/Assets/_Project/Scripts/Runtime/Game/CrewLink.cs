@@ -9,6 +9,8 @@ namespace BoxBoxBox
         readonly CrewSeats seats;
         readonly float[] seen=new float[4];
         readonly bool[] heard=new bool[4];
+        readonly bool[] interrupted=new bool[4];
+        float lastGarage;
         internal readonly ulong Epoch;
         internal readonly int Slot;
         internal readonly ulong Pilot;
@@ -35,7 +37,34 @@ namespace BoxBoxBox
             return false;
         }
 
-        internal bool Fresh(float now) => Connected && (Slot==0 || now-seen[0]<1.5f);
+        internal bool Fresh(float now) => Current && Connected && (Slot==0 || FreshPeer(0,now));
+
+        // A Steam route failure may recover. Only authenticated controls or
+        // telemetry can restore it, never voice, notifications or retries.
+        internal bool FreshPeer(int slot,float now) =>
+            Current && (uint)slot<4 && heard[slot] && !interrupted[slot] && now>=seen[slot] && now-seen[slot]<1.5f;
+
+        internal bool Interrupt(ulong sender)
+        {
+            if(!Current || sender==0) return false;
+            for(int i=Slot==0?1:0;i<(Slot==0?4:1);i++)
+            {
+                if(seats.Member(i)!=sender) continue;
+                interrupted[i]=true;
+                if(i==1) Box=false;
+                return true;
+            }
+            return false;
+        }
+
+        internal void GarageFrame(float now)
+        {
+            if(Current && Slot>=2 && State.Stage==CrewStage.Service && now>=lastGarage)
+                lastGarage=now;
+        }
+
+        internal bool GarageExpired(float now) => Current && Slot>=2 &&
+            State.Stage==CrewStage.Service && now-lastGarage>20;
 
         internal byte[] GuestCommand(bool call,byte[] keys,PitFocus focus)
         {
@@ -50,6 +79,7 @@ namespace BoxBoxBox
             if(!Current || Slot!=0 || sender==Pilot || !seats.Room.Route(sender,bytes,now,out action)) return false;
             seen[action.Slot]=now;
             heard[action.Slot]=true;
+            interrupted[action.Slot]=false;
             if(action.Slot==1 && State.Stage==CrewStage.Driving && !State.Serviced && !State.Paused)
                 Box=action.Box;
             return true;
@@ -74,11 +104,13 @@ namespace BoxBoxBox
 
         internal bool Receive(ulong sender,byte[] data,float now)
         {
-            if(!Current || Slot==0 || sender!=Pilot ||
+            if(!Current || Slot==0 || sender!=Pilot || !(now>=seen[0] && now<=float.MaxValue) ||
                 !CrewRaceState.TryDecode(data,Epoch,State.Sequence,out var state)) return false;
+            if(state.Stage==CrewStage.Service && State.Stage!=CrewStage.Service) lastGarage=now;
             State=state;
             seen[0]=now;
             heard[0]=true;
+            interrupted[0]=false;
             return true;
         }
     }

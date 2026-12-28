@@ -131,13 +131,28 @@ namespace BoxBoxBox
                         SteamNetworkingMessages.AcceptSessionWithUser(ref remote);
                 });
                 failed=Callback<SteamNetworkingMessagesSessionFailed_t>.Create(e=>{
+                    if(CrewMode)
+                    {
+                        if(run?.Interrupt(e.m_info.m_identityRemote.GetSteamID().m_SteamID)==true)
+                        {
+                            nextCrewPoll=0;
+                            Tell("Takım bağlantısı kesildi • Yeniden deneniyor");
+                        }
+                        return;
+                    }
                     if (!peer.IsValid() || e.m_info.m_identityRemote.GetSteamID()!=peer) return;
                     alive=false;
                     Voice?.Reset();
                     Tell("Bağlantı koptu • Yeniden deneniyor");
                 });
                 invitation=Callback<GameLobbyJoinRequested_t>.Create(Invited);
-                if(CrewMode) return true;
+                if(CrewMode)
+                {
+                    crewChange=Callback<LobbyChatUpdate_t>.Create(e=>{
+                        if(InRoom && e.m_ulSteamIDLobby==lobby.m_SteamID) nextCrewPoll=0;
+                    });
+                    return true;
+                }
                 Voice=new VoiceLink(new SteamMicrophone(),
                     b=>Send(b,Constants.k_nSteamNetworkingSend_UnreliableNoDelay,VoiceChannel));
                 speaker=VoiceSpeaker.Create(transform,Voice.Buffer);
@@ -889,6 +904,7 @@ namespace BoxBoxBox
             requests.Clear();
             roomData?.Dispose(); overlay?.Dispose(); request?.Dispose();
             failed?.Dispose(); invitation?.Dispose();
+            crewChange?.Dispose(); crewChange=null;
             if(speaker) Destroy(speaker.gameObject);
             Voice=null;
             SteamAPI.Shutdown();

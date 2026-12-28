@@ -30,6 +30,7 @@ namespace BoxBoxBox
             var host=link[0]; var engineer=link[1];
             var idle=new byte[18];
             Check(!host.Connected && !host.Drive(0,1,0,0,out _),"no early driving");
+            Check(!host.FreshPeer(-1,0) && !host.FreshPeer(4,0) && !host.FreshPeer(1,0),"unknown or silent slot");
             for(int i=1;i<4;i++)
                 Check(host.Route(ids[i],link[i].GuestCommand(false,idle,default),1,out var pulse)
                     && pulse.Slot==i,"heartbeat");
@@ -41,12 +42,23 @@ namespace BoxBoxBox
             var call=engineer.GuestCommand(true,null,default);
             Check(!host.Route(ids[2],call,3,out _) && host.Route(ids[1],call,3,out _) && host.Box,"engineer call");
             Check(!host.Route(ids[1],call,4,out _),"no double call");
+            Check(!host.Interrupt(0) && !host.Interrupt(99) && !host.Interrupt(ids[0]),"only a direct peer can fail");
+            Check(host.Interrupt(ids[1]) && !host.Box && !host.FreshPeer(1,3),"failed engineer cannot leave a pit call active");
+            Check(!host.Route(ids[1],call,3,out _) && !host.FreshPeer(1,3),"replay cannot restore a failed route");
+            Check(host.Route(ids[1],engineer.GuestCommand(true,null,default),3,out _) && host.FreshPeer(1,3),"fresh heartbeat restores peer");
+            Check(!engineer.Interrupt(ids[2]) && engineer.Interrupt(ids[0]) && !engineer.Fresh(2),"guest only observes host");
             Check(link[2].Partner==ids[3] && link[3].Partner==ids[2],"paired views");
             var status=host.Publish(race);
+            Check(!engineer.Receive(ids[0],status,float.NaN) && engineer.Receive(ids[0],status,4) && engineer.Fresh(4),
+                "valid host telemetry reconnects guest");
             Check(link[2].Receive(ids[0],status,4) && link[2].State.Box,"mechanic sees call");
             race.Stage=CrewStage.Service; race.Jobs=1;
             frame=host.Publish(race);
             Check(!host.Box && link[2].Receive(ids[0],frame,5) && link[3].Receive(ids[0],frame,5),"service transfer");
+            Check(!link[3].GarageExpired(25) && link[3].GarageExpired(25.1f),"first frame timeout independent of telemetry");
+            link[3].GarageFrame(5.5f);
+            Check(!link[3].GarageExpired(25.1f) && link[3].GarageExpired(26),"complete garage frame extends camera deadline");
+            Check(!engineer.GarageExpired(100) && !host.GarageExpired(100),"camera timer is mechanic-only");
             var controls=new byte[18]; controls[0]=controls[1]=8;
             for(int i=2;i<4;i++)
             {
@@ -63,6 +75,7 @@ namespace BoxBoxBox
             race.Stage=CrewStage.Driving; race.Done=1; race.Serviced=true; race.PitTime=16;
             frame=host.Publish(race);
             Check(link[2].Receive(ids[0],frame,6) && link[2].State.Serviced && link[2].State.Done==1,"back to track");
+            Check(!link[2].GarageExpired(100),"no camera required after service");
             Check(host.Route(ids[3],link[3].GuestCommand(false,controls,default),6,out var late)
                 && !new PitInputStream(null,ids[3]).Stage(host,late,false),"late E after service ignored");
             race.Stage=CrewStage.Finish; race.Lap=3; race.Progress=4800;

@@ -68,6 +68,7 @@ namespace BoxBoxBox
             {
                 ReadCrewPackets(CrewLink.Telemetry);
                 if(run.Slot>=2) ReadCrewPackets(CrewLink.Garage);
+                if(run.GarageExpired(Now)) { Leave(); Tell("Garaj verisi kesildi • Odaya yeniden katıl"); return; }
                 if(run.Expired(Now)) { Leave(); Tell("Pilot bağlantısı kesildi • Yeniden katıl"); return; }
                 SendSeatInput();
             }
@@ -145,7 +146,7 @@ namespace BoxBoxBox
                     else if(replica.Apply(sender,bytes))
                     {
                         complete=PitLayout.Complete(replica,run.Partner,localId);
-                        if(complete) lastState=Now;
+                        if(complete) { lastState=Now; run.GarageFrame(lastState); }
                     }
                 }
                 finally { SteamNetworkingMessage_t.Release(inbox[i]); }
@@ -229,7 +230,12 @@ namespace BoxBoxBox
                 DrawLocalStatus();
                 if(Keyboard.current?.f9Key.isPressed==true) DrawReplica();
             }
-            else dashboard.Draw(dashboardFont,run.Slot,run.Fresh(Now) && run.State.Sequence!=0,run.State,requested);
+            else
+            {
+                dashboard.Draw(dashboardFont,run.Slot,run.Fresh(Now) && run.State.Sequence!=0,run.State,requested);
+                if(run.Slot>=2 && run.State.Stage==CrewStage.Service)
+                    GUI.Box(new Rect(Screen.width*.5f-180,12,360,34),"Garaj görüntüsü bekleniyor…");
+            }
         }
 
         void ReturnToRoom(string reason)

@@ -7,6 +7,7 @@ namespace BoxBoxBox
     public sealed partial class SteamPit
     {
         const string CrewKey="crew-v1", MemberKey="member-v1";
+        Callback<LobbyChatUpdate_t> crewChange;
         internal bool CrewMode { get; private set; }
         internal CrewSeats Crew { get; private set; }
         internal int CrewCount { get; private set; }
