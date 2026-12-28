@@ -21,7 +21,7 @@ namespace BoxBoxBox
             Compatible(SteamMatchmaking.GetLobbyData(room,Key), SteamMatchmaking.GetLobbyData(room,"build"));
         internal const int Channel = 48231, VoiceChannel = 48232;
         const int StateChannel=48233;
-        const string StateKey="bbb-state-v1";
+        const string StateKey="bbb-state-v2";
         bool stateEnabled;
         PitAuthority seats;
         PitStateFeed stateFeed;
@@ -679,18 +679,23 @@ namespace BoxBoxBox
             GUI.Label(new Rect(left+10,68,270,24),replica.Synced
                 ? $"PİT   /   #{replica.Tick}    ·    {replica.Count} nesne"
                 : "Standart bağlantı · durum paketi yok");
-            if(replica.TryGet(PitStateFeed.Players+1,out var me))
+            if(replica.TryGet(PitLayout.Players+1,out var me))
             {
                 for(int i=replica.Count-1;i>=0;i--)
                 {
                     var item=replica[i];
-                    bool person=item.Id>=PitStateFeed.Players && item.Id<PitStateFeed.Tires;
+                    bool person=item.Id==PitLayout.Players || item.Id==PitLayout.Players+1;
+                    if(!person && item.Id!=PitLayout.Gun && item.Id!=PitLayout.Spare &&
+                        item.Id!=PitLayout.Can && item.Id!=PitLayout.Body &&
+                        !(item.Id>=PitLayout.Jacks && item.Id<PitLayout.Jacks+2) &&
+                        !(item.Id>=PitLayout.Tires && item.Id<PitLayout.Tires+PitLayout.TireCount) &&
+                        !(item.Id>=PitLayout.Wings && item.Id<PitLayout.Wings+6 && (item.Flags&PitLayout.Hidden)==0)) continue;
                     bool focus=(item.Flags&PitFocus.Highlight)!=0;
                     float size=focus?12:person?10:6;
                     float x=Mathf.Clamp((item.X-me.X)*10,-132,132);
                     float y=Mathf.Clamp((me.Z-item.Z)*10,-84,84);
                     GUI.color=focus ? Color.yellow : person ? (item.Id==me.Id?Color.cyan:Color.white)
-                        : item.Id>=PitStateFeed.Tires ? new Color(.48f,.88f,.7f) : new Color(1,.5f,.18f);
+                        : item.Id>=PitLayout.Tires ? new Color(.48f,.88f,.7f) : new Color(1,.5f,.18f);
                     GUI.DrawTexture(new Rect(left+146+x-size/2,185+y-size/2,size,size),Texture2D.whiteTexture);
                 }
                 GUI.color=Color.white;

@@ -14,6 +14,7 @@ namespace BoxBoxBox
 
         PitCar _car;
         PitWing _original, _reserve, _damaged;
+        internal PitWing Part(int slot) => slot==0 ? _original : slot==1 ? _reserve : _damaged;
         MeshCollider _solid;
         BoxCollider _empty;
         Transform _rack;

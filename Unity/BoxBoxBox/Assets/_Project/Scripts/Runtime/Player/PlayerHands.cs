@@ -45,6 +45,8 @@ namespace BoxBoxBox
         {
             PrimaryAction.SnapJack or PrimaryAction.ReleaseJack => GrabbedJack,
             PrimaryAction.DropGun => Gun,
+            PrimaryAction.DropFuel => HeldFuel,
+            PrimaryAction.Target when Target is WingSocket socket => socket.Wing ? socket.Wing : HeldWing,
             PrimaryAction.Target when Target is WheelHub hub => hub.Tire ? hub.Tire : stack.Top,
             PrimaryAction.Target when Target is RackSlot rack => rack.Tire ? rack.Tire : stack.Top,
             PrimaryAction.Target => Target as Component,
