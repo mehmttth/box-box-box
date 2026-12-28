@@ -135,6 +135,13 @@ namespace BoxBoxBox
                     {
                         if(run?.Interrupt(e.m_info.m_identityRemote.GetSteamID().m_SteamID)==true)
                         {
+                            // A newer heartbeat may arrive later in this same
+                            // frame. Do not resume a held key across that break.
+                            if(!hosting || e.m_info.m_identityRemote.GetSteamID().m_SteamID==Crew.Member(1))
+                            {
+                                Voice?.Reset();
+                                ClearCrewSpeakers();
+                            }
                             nextCrewPoll=0;
                             Tell("Takım bağlantısı kesildi • Yeniden deneniyor");
                         }
@@ -470,7 +477,7 @@ namespace BoxBoxBox
             if (!ready) return;
             SteamAPI.RunCallbacks();
             Step();
-            if(CrewMode) return;
+            if(CrewMode) { TickCrewRadio(); return; }
             // Runs without a room too: a closing microphone still has to be emptied.
             VoicePrefs.Apply(Voice);
             var key = Keyboard.current?[VoicePrefs.TalkKey];
@@ -517,6 +524,7 @@ namespace BoxBoxBox
         {
             localView?.Suspend();
             Voice?.Reset();
+            if(CrewMode) ClearCrewSpeakers();
         }
 
         internal void TickVoice(bool held, bool pressed, bool focused)
@@ -743,7 +751,7 @@ namespace BoxBoxBox
 
         void OnGUI()
         {
-            if(CrewMode) { DrawCrew(); return; }
+            if(CrewMode) { DrawCrew(); DrawCrewRadio(); return; }
             if(!CrewMode && Guest && Playing)
             {
                 GUI.depth=-100;

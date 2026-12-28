@@ -93,6 +93,25 @@ namespace BoxBoxBox
 
         internal static bool Allowed(Key key) => key > Key.None && key <= Key.OEM5 && Array.IndexOf(Taken, key) < 0;
 
+        // Separate consent and binding. Existing duo users must explicitly
+        // opt in before using the larger team channel.
+        internal static bool CrewEnabled
+        {
+            get => PlayerPrefs.GetInt("pit.voice.crew", 0) == 1;
+            set => PlayerPrefs.SetInt("pit.voice.crew", value ? 1 : 0);
+        }
+        static bool CrewAllowed(Key key) => Allowed(key) && key!=Key.B && key!=Key.F9 && key!=Key.F10 &&
+            key!=Key.Enter && key!=Key.LeftArrow && key!=Key.RightArrow && key!=Key.UpArrow && key!=Key.DownArrow;
+        internal static Key CrewTalkKey
+        {
+            get
+            {
+                var key=(Key)PlayerPrefs.GetInt("pit.voice.crew.key",(int)Key.T);
+                return CrewAllowed(key)?key:Key.T;
+            }
+            set => PlayerPrefs.SetInt("pit.voice.crew.key",(int)value);
+        }
+
         internal static bool Mic
         {
             get => PlayerPrefs.GetInt("pit.voice.mic", 0) == 1;
@@ -123,24 +142,24 @@ namespace BoxBoxBox
             set => PlayerPrefs.SetInt("pit.voice.key", (int)value);
         }
 
-        internal static string TalkLabel
+        internal static string TalkLabel => Label(TalkKey);
+        internal static string Label(Key key)
         {
-            get
-            {
-                var name = Keyboard.current?[TalkKey].displayName;
-                return string.IsNullOrEmpty(name) ? TalkKey.ToString() : name.ToUpperInvariant();
-            }
+            var name = Keyboard.current?[key].displayName;
+            return string.IsNullOrEmpty(name) ? key.ToString() : name.ToUpperInvariant();
         }
 
         /// <summary>True once answered: a free key was pressed, or Escape kept the old one.</summary>
-        internal static bool Bind()
+        internal static bool Bind(bool crew=false)
         {
             var keyboard = Keyboard.current;
             if (keyboard == null || keyboard.escapeKey.wasPressedThisFrame) return true;
             foreach (var key in keyboard.allKeys)
             {
                 if (key == null || !key.wasPressedThisFrame || !Allowed(key.keyCode)) continue;
-                TalkKey = key.keyCode;
+                if(crew && !CrewAllowed(key.keyCode)) continue;
+                if(crew) CrewTalkKey=key.keyCode;
+                else TalkKey = key.keyCode;
                 return true;
             }
             return false;

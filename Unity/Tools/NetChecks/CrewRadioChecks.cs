@@ -46,6 +46,16 @@ namespace BoxBoxBox
                     if(!links[i].Receive(ids[0],data,1)) throw new InvalidOperationException("telemetry");
             }
             Publish();
+            Check(a.LocalActive(1,true,true,false,false,false),"opt-in while in race");
+            Check(!a.LocalActive(1,false,true,false,false,false),"no opt-in");
+            Check(!a.LocalActive(1,true,false,false,false,false),"focus lost");
+            Check(!a.LocalActive(1,true,true,true,false,false),"overlay");
+            Check(!a.LocalActive(1,true,true,false,true,false),"menu");
+            Check(!a.LocalActive(1,true,true,false,false,true),"batch");
+            Check(!host.CanTransmit(1,null) && !host.CanTransmit(1,engineer.Preference(true,true)) &&
+                host.CanTransmit(1,engineer.Preference(true,false)),"pilot requires listening engineer");
+            Check(!host.CanTransmit(2.5f,engineer.Preference(true,false)) &&
+                !a.LocalActive(2.5f,true,true,false,false,false),"stale pilot and guest");
             Check(!host.Subscribed(null,false) && !host.Subscribed("stale+",true) &&
                 !host.Subscribed(a.Preference(false,false),false),"default off, unknown and old votes");
             Check(host.Subscribed(a.Preference(true,true),false) && !host.Subscribed(a.Preference(true,true),true)

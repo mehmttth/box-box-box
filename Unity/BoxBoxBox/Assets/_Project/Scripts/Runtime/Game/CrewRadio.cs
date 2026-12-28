@@ -30,6 +30,12 @@ namespace BoxBoxBox
         internal bool Live(float now) => link.Fresh(now) && link.State.Sequence!=0 &&
             !link.State.Paused && link.State.Stage!=CrewStage.Finish;
 
+        internal bool LocalActive(float now,bool optedIn,bool focused,bool overlay,bool menu,bool batch) =>
+            optedIn && focused && !overlay && !menu && !batch && Live(now);
+
+        internal bool CanTransmit(float now,string engineerPreference) => Live(now) &&
+            (link.Slot!=0 || (Ready(1,now) && Subscribed(engineerPreference,true)));
+
         internal bool Pair(int source,int target) => (uint)source<4 && (uint)target<4 && source!=target &&
             (source==1 || target==1 || (source>=2 && target>=2 && link.State.Stage==CrewStage.Service));
 

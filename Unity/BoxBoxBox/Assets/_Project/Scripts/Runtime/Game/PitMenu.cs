@@ -155,7 +155,7 @@ namespace BoxBoxBox
                 return;
             }
             if(!visible || tab!=2) binding=false;
-            if(binding) { binding=!VoicePrefs.Bind(); return; }
+            if(binding) { binding=!VoicePrefs.Bind(net.CrewMode); return; }
             if(!GameInput.I.PauseDown) return;
             if(net.Waiting || (net.CrewMode && net.InRoom)) { tab=1; return; }
             if(net.Busy) { net.LeaveRoom(); tab=1; return; }
@@ -259,19 +259,27 @@ namespace BoxBoxBox
 
         void VoiceSettings()
         {
-            Label(new Rect(520,244,655,34),"SESLİ SOHBET    /    BAS KONUŞ",18,Orange);
-            bool mic=VoicePrefs.Mic, muted=VoicePrefs.Muted;
-            if(Button(518,284,324,mic?"MİKROFON    AÇIK":"MİKROFON    KAPALI",mic)) VoicePrefs.Mic=!mic;
-            if(Button(852,284,324,binding?"BİR TUŞA BAS":"KONUŞ TUŞU    "+VoicePrefs.TalkLabel,binding)) binding=!binding;
-            if(Button(518,346,324,muted?"ARKADAŞ    SESSİZ":"ARKADAŞ    DUYULUYOR",muted)) VoicePrefs.Muted=!muted;
+            bool crew=net.CrewMode;
+            Label(new Rect(520,244,655,34),crew?"TAKIM    /    BAS KONUŞ    +    DİNLE":"SESLİ SOHBET    /    BAS KONUŞ",18,Orange);
+            bool mic=crew?VoicePrefs.CrewEnabled:VoicePrefs.Mic, muted=VoicePrefs.Muted;
+            if(Button(518,284,324,(crew?"TAKIM SESİ":"MİKROFON")+(mic?"    AÇIK":"    KAPALI"),mic))
+            {
+                if(crew) VoicePrefs.CrewEnabled=!mic;
+                else VoicePrefs.Mic=!mic;
+            }
+            string talk=crew?VoicePrefs.Label(VoicePrefs.CrewTalkKey):VoicePrefs.TalkLabel;
+            if(Button(852,284,324,binding?"BİR TUŞA BAS":"KONUŞ TUŞU    "+talk,binding)) binding=!binding;
+            if(Button(518,346,324,crew?(muted?"DİNLEME    KAPALI":"DİNLEME    AÇIK"):
+                (muted?"ARKADAŞ    SESSİZ":"ARKADAŞ    DUYULUYOR"),muted)) VoicePrefs.Muted=!muted;
             Label(new Rect(866,346,320,52),binding?"ESC   /   VAZGEÇ":"Yalnız tuş basılıyken ses gider.",17,Pale);
             float level=VoicePrefs.Volume, reach=VoicePrefs.Cutoff;
-            Label(new Rect(520,408,300,34),"ARKADAŞ SESİ     %"+Mathf.RoundToInt(level*100),20,Pale);
+            Label(new Rect(520,408,300,34),(crew?"TAKIM SESİ     %":"ARKADAŞ SESİ     %")+Mathf.RoundToInt(level*100),20,Pale);
             float v=GUI.HorizontalSlider(new Rect(520,448,305,30),level,0,1);
             Label(new Rect(855,408,340,34),"DUYMA MESAFESİ     "+Mathf.RoundToInt(reach)+" M",20,Pale);
             float r=GUI.HorizontalSlider(new Rect(855,448,305,30),reach,VoiceMix.MinCutoff,VoiceMix.MaxCutoff);
             if(v!=level) VoicePrefs.Volume=v;
             if(r!=reach) VoicePrefs.Cutoff=r;
+            if(crew) Label(new Rect(520,470,665,54),"Mühendis herkese ulaşır. İki mekaniker serviste birbirini mesafeye göre duyar.",16,Pale);
         }
 
         internal void StartRun(ServicePlan selected, int length)

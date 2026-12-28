@@ -28,6 +28,7 @@ namespace BoxBoxBox
             if(run==null)
             {
                 run=new CrewLink(Crew,Now);
+                BeginCrewRadio();
                 dashboardFont=FindAnyObjectByType<PitHUD>()?.fontBlack;
                 nextTelemetry=nextPulse=nextInput=0;
                 previous=crewJobs=0;
@@ -250,6 +251,7 @@ namespace BoxBoxBox
         partial void StopCrewRun()
         {
             if(run==null) return;
+            EndCrewRadio();
             StopTeamService();
             if(pilot) pilot.Cancel();
             pilot=null;
