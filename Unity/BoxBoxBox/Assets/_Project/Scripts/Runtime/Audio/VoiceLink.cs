@@ -17,17 +17,13 @@ namespace BoxBoxBox
 
     internal static class VoiceMix
     {
-        internal const float Near = 2.5f, MinCutoff = 6f, MaxCutoff = 30f, DefaultCutoff = 14f;
+        internal const float Near = VoiceDistance.Near, MinCutoff = VoiceDistance.MinCutoff,
+            MaxCutoff = VoiceDistance.MaxCutoff, DefaultCutoff = VoiceDistance.DefaultCutoff;
 
         internal static bool Finite(Vector3 v) => float.IsFinite(v.x) && float.IsFinite(v.y) && float.IsFinite(v.z);
 
         // Full up to Near, silent from the cutoff on, without a step at either end.
-        internal static float Level(float distance, float cutoff)
-        {
-            if (!(distance >= 0f) || !float.IsFinite(cutoff)) return 0f;
-            float t = Mathf.InverseLerp(Near, Mathf.Clamp(cutoff, MinCutoff, MaxCutoff), distance);
-            return 1f - t * t * (3f - 2f * t);
-        }
+        internal static float Level(float distance, float cutoff) => VoiceDistance.Level(distance, cutoff);
 
         // The far ear keeps a quarter of the sound. Someone standing on top of
         // the listener stays centred instead of jumping between the ears.

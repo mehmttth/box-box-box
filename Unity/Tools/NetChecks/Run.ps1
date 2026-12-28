@@ -20,6 +20,9 @@ $files = @(
     "$game/CrewLink.cs"
     "$PSScriptRoot/CrewRaceChecks.cs"
     "$PSScriptRoot/CrewLinkChecks.cs"
+    "$game/../Audio/VoiceDistance.cs"
+    "$game/CrewRadio.cs"
+    "$PSScriptRoot/CrewRadioChecks.cs"
 )
 Add-Type -Path $files -CompilerOptions '/parallel-'
 "Lobby PASS $([BoxBoxBox.LobbyChecks]::Run())"
@@ -31,3 +34,4 @@ Add-Type -Path $files -CompilerOptions '/parallel-'
 "Seats PASS $([BoxBoxBox.CrewSeatChecks]::Run())"
 "Race packets PASS $([BoxBoxBox.CrewRaceChecks]::Run())"
 "Crew link PASS $([BoxBoxBox.CrewLinkChecks]::Run())"
+"Crew radio PASS $([BoxBoxBox.CrewRadioChecks]::Run())"
