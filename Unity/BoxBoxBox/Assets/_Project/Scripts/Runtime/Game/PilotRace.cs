@@ -2,25 +2,28 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using Mode=BoxBoxBox.RaceMode;
 
 namespace BoxBoxBox
 {
-    // Solo sprint. Distances in metres, speed in m/s, time independent of the frozen garage.
+    // Solo sprint and host simulation. Distances in metres, speed in m/s.
     [DefaultExecutionOrder(540)]
     internal sealed class PilotRace : MonoBehaviour
     {
-        const float Length = CircuitConditions.LapLength, Entry = 1360f, Box = 1430f, PitSide = 5.35f;
-        const int Laps = 3;
-        enum Mode { Off, Grid, Driving, Parking, Service, Finish }
-        Mode mode;
+        const float Length=RaceLoop.Length, Entry=RaceLoop.Entry, Box=RaceLoop.Box, PitSide=RaceLoop.PitSide;
+        readonly RaceLoop loop=new();
+        Mode mode => loop.Mode;
+        bool serviced => loop.Serviced;
+        int Laps => loop.Laps;
+        bool PitDue => team==null || team.Box || Lap>=5 || front || rear || wearMax>=75;
         CrewLink team;
         Action<ServicePlan> enter;
         Action<bool> finish;
         ServicePlan pending;
         float progress, speed, side, drift, steering, fuel, heat, wearMax;
-        float gridTime, impactTime, stopped, messageTime, labelTime, finishAt, pitOrigin;
+        float impactTime, messageTime, labelTime;
         readonly float[] wear = new float[4];
-        bool front, rear, serviced, wet;
+        bool front, rear, wet;
         RaceWeather weather;
         Color paint;
         string message;
@@ -35,7 +38,7 @@ namespace BoxBoxBox
         internal bool Active => mode != Mode.Off && mode != Mode.Service;
         internal bool InService => mode == Mode.Service;
         internal int Position { get; private set; }
-        internal float Elapsed { get; private set; }
+        internal float Elapsed => loop.Elapsed;
         internal int Lap => Mathf.FloorToInt(progress / Length) + (mode == Mode.Finish ? 0 : 1);
         internal float LapFraction => Mathf.Repeat(progress,Length)/Length;
         internal int FuelPercent => Mathf.FloorToInt(fuel);
@@ -44,18 +47,21 @@ namespace BoxBoxBox
         internal int WearAt(int index) => Mathf.FloorToInt(wear[index]);
         internal string Damage => front ? (rear ? "İKİ KANAT" : "ÖN KANAT") : rear ? "ARKA KANAT" : "YOK";
 
+        internal CrewStage Stage => mode switch
+        {
+            Mode.Grid=>CrewStage.Grid,Mode.Parking=>CrewStage.Parking,
+            Mode.Service=>CrewStage.Service,Mode.Finish=>CrewStage.Finish,
+            _=>CrewStage.Driving
+        };
+
         internal CrewRaceState Telemetry(int jobs,int done,float seconds)
         {
+            if(InService) AdvanceService(seconds);
             return new CrewRaceState {
-                Stage=mode switch
-                {
-                    Mode.Grid=>CrewStage.Grid,Mode.Parking=>CrewStage.Parking,
-                    Mode.Service=>CrewStage.Service, Mode.Finish=>CrewStage.Finish,
-                    _=>CrewStage.Driving
-                },
+                Stage=Stage,
                 Lap=Lap,Position=Position,Fuel=FuelPercent,Heat=HeatC,Speed=InService?0:SpeedKph,
                 LF=WearAt(0),RF=WearAt(1),LR=WearAt(2),RR=WearAt(3),
-                Progress=progress,Elapsed=Elapsed,Jobs=jobs,Done=done,PitTime=seconds,
+                Progress=progress,Elapsed=Elapsed,Jobs=jobs,Done=done,PitTime=loop.ServiceTime,
                 BotA=bots[0],BotB=bots[1],BotC=bots[2],Front=front,Rear=rear,Wet=wet,Serviced=serviced
             };
         }
@@ -70,34 +76,35 @@ namespace BoxBoxBox
             weather=conditions;
             wet=CircuitConditions.Wet(weather,0);
             paint=team;
-            progress=speed=side=drift=steering=Elapsed=impactTime=stopped=messageTime=labelTime=wearMax=0;
-            // Even coasting to the first box uses at least 14.96 units. A clean
-            // car therefore always has a real job when StartPractice is called.
-            fuel=72; heat=76;
-            front=rear=serviced=monitoring=false;
+            loop.Start(link!=null);
+            progress=speed=side=drift=steering=impactTime=messageTime=labelTime=wearMax=0;
+            // Both profiles are below the refuel threshold at the first box.
+            fuel=loop.InitialFuel; heat=76;
+            front=rear=monitoring=false;
             Array.Clear(wear,0,4);
             Position=4;
-            finishAt=Length*Laps;
             for (int i=0;i<3;i++)
             {
                 bots[i]=14+i*13;
                 lane[i]=(i-1)*3;
                 pitWait[i]=-1;
             }
-            gridTime=3;
-            mode=Mode.Grid;
             if (!overlay) BuildOverlay();
             overlay.SetActive(true);
             Refresh();
         }
 
+        void AdvanceService(float seconds)
+        {
+            float delta=loop.AccountService(seconds);
+            if(delta>0) AdvanceBots(delta);
+        }
+
         internal void ResumeAfterService(float seconds)
         {
             if (!InService) return;
-            seconds=Mathf.Max(0,seconds);
-            Elapsed+=seconds;
-            // Advance rivals during actual service. Each rival also pays one pit stop.
-            AdvanceBots(seconds);
+            AdvanceService(seconds);
+            if(!loop.Resume(loop.ServiceTime)) return;
             if (pending.Refuel) fuel=100;
             for (int i=0;i<4;i++) if (pending.Replace(i)) wear[i]=0;
             wearMax=0;
@@ -105,12 +112,10 @@ namespace BoxBoxBox
             if (pending.Front) front=false;
             if (pending.Rear) rear=false;
             heat=78;
-            serviced=true;
             impactTime=1.5f;
             speed=drift=steering=0;
             side=PitSide;
             pending=null;
-            mode=Mode.Driving;
             overlay.SetActive(true);
             Notify($"SERVİS   {seconds:0.0} sn    ·    W ile piste dön");
             Refresh();
@@ -119,7 +124,7 @@ namespace BoxBoxBox
         internal void Cancel()
         {
             team=null;
-            mode=Mode.Off;
+            loop.Cancel();
             if (overlay) overlay.SetActive(false);
             pending=null; enter=null; finish=null;
         }
@@ -141,6 +146,7 @@ namespace BoxBoxBox
             if (!Active) return;
             var k=Keyboard.current;
             if (k==null) return;
+            if(mode==Mode.Finish && team!=null && team.State.Stage!=CrewStage.Finish) return;
             if (k.escapeKey.wasPressedThisFrame ||
                 (mode==Mode.Finish && (k.enterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame)))
             {
@@ -159,8 +165,7 @@ namespace BoxBoxBox
             float dt=Mathf.Min(.1f,Time.unscaledDeltaTime);
             if (mode==Mode.Grid)
             {
-                gridTime-=dt;
-                if (gridTime<=0) mode=Mode.Driving;
+                loop.Tick(dt);
             }
             else
             {
@@ -203,22 +208,7 @@ namespace BoxBoxBox
             Position=1;
             for(int i=0;i<3;i++)
             {
-                float pace=(wet?36:41)+i*3;
-                float t=dt;
-                float stop=Box+(i==1?Length:0);
-                if (pitWait[i]<0 && bots[i]+pace*t>=stop)
-                {
-                    t-=(stop-bots[i])/pace;
-                    bots[i]=stop;
-                    pitWait[i]=42-i*5;
-                }
-                if (pitWait[i]>0)
-                {
-                    float wait=Mathf.Min(t,pitWait[i]);
-                    t-=wait;
-                    pitWait[i]-=wait;
-                }
-                bots[i]=Mathf.Min(Length*Laps,bots[i]+pace*t);
+                loop.AdvanceBot(i,wet,dt,ref bots[i],ref pitWait[i]);
                 lane[i]=pitWait[i]>0?PitSide:(i-1)*3.4f+Mathf.Sin(.013f*bots[i]+i)*1.2f;
                 if (bots[i]>progress || (bots[i]>=Length*Laps && progress>=Length*Laps)) Position++;
             }
@@ -226,11 +216,9 @@ namespace BoxBoxBox
 
         void Step(float dt,float turn,bool throttle,bool brake,bool handbrake)
         {
-            Elapsed+=dt;
+            loop.Tick(dt);
             impactTime-=dt; messageTime-=dt;
             steering=Mathf.MoveTowards(steering,turn,dt*6);
-            float lapStart=Mathf.Floor(progress/Length)*Length;
-            float z=progress-lapStart;
             bool parking=mode==Mode.Parking;
             if(!wet && CircuitConditions.Wet(weather,progress))
             {
@@ -250,10 +238,9 @@ namespace BoxBoxBox
             if (parking)
             {
                 side=Mathf.Clamp(side,3.65f,7.15f);
-                progress=Mathf.Clamp(progress+speed*dt,pitOrigin+Entry,pitOrigin+Box+33);
-                if ((progress>=pitOrigin+Box+33 && speed>0) || (progress<=pitOrigin+Entry && speed<0)) speed=0;
-                bool aligned=Mathf.Abs(progress-pitOrigin-Box)<=2.6f && Mathf.Abs(side-PitSide)<1.15f;
-                stopped=aligned && Mathf.Abs(speed)<.4f ? stopped+dt : 0;
+                float origin=loop.PitOrigin;
+                progress=Mathf.Clamp(progress+speed*dt,origin+Entry,origin+Box+33);
+                if ((progress>=origin+Box+33 && speed>0) || (progress<=origin+Entry && speed<0)) speed=0;
             }
             else
             {
@@ -271,35 +258,34 @@ namespace BoxBoxBox
                     side=Mathf.Sign(side)*7.38f;
                     drift=-Mathf.Sign(side)*3;
                 }
-                float step=speed*dt;
+                float before=progress, step=speed*dt;
                 progress+=step;
                 float load=Mathf.Abs(Bend(progress))*speed/72;
-                fuel=Mathf.Max(0,fuel-step*(.011f+.002f*load));
+                fuel=Mathf.Max(0,fuel-step*loop.FuelRate(load));
                 heat=Mathf.MoveTowards(heat,throttle?85+speed*.52f:75,dt*(throttle?1.1f:5));
                 for (int i=0;i<4;i++)
                 {
                     float outside=(i%2==0?1:-1)*Bend(progress);
-                    wear[i]=Mathf.Min(100,wear[i]+step*(.012f+load*.014f+Mathf.Max(0,outside)*.006f));
+                    wear[i]=Mathf.Min(100,wear[i]+step*loop.WearScale*(.012f+load*.014f+Mathf.Max(0,outside)*.006f));
                     wearMax=Mathf.Max(wearMax,wear[i]);
                 }
-                if (!serviced && z<Entry && z+step>=Entry)
+                switch(loop.Cross(before,progress,side,speed))
                 {
-                    if (side>=3.65f && speed*3.6f<=100)
-                    {
-                        mode=Mode.Parking; pitOrigin=lapStart; side=Mathf.Min(7.15f,side);
+                    case RaceEvent.Entered:
+                        side=Mathf.Min(7.15f,side);
                         speed=Mathf.Min(speed,17);
                         drift=0;
-                    }
-                    else Notify("PİT KAÇTI    ·    SONRAKİ TURDA TEKRAR DENE");
-                }
-                if (progress>=finishAt)
-                {
-                    if (!serviced)
-                    {
-                        finishAt+=Length;
+                        messageTime=0;
+                        break;
+                    case RaceEvent.Missed:
+                        if(PitDue) Notify("PİT KAÇTI    ·    SONRAKİ TURDA TEKRAR DENE");
+                        break;
+                    case RaceEvent.ExtraLap:
                         Notify("EK TUR    ·    SERVİS ZORUNLU");
-                    }
-                    else { progress=finishAt; mode=Mode.Finish; }
+                        break;
+                    case RaceEvent.Flag:
+                        progress=loop.FinishAt;
+                        break;
                 }
             }
             AdvanceBots(dt);
@@ -318,10 +304,9 @@ namespace BoxBoxBox
                     break;
                 }
             }
-            if (mode==Mode.Parking && stopped>.35f)
+            if (parking && loop.Park(progress,side,speed,dt))
             {
                 pending=WorkOrder();
-                mode=Mode.Service;
                 overlay.SetActive(false);
                 enter?.Invoke(pending.Copy());
             }
@@ -341,16 +326,16 @@ namespace BoxBoxBox
             sectors.text=$"S{1+(int)(LapFraction*3)}    ·    {LapFraction*Length:0} m    /    1600 m";
             var plan=WorkOrder();
             engineer.text=$"MÜHENDİS    /    YAKIT %{FuelPercent}      ÖN  %{WearAt(0)}  %{WearAt(1)}      ARKA  %{WearAt(2)}  %{WearAt(3)}";
-            float distance=Mathf.Repeat(Entry-progress,Length);
+            float distance=RaceLoop.ToEntry(progress);
             float braking=Mathf.Max(0,speed*speed-100*100/12.96f)/
                 (64*CircuitConditions.Grip(wet,progress,side,speed)*(1-.002f*wearMax)*(rear?.88f:1));
             int pool=CircuitConditions.Pool(wet,progress+100);
             string tip=mode==Mode.Parking ? "Kutuda tam dur" :
-                !serviced && distance<braking+speed*.8f && SpeedKph>100 ? "Şimdi frenle" :
+                !serviced && PitDue && distance<braking+speed*.8f && SpeedKph>100 ? "Şimdi frenle" :
                 pool!=0 ? (pool<0?"Solda su var, sağa geç":"Sağda su var, sola geç") :
                 weather==RaceWeather.Changing && !wet ? $"Yağmura {CircuitConditions.RainAt-progress:0} m" :
                 HeatC>109 ? "Motor sıcak, gaz kes" :
-                serviced ? "Finişe devam" :
+                serviced ? "Finişe devam" : !PitDue ? "Önerilen pit 5–6. tur" :
                 Lap>=Laps || front || rear || wearMax>=75 ? "Bu tur pite gir" : "Sağdaki yeşil şeridi izle";
             advice.text=serviced ? tip : tip+"    /    "+(plan.Jobs>0 ? plan.Summary() : "Servis ihtiyacı yok");
         }
@@ -416,7 +401,7 @@ namespace BoxBoxBox
         {
             display.SetVerticesDirty();
             labelTime=.08f;
-            rank.text=$"P{Position} / 4    ·    TUR {Lap}/{Mathf.RoundToInt(finishAt/Length)}";
+            rank.text=$"P{Position} / 4    ·    TUR {Lap}/{Mathf.RoundToInt(loop.FinishAt/Length)}";
             timing.text=$"{(wet?"YAĞMUR":"GÜNEŞ")}    {Mathf.FloorToInt(Elapsed/60):00}:{Elapsed%60:00.0}";
             gauge.text=$"{SpeedKph} km/sa";
             status.text=$"MOTOR {HeatC}°    ·    AŞINMA %{Mathf.FloorToInt(wearMax)}    ·    HASAR  {Damage}";
@@ -430,10 +415,10 @@ namespace BoxBoxBox
                 help.text="Yarış tamamlandı     ·     ENTER ile devam et";
             }
             else if (mode==Mode.Grid)
-                instruction.text=$"{Mathf.CeilToInt(gridTime)}    ·    3 TUR    /    1 ZORUNLU PİT";
+                instruction.text=$"{Mathf.CeilToInt(loop.Countdown)}    ·    {Laps} TUR    /    1 ZORUNLU PİT";
             else if (mode==Mode.Parking)
             {
-                float remain=pitOrigin+Box-progress;
+                float remain=loop.PitOrigin+Box-progress;
                 instruction.text=remain>2.6f?$"KUTUYA {remain:0} m    ·    MERKEZDE DUR"
                     :remain< -2.6f?$"KUTUYU GEÇTİN   ·   S ile {-remain:0} m geri gel"
                     :Mathf.Abs(side-PitSide)>=1.15f ? (side<PitSide?"SAĞA YAKLAŞ":"SOLA YAKLAŞ") : "BOŞLUK    ·    DUR";
@@ -441,14 +426,15 @@ namespace BoxBoxBox
             }
             else
             {
-                float toEntry=Mathf.Repeat(Entry-progress,Length);
+                float toEntry=RaceLoop.ToEntry(progress);
                 if (messageTime>0) instruction.text=message;
                 else if (serviced) instruction.text="SERVİS TAMAM    ·    FİNİŞE DEVAM";
+                else if (!PitDue) instruction.text="PİT PLANI    ·    5–6. TUR";
                 else if (toEntry<315)
                 {
                     bool fast=speed*3.6f>100;
                     if (fast) instruction.color=new Color(1,.68f,.22f);
-                    instruction.text=$"PİT   {toEntry:0} m    ·    SAĞ ŞERİT    ·    {(fast?"FREN  ":"")}100 km/sa ALTINA İN";
+                    instruction.text=$"{(team?.Box==true?"BOX!":"PİT")}   {toEntry:0} m    ·    SAĞ ŞERİT    ·    {(fast?"FREN  ":"")}100 km/sa SINIR";
                 }
                 else if(team?.Box==true) instruction.text=$"MÜHENDİS    /    BOX BOX BOX!    ·    {toEntry:0} m";
                 else instruction.text=$"ZORUNLU PİT   ·   {toEntry:0} m   ·   SAĞ ŞERİT";

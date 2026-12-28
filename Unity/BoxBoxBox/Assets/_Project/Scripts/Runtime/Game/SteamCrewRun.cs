@@ -63,7 +63,7 @@ namespace BoxBoxBox
                         pilot.ResumeAfterService(crewSeconds);
                     }
                 }
-                if(Now>=nextTelemetry) SendTelemetry();
+                if(Now>=nextTelemetry || run.State.Stage!=pilot.Stage) SendTelemetry();
             }
             else
             {
@@ -80,15 +80,16 @@ namespace BoxBoxBox
             var s=PitStopSession.I;
             int done=crewService && s.car.Plan!=null ? s.car.Plan.Completed(s.car) : crewService?0:crewJobs;
             var state=pilot.Telemetry(crewJobs,done,crewService?s.PitTime:crewSeconds);
+            bool transition=run.State.Sequence==0 || run.State.Stage!=state.Stage;
             var bytes=run.Publish(state);
-            for(int i=1;i<4;i++) SendCrew(Crew.Member(i),CrewLink.Telemetry,bytes,false);
+            for(int i=1;i<4;i++) SendCrew(Crew.Member(i),CrewLink.Telemetry,bytes,transition);
             nextTelemetry=Now+.1f;
         }
 
         void SendSeatInput()
         {
             bool engineer=run.Slot==1;
-            bool driving=run.Fresh(Now) && run.State.Stage==CrewStage.Driving && !run.State.Serviced;
+            bool driving=run.Fresh(Now) && run.State.CanCall;
             if(!driving) requested=false;
             bool call=engineer && driving && !covered && Application.isFocused &&
                 Keyboard.current?.bKey.wasPressedThisFrame==true;

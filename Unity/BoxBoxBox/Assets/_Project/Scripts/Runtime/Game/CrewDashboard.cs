@@ -5,7 +5,8 @@ namespace BoxBoxBox
     // Read-only crew monitor. Calls, race timing and controls belong to the host/transport.
     internal sealed class CrewDashboard
     {
-        const float LapLength = 1600f, Entry = 1360f;
+        const float LapLength=RaceLoop.Length, Entry=RaceLoop.Entry;
+        const int Laps=RaceLoop.TeamLaps;
         static readonly Color Ink = new(.034f,.062f,.115f);
         static readonly Color Panel = new(.066f,.108f,.18f);
         static readonly Color Line = new(.16f,.23f,.33f);
@@ -98,7 +99,7 @@ namespace BoxBoxBox
                 Text(x,124,width,46,value,29,tone,italic:true);
             }
             Stat(70,160,"SIRA",$"P{s.Position} / 4",White);
-            Stat(242,173,s.Lap>3?"EK TUR":"TUR",s.Lap>3?$"{s.Lap}":$"{s.Lap} / 3",White);
+            Stat(242,173,s.Lap>Laps?"EK TUR":"TUR",s.Lap>Laps?$"{s.Lap}":$"{s.Lap} / {Laps}",White);
             Stat(425,194,"YARIŞ SÜRESİ",Clock(s.Elapsed),White);
             Stat(631,155,"HIZ   /   km/sa",s.Speed.ToString(),White);
             Stat(800,150,"ZEMİN",s.Wet?"ISLAK":"KURU",s.Wet?Blue:White);
@@ -127,9 +128,9 @@ namespace BoxBoxBox
                 Text(624,y,141,32,finished?"FİNİŞ":$"T{lap}   {Mathf.FloorToInt(offset)} m",17,tint,true);
             }
             Lane(246,"PİLOT",s.Progress,Orange,s.Stage==CrewStage.Finish);
-            Lane(286,"BOT A",s.BotA,Pale,s.BotA>=3*LapLength);
-            Lane(326,"BOT B",s.BotB,Pale,s.BotB>=3*LapLength);
-            Lane(366,"BOT C",s.BotC,Pale,s.BotC>=3*LapLength);
+            Lane(286,"BOT A",s.BotA,Pale,s.BotA>=Laps*LapLength);
+            Lane(326,"BOT B",s.BotB,Pale,s.BotB>=Laps*LapLength);
+            Lane(366,"BOT C",s.BotC,Pale,s.BotC>=Laps*LapLength);
         }
 
         void Vehicle(CrewRaceState s)
@@ -175,9 +176,9 @@ namespace BoxBoxBox
             }
             bool parking=s.Stage==CrewStage.Parking;
             bool finished=s.Stage==CrewStage.Finish;
-            bool canCall=engineer && s.Stage==CrewStage.Driving && !s.Serviced && !s.Paused;
+            bool canCall=engineer && s.CanCall;
             float offset=Mathf.Repeat(s.Progress,LapLength);
-            int remaining=Mathf.CeilToInt(Entry-offset+(offset>=Entry?LapLength:0));
+            int remaining=Mathf.CeilToInt(RaceLoop.ToEntry(s.Progress));
             string title=finished?"YARIŞ BİTTİ":s.Serviced?"SERVİS TAMAM":parking?"PİT YOLU":
                 s.Box?"PİT ÇAĞRISI AKTİF":"ZORUNLU PİT";
             string detail=finished?$"Finiş sırası   P{s.Position}":s.Serviced?"Pilot finişe gidiyor.":parking?
@@ -194,20 +195,30 @@ namespace BoxBoxBox
         {
             string text;
             if(s.Paused) text="Yarış duraklatıldı. Ev sahibinin devam etmesini bekle.";
-            else if(s.Stage==CrewStage.Finish) text="Yarış tamamlandı. Ev sahibinin lobiye dönmesini bekle.";
+            else if(s.Stage==CrewStage.Finish) text=$"Servis {Clock(s.PitTime)}    ·    Servis dışı {Clock(s.Elapsed-s.PitTime)}    ·    Pilotun lobiye dönmesini bekle.";
             else if(s.Stage==CrewStage.Service) text=slot==0
                 ?"Ekip aracı hazırlıyor. Servis bitince kokpite döneceksin."
                 :"İş sayısını takip et. Çıkış için krikolar inmeli ve araç önü boşalmalı.";
             else if(s.Serviced) text="Zorunlu servis tamamlandı. Kalan turlarda pilotun sırasını takip et.";
             else if(slot==1) text=s.Stage==CrewStage.Parking
                 ?"Pilot kutuda durduğunda mekanikerler servise geçecek."
-                :"Pilota sağ şeridi ve 100 km/sa giriş sınırını hatırlat. Pite kendisi girecek.";
+                :s.Speed>0 && s.Stage==CrewStage.Driving
+                    ?$"Sabit hızla girişe {RaceLoop.ToEntry(s.Progress)*3.6f/s.Speed:0.0} sn    ·    Sağ şerit, en fazla 100 km/sa    ·    {PitAdvice(s)}"
+                    :"Pilota sağ şeridi ve 100 km/sa giriş sınırını hatırlat. Pite kendisi girecek.";
             else if(slot==2) text="Pilot durunca garaja geçeceksin. Krikoyu E ile tut, hizala ve sol tuşu basılı tutarak kaldır.";
             else text="Pilot durunca garaja geçeceksin. E ile ekipman al. Bijon ve yakıt için sol tuşu basılı tut.";
             Fill(48,578,1184,108,Panel);
             Fill(48,578,5,108,Orange);
             Text(70,590,1140,32,slot==0?"PİT EKİBİ":slot==1?"MÜHENDİS NOTU":"MEKANİKER NOTU",16,Orange);
             Text(70,623,1140,46,text,21,White);
+        }
+
+        static string PitAdvice(CrewRaceState s)
+        {
+            if(s.Front || s.Rear) return "Kanat hasarı var";
+            if(Mathf.Max(Mathf.Max(s.LF,s.RF),Mathf.Max(s.LR,s.RR))>=ServicePlan.WearLimit) return "Lastik değişimi gerekli";
+            if(s.Fuel<=20 || s.Lap>=Laps) return "Bu tur pite çağır";
+            return s.Lap>6?"Bu tur pite çağır":"Önerilen pit 5–6. tur";
         }
     }
 }

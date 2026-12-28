@@ -80,7 +80,7 @@ namespace BoxBoxBox
             seen[action.Slot]=now;
             heard[action.Slot]=true;
             interrupted[action.Slot]=false;
-            if(action.Slot==1 && State.Stage==CrewStage.Driving && !State.Serviced && !State.Paused)
+            if(action.Slot==1 && State.CanCall)
                 Box=action.Box;
             return true;
         }
@@ -95,7 +95,7 @@ namespace BoxBoxBox
         internal byte[] Publish(CrewRaceState state)
         {
             if(!Current || Slot!=0) return null;
-            if(state.Stage!=CrewStage.Driving || state.Serviced) Box=false;
+            if(!state.CanCall) Box=false;
             state.Epoch=Epoch; state.Sequence=State.Sequence+1; state.Box=Box;
             var data=state.Encode();
             State=state;

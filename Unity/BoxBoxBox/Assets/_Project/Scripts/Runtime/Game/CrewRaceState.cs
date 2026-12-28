@@ -10,7 +10,7 @@ namespace BoxBoxBox
     {
         const uint Magic = 0x01524242; // BBR, version 1, little endian
         internal const int Bytes = 55;
-        const float LapLength = 1600f;
+        const float LapLength = CircuitConditions.LapLength;
         const int MaxLaps = 4096;
 
         internal ulong Epoch;
@@ -19,6 +19,7 @@ namespace BoxBoxBox
         internal int Lap, Position, Fuel, Heat, Speed, LF, RF, LR, RR, Jobs, Done;
         internal float Progress, Elapsed, PitTime, BotA, BotB, BotC;
         internal bool Front, Rear, Wet, Box, Serviced, Paused;
+        internal bool CanCall => Stage==CrewStage.Driving && !Serviced && !Paused;
 
         static bool Percent(int value) => value >= 0 && value <= 100;
         static bool Distance(float value) => value >= 0 && value <= MaxLaps * LapLength;

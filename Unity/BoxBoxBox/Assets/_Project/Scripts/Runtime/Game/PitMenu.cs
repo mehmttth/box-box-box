@@ -344,7 +344,7 @@ namespace BoxBoxBox
         {
             var crew=net.Crew;
             if(crew==null) return;
-            Label(new Rect(520,160,660,36),"PİLOT EV SAHİBİ    /    KOLTUKLAR KATILIM SIRASINA GÖRE",17,Orange);
+            Label(new Rect(520,160,660,36),$"PİLOT EV SAHİBİ    /    {RaceLoop.TeamLaps} TUR    /    1 ZORUNLU PİT    /    HEDEF 5–8 DK",17,Orange);
             for(int i=0;i<4;i++)
             {
                 int y=207+i*68;

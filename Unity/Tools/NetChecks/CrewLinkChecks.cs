@@ -52,6 +52,11 @@ namespace BoxBoxBox
             Check(!engineer.Receive(ids[0],status,float.NaN) && engineer.Receive(ids[0],status,4) && engineer.Fresh(4),
                 "valid host telemetry reconnects guest");
             Check(link[2].Receive(ids[0],status,4) && link[2].State.Box,"mechanic sees call");
+            race.Stage=CrewStage.Parking;
+            frame=host.Publish(race);
+            Check(!host.Box && engineer.Receive(ids[0],frame,4) && !engineer.State.CanCall,"parking closes engineer call");
+            Check(host.Route(ids[1],engineer.GuestCommand(true,null,default),4,out _) && !host.Box,
+                "old call during parking cannot rearm");
             race.Stage=CrewStage.Service; race.Jobs=1;
             frame=host.Publish(race);
             Check(!host.Box && link[2].Receive(ids[0],frame,5) && link[3].Receive(ids[0],frame,5),"service transfer");
@@ -78,10 +83,13 @@ namespace BoxBoxBox
             Check(!link[2].GarageExpired(100),"no camera required after service");
             Check(host.Route(ids[3],link[3].GuestCommand(false,controls,default),6,out var late)
                 && !new PitInputStream(null,ids[3]).Stage(host,late,false),"late E after service ignored");
-            race.Stage=CrewStage.Finish; race.Lap=3; race.Progress=4800;
+            Check(!host.State.CanCall && host.Route(ids[1],engineer.GuestCommand(true,null,default),6,out _) &&
+                !host.Box,"already serviced");
+            race.Stage=CrewStage.Finish; race.Lap=RaceLoop.TeamLaps; race.Progress=RaceLoop.TeamLaps*RaceLoop.Length;
             frame=host.Publish(race);
             Check(engineer.Receive(ids[0],frame,6) && engineer.State.Stage==CrewStage.Finish,"engineer sees finish");
-            Check(!host.Expired(23) && host.Expired(24) && !link[3].Fresh(7),"per-peer timeouts");
+            // Last valid heartbeat is at t=6 even though its late box request was ignored.
+            Check(!host.Expired(26) && host.Expired(26.1f) && !link[3].Fresh(7),"per-peer timeouts");
             seats[0].ResetRun();
             Check(!host.Current && !host.Route(ids[1],call,25,out _),"host reset");
             for(int i=1;i<4;i++) Check(Join(i) && !link[i].Current && !link[i].Receive(ids[0],frame,25),"guest reset");
