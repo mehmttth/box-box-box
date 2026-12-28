@@ -29,19 +29,20 @@ namespace BoxBoxBox
         public bool Hosting => hosting;
         public bool InRoom => lobby.IsValid();
         public bool HasPeer => peer.IsValid();
-        public bool Playing { get; private set; }
+        readonly DuoLobby duo=new();
+        public bool Playing => duo.Playing;
         public bool Waiting => InRoom && !Playing;
-        public bool GuestReady { get; private set; }
-        public bool CanStart => Waiting && hosting && HasPeer && GuestReady;
+        public bool GuestReady => duo.Ready;
+        public bool CanStart => InRoom && HasPeer && duo.CanStart;
         public string HostName => hosting ? selfName : peerName;
         public string GuestName => hosting ? peerName : selfName;
         internal bool SoloRace { get; set; }
         const string SeatKey = "seat", RunKey = "run";
         const string VersionHint = "Sürüm farklı • İki PC'de aynı tam oyun paketini açın";
-        string selfName, peerName, seat;
+        string selfName, peerName;
         bool differentBuild;
         /// <summary>Packets from the other mechanic are arriving, not just the lobby seat.</summary>
-        public bool Linked => peer.IsValid() && alive && Now-lastPacket<3;
+        public bool Linked => peer.IsValid() && alive && Now-duo.LastPacket<3;
         public bool Busy => creating || pending.IsValid() || waiting.Count != 0;
         public string Status => status ?? "";
         float deadline;
@@ -61,7 +62,7 @@ namespace BoxBoxBox
         CSteamID lobby, peer, pending;
         SteamNetworkingIdentity remote;
         bool ready, hosting, creating, covered, rigActive, gotImage, background, alive;
-        float nextDraw, nextInput, lastPacket, nextRoster;
+        float nextDraw, nextInput;
         int sequence, received, previous;
         RenderTexture target;
         Texture2D frame;
@@ -333,23 +334,13 @@ namespace BoxBoxBox
 
         // Each join gets a new guest nonce. Old readiness and start messages cannot
         // start a later connection to the same friend in the same Steam lobby.
-        internal static bool ReadSeat(string value,out string id,out bool isReady)
-        {
-            id=null; isReady=false;
-            if (value==null || value.Length!=33 || (value[32]!='0' && value[32]!='1')) return false;
-            string key=value.Substring(0,32);
-            if(!Guid.TryParseExact(key,"N",out _)) return false;
-            id=key;
-            isReady=value[32]=='1';
-            return true;
-        }
+        internal static bool ReadSeat(string value,out string id,out bool isReady) =>
+            DuoLobby.ReadSeat(value,out id,out isReady);
 
         public void ToggleReady()
         {
-            if(!Guest || !Waiting || !HasPeer || seat==null) return;
-            GuestReady=!GuestReady;
-            if(!GuestReady) seat=Guid.NewGuid().ToString("N");
-            SteamMatchmaking.SetLobbyMemberData(lobby,SeatKey,seat+(GuestReady?"1":"0"));
+            if(Guest && HasPeer && duo.Toggle())
+                SteamMatchmaking.SetLobbyMemberData(lobby,SeatKey,duo.MemberData);
         }
 
         void SyncSeat()
@@ -357,16 +348,9 @@ namespace BoxBoxBox
             if(hosting)
             {
                 string data=SteamMatchmaking.GetLobbyMemberData(lobby,peer,SeatKey);
-                if(!ReadSeat(data,out var id,out bool isReady)) { GuestReady=false; return; }
-                if(Playing && seat!=id)
-                {
-                    ChangePeer(CSteamID.Nil);
-                    return;
-                }
-                seat=id;
-                GuestReady=isReady;
+                if(!duo.ObserveMember(data)) ChangePeer(CSteamID.Nil);
             }
-            else if(!Playing && GuestReady && seat!=null && SteamMatchmaking.GetLobbyData(lobby,RunKey)==seat)
+            else if(!Playing && duo.ObserveRun(SteamMatchmaking.GetLobbyData(lobby,RunKey),Now))
                 BeginMatch();
         }
 
@@ -374,16 +358,14 @@ namespace BoxBoxBox
         {
             if(!CanStart) return;
             RefreshPeer();
-            if(!CanStart || seat==null) return;
-            if(!SteamMatchmaking.SetLobbyData(lobby,RunKey,seat))
+            if(!CanStart) return;
+            if(!duo.Start(Now,ticket=>SteamMatchmaking.SetLobbyData(lobby,RunKey,ticket)))
             { Tell("Başlatılamadı • Tekrar dene"); return; }
             BeginMatch();
         }
 
         void BeginMatch()
         {
-            Playing=true;
-            lastPacket=Now;
             PitStopSession.I.ViewingGuestStream=Guest;
             Tell("Servis başlıyor • Bağlantı kuruluyor");
         }
@@ -396,17 +378,16 @@ namespace BoxBoxBox
             if (hosting) SteamMatchmaking.SetLobbyData(lobby,"open",peer.IsValid()?"0":"1");
             Tell(peer.IsValid()?"Arkadaşın odada":"Oda açık • Arkadaş bekleniyor");
             if(!peer.IsValid()) return;
+            duo.Join(hosting);
             if (ready)
             {
                 remote.SetSteamID(peer);
                 peerName=CleanName(SteamFriends.GetFriendPersonaName(peer));
                 if(Guest)
                 {
-                    seat=Guid.NewGuid().ToString("N");
-                    SteamMatchmaking.SetLobbyMemberData(lobby,SeatKey,seat+"0");
+                    SteamMatchmaking.SetLobbyMemberData(lobby,SeatKey,duo.MemberData);
                 }
             }
-            lastPacket=Now;
             sequence=received=previous=0;
             nextDraw=nextInput=0;
             turn=Vector2.zero;
@@ -436,12 +417,12 @@ namespace BoxBoxBox
             if(k!=null && k.f8Key.wasPressedThisFrame && !covered && (InRoom || Busy))
             { Leave(); Tell("Tek oyuncu"); return; }
             if(!lobby.IsValid()) return;
-            if(Now>=nextRoster) { nextRoster=Now+.4f; RefreshPeer(); }
+            if(duo.PollDue(Now)) RefreshPeer();
             if(!peer.IsValid() || !Playing) return;
-            if(Guest) GuestInput();
+            if(duo.SendInput) GuestInput();
             Receive();
 
-            if(Now-lastPacket<=20) return;
+            if(!duo.TimedOut(Now)) return;
             // A dead transport may still own a lobby seat. Do not silently reuse its start.
             Leave();
             Tell("Pit bağlantısı kesildi • Yeni oda aç veya tekrar katıl");
@@ -492,7 +473,7 @@ namespace BoxBoxBox
 
         void Alive()
         {
-            lastPacket=Now;
+            duo.Packet(Now);
             if(alive) return;
             alive=true;
             Tell("İki oyuncu bağlı");
@@ -566,7 +547,7 @@ namespace BoxBoxBox
 
         internal bool Decode(int seq, byte[] image)
         {
-            if(!peer.IsValid() || seq<=received || !CoopView.ValidFrame(image)) return false;
+            if((ready && !duo.SendInput) || !peer.IsValid() || seq<=received || !CoopView.ValidFrame(image)) return false;
             // Enter refreshes the roster, which tears down the previous peer.
             // Only allocate a decoder for a valid image of the current peer.
             if(!frame) frame=new Texture2D(2,2,TextureFormat.RGB24,false);
@@ -579,7 +560,7 @@ namespace BoxBoxBox
 
         internal void ApplyInput(byte[] b)
         {
-            if (b == null || b.Length != 18) return;
+            if ((ready && !duo.SendFrames) || b == null || b.Length != 18) return;
             Vector2 move=new(BitConverter.ToSingle(b,2),BitConverter.ToSingle(b,6));
             Vector2 look=new(BitConverter.ToSingle(b,10),BitConverter.ToSingle(b,14));
             if(!(move.sqrMagnitude<=1.01f && look.sqrMagnitude<=360f*360f)) return;
@@ -598,7 +579,7 @@ namespace BoxBoxBox
 
         void LateUpdate()
         {
-            if(!rigActive || Now<nextDraw || Now-lastPacket>2f) return;
+            if(!duo.SendFrames || !rigActive || Now<nextDraw || Now-duo.LastPacket>2f) return;
             nextDraw=Now+1f/20;
             if(sequence==0) { sequence++; return; }
             var jpg=CoopView.Capture(target,frame);
@@ -651,8 +632,8 @@ namespace BoxBoxBox
         internal void EndPeer()
         {
             if(hosting && InRoom && Playing) SteamMatchmaking.SetLobbyData(lobby,RunKey,"-");
-            seat=peerName=null;
-            GuestReady=Playing=false;
+            peerName=null;
+            duo.Leave();
             Voice?.Reset();
             alive=false;
             if (ready && peer.IsValid()) SteamNetworkingMessages.CloseSessionWithUser(ref remote);
