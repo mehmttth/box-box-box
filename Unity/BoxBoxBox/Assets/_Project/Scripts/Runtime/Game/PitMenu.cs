@@ -10,6 +10,7 @@ namespace BoxBoxBox
         PitStopSession session;
         SteamPit net;
         PilotRace race;
+        readonly PitSeason season=new();
         int serviceJobs;
         float pitSeconds;
         Canvas hud;
@@ -33,6 +34,7 @@ namespace BoxBoxBox
             race=gameObject.AddComponent<PilotRace>();
             var ui=FindAnyObjectByType<PitHUD>();
             font=ui.fontBlack;
+            season.Font=font;
             hud=ui.GetComponentInChildren<Canvas>();
             shade=new Texture2D(128,1);
             for(int i=0;i<128;i++) shade.SetPixel(i,0,new Color(.025f,.055f,.11f,Mathf.Lerp(.99f,.03f,Mathf.SmoothStep(0,1,(i-25)/65f))));
@@ -91,6 +93,8 @@ namespace BoxBoxBox
 
         void EndRace(bool finished)
         {
+            if(finished) season.Finish(pitSeconds);
+            else season.Cancel();
             race.Cancel();
             net.SoloRace=false;
             // Do not let Continue re-enter a completed or abandoned race service.
@@ -214,13 +218,9 @@ namespace BoxBoxBox
             if(tab==4) { Equipment(); return; }
             if(tab==5)
             {
-                Label(new Rect(516,112,650,54),"TEK KİŞİLİK YARIŞ",32,Color.white,true);
-                Label(new Rect(516,182,650,42),"3 TUR    /    3 RAKİP    /    1 ZORUNLU PİT",22,Orange);
-                Label(new Rect(516,256,660,40),"W gaz, S fren, A ve D yön. Tab ile mühendise bak.",19,Pale);
-                Label(new Rect(516,308,660,40),"Sağdaki yeşil şeride 100 km/sa veya altında gir.",19,Pale);
-                Label(new Rect(516,360,660,40),"Kutuda boşlukla dur. Gerekirse S ile geri gel.",19,Pale);
-                Label(new Rect(516,412,660,40),"Servisi garajda tamamlayınca kokpite dönersin.",19,Pale);
-                if(free && Button(518,535,650,"YARIŞI BAŞLAT",true)) BeginRace(false,Orange);
+                if(free && season.Draw(new Rect(492,100,706,514)))
+                    BeginRace(season.Rain,season.TeamColor);
+                Label(new Rect(492,637,720,42),"Sağ şeride en fazla 100 km/sa ile gir. Kutuda boşlukla dur ve garajda servisi yap.",16,Pale);
                 return;
             }
             Label(new Rect(515,110,650,52),tab==1?"MULTIPLAYER":"AYARLAR",36,Color.white,true);
