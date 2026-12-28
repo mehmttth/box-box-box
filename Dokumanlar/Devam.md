@@ -60,6 +60,19 @@ Kaynak denetimi yapıldı. Gerçek oyun hissi, görsel ve işitsel geri bildirim
 - [ ] Yağda hızlı adım, yavaş geçiş, kendi kendine kalkma, arkadaşın kaldırması ve köpükle temizlemeyi dene. Basınçlı havanın hafif parçaya etkisini duvar arkasından karşılaştır. Duvara yaslanınca kamera darbesi sürekli tekrarlanmamalı.
 - [ ] Gecikmeli E sırasında kurtarma hedefi normale dönsün. Yanlış itme veya farklı aleti alma olmamalı. İki kişi aynı lastiğe uzanınca tek sahip kalmalı. Kanatla ayrılma, dolu dönüş alanını boşaltma, tekrar katılma ve ikinci pitte aletlerin kullanılabilirliğini doğrula. Deneysel yerel görünümde köpük, yağ ve basınçlı aletlerin tam görsel çoğaltımı açık.
 
+<a id="faz-4"></a>
+## Faz 4 · Garaj ve servis çıkışı
+
+`dec86d1` ile planlı serviste HUD, giriş tabelası ve garaj monitörü aracın çıkış kararını birlikte izler. İş sayısı dolduğunda kriko indirme veya çekme gerekiyorsa sayaç **BEKLE** gösterir. Yol kapalıyken **ÇIKIŞI AÇ** görünür, monitör engeli belirtir. Yol açılınca **HAZIR**, araç hareket edince **ARAÇ ÇIKIYOR**, sonuç aşamasında **PİT BOŞ** görünür. Tabela durum veya engel değişimini bir sonraki 0,2 sn yenilemesini beklemeden işler. Araç fiziği, görev sayımı, klasik iki pit ve ağ protokolü değiştirilmedi.
+
+Kaynak ve mevcut `GarageChecks.cs` senaryoları incelendi. Aşınma eşiği %75 ve üstü, yakıt eşiği %60 altı. Menü taslağı kopyalanıyor. Karışık sırada önceki iş listesi tekrarlanmıyor. Sıcaklık ve basınç lastiğe bağlı. Yeni planlı araçta raf, iki mekanikerin elleri, aletler, teşhis, ortak hava ve sigorta yeniden hazırlanıyor. Hurda istasyonu, ekipman park göstergeleri ve sonuç toplamları kaynakta mevcut. Gerçek sahne ve cihazlar bu turda çalıştırılmadı. 20 yeni kontrol, verilen araç durumundan üretim kodunun seçtiği tabela ve sayaç metnini sınar. Çarpışmaları veya ekrandaki yerleşimi ölçmez.
+
+### Manuel kabul · açık
+
+- [ ] Tek araçta teşhis, ısıtıcı ve manometreyi aç. İki rafı ısıt, 1,7 ve 2,3 barı 2,0’a getir. Kullanılmış lastiği ve hasarlı kanadı ayır. Tabanca, yakıt ve kriko park işaretlerini kontrol et.
+- [ ] Üç araçta ve sonsuz seride en az bir geçiş dene. Her geçişte görevler, iki eldeki eşyalar, raf ve arıza durumu yenilenmeli. Seri süresi ile iş toplamları korunmalı. R ile sıfırdan başlamalı.
+- [ ] İki mekanikerli garaj sınamasında iki tabancayı kullan. Sigortayı açıp kesilen işe dön. Son bijondan sonra bir krikoyu bağlı tut. Ardından krikoyu ve oyuncuyu sırayla yolda bırakıp çek. Göstergeler erken hazır olmamalı. Çıkış başlayınca hâlâ yolu açma talimatı kalmamalı. Özel antrenman ayarları standart Steam odasına bağlanmış sayılmıyor.
+
 ## Dört kişilik takım yarışı (deneysel)
 
 [SteamCrewRun](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/SteamCrewRun.cs) odayı yarışa bağlar. Ev sahibi pilottur, katılım sırasına göre mühendis ve iki mekaniker gelir. Dört kopya da aynı paketten `-bbb-crew4` ile açılır. Argümansız açılış eski iki kişilik modu kullanır.
@@ -127,7 +140,7 @@ Sessiz canlı test için dört ayrı PC, dört Steam hesabı ve aynı yeni tam p
 | 6 · Yarış | 3B yol ve yedek perspektif çizimi, üç bot, solo üç tur, takım on tur, manuel park, tek servis, ayrı mühendis koltuğu | Dört kişilik gerçek yarış, süre, sürüş hissi, ekran oranları ve pit geçişi doğrulanmalı. 3B pist ve pilot değişiminin canlı testi açık |
 | 7 · İlerleme · `1c1e178`, `2a122cd` | Kuru, yağmurlu veya değişken hava, su birikintileri, tutuş ve hız farkı, puan, beş kokpit rengi, son ve en iyi pit süresi | Kayıt ve denge kontrolü. Kıyafet, ekipman geliştirme, yerleşim, farklı pistler ve takım ekonomisi açık |
 
-Faz 3 denetiminde 77 çalışma zamanı kaynağı Roslyn ile Editör ve Windows Player tanımlarında ayrı ayrı derlendi. Unity, Play Mode, EXE, Steam, ses ve mikrofon açılmadı. Önceki `BOX-BOX-BOX-Online-Test-82ee4ef.zip` korundu. Eski derleme günlüğü sıfır hata gösteriyor. ZIP son bağlantı, takım sesi, yarış, devir, 3B pist, el teması, pit güvenliği ve ekip yardımı değişikliklerini içermiyor. Yeni paket üretilmedi.
+Faz 4 denetiminde 77 çalışma zamanı kaynağı Roslyn ile Editör ve Windows Player tanımlarında ayrı ayrı derlendi. Unity, Play Mode, EXE, Steam, ses ve mikrofon açılmadı. Önceki `BOX-BOX-BOX-Online-Test-82ee4ef.zip` korundu. Eski derleme günlüğü sıfır hata gösteriyor. ZIP son bağlantı, takım sesi, yarış, devir, 3B pist, el teması, pit güvenliği, ekip yardımı ve garaj göstergesi değişikliklerini içermiyor. Yeni paket üretilmedi.
 
 Önceki `1dcd679` raporunda 70/70 çevrimdışı co-op, 49/49 sentetik ses, 152/152 garaj ve 183/183 ek ön teker kontrolü var. Bunlar eski sürüme ait. Eski genel bot senaryosunda ayrıca 90 geçen, 40 başarısız ve 2 atlanan kontrol bildirildi. `2a08d87` görünmez iç bariyer değişikliği de iki oyuncu ile doğrulanmalı.
 
@@ -158,6 +171,7 @@ Repo kökünde yeni bir PowerShell 7 oturumunda [Run.ps1](../Unity/Tools/NetChec
 | Durum paketi | 26 | Gönderen, oturum kimliği, sıra, bütünlük, geçersiz koordinatlar, hatalı kayıtta eski durumun korunması ve tam yenileme |
 | Yetki ve komut | 53 | Dört sanal katılımcı, rol ve koltuk kuralları, kişi başına sıra, eşzamanlı istek, tekrar, yeni araç, standart biçimden geçiş ve E tuşunun sonraki karede bir kez tüketilmesi, yardım ve alet komutlarının sürümü |
 | Lastik fırlatma | 12 | Tek ve çift istif, yerleştirme, fırlatma sonrası bekleme, tepe noktası, zemin ve sekme |
+| Garaj göstergeleri | 20 | Teşhis, eksik işler, iki kriko, bijon işlemi, çıkış engelleri, yolun tekrar kapanması ve yeni araç |
 | Yerel görüntü | 67 | Her zorunlu kaydın sırayla eksilmesi, iki oyuncu kimliği, görüş açısı, ikinci tabanca ve görüntü zaman aşımı |
 | Dört koltuk | 24 | Pilot, mühendis ve iki mekanikerin yetkileri, mesaj türleri, tekrar, kopma, ayrılma ve yeni oturum |
 | Pist | 9 | Eski kayıtlar, hava geçişi, puanlar, su birikintisi, hız ve şerit etkisi, tur ölçeği |
@@ -169,7 +183,7 @@ Repo kökünde yeni bir PowerShell 7 oturumunda [Run.ps1](../Unity/Tools/NetChec
 | Pist geometrisi | 24 | Kesit uzunluğu, yön, şerit, tur geçişi, rakipler, kutu ve giriş boyası, su, yüzey sınırları, kamera geçişi ve yedek çizim kararı |
 | Pilot değişimi | 116 | Üretim paketleri, onay, iki mekaniker, rol, kamera, telsiz yetkileri, girdi, kopma, normal mod |
 
-`82ee4ef` tabanında 287, `fcadf8b` sürümünde 363 kontrol geçti. `d667a22` sürümündeki 17 tasarım kontrolünün yerini üretim koduna bağlı 116 kontrol aldı. `27a4d93` sürümündeki 531 kontrole 24 pist kontrolü eklendi. `8e201a1` tabanındaki 555 kontrole 27 el teması kontrolü eklendi. `f0bf799` sonrasında 47 pit servisi kontrolü eklendi. `2e03767` tabanındaki 629 kontrole 21 yetki ve 12 lastik kontrolü eklendi. **662/662** sentetik kontrol geçti. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantıları, yakıt ve kanat FBX başlıkları ve ekip arkadaşı prefabı için geçti. `CheckHands.ps1` her iki elde 22 eklem, 6 poz klibi, boş tutuş işaretçisi, 16 bilek ve 1 ön kol parçasını kayıtlı verilerde doğruladı. Gerçek Steam teslimatı ve ekrandaki görüntü açık.
+`82ee4ef` tabanında 287, `fcadf8b` sürümünde 363 kontrol geçti. `d667a22` sürümündeki 17 tasarım kontrolünün yerini üretim koduna bağlı 116 kontrol aldı. `27a4d93` sürümündeki 531 kontrole 24 pist kontrolü eklendi. `8e201a1` tabanındaki 555 kontrole 27 el teması kontrolü eklendi. `f0bf799` sonrasında 47 pit servisi kontrolü eklendi. `2e03767` tabanındaki 629 kontrole 21 yetki ve 12 lastik kontrolü eklendi. `0332968` sonrasında 20 garaj göstergesi kontrolü eklendi. **682/682** sentetik kontrol geçti. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantıları, yakıt ve kanat FBX başlıkları ve ekip arkadaşı prefabı için geçti. `CheckHands.ps1` her iki elde 22 eklem, 6 poz klibi, boş tutuş işaretçisi, 16 bilek ve 1 ön kol parçasını kayıtlı verilerde doğruladı. Gerçek Steam teslimatı ve ekrandaki görüntü açık.
 
 ## İki kişilik deneysel durum aktarımı
 
