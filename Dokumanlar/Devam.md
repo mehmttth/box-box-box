@@ -33,16 +33,24 @@ Sessiz canlı test için dört ayrı PC, dört Steam hesabı ve aynı yeni tam p
 - Serviste pit sayacı ilerledikçe yarış süresi ve botlar güncellenir. Çıkışta yalnız kalan süre eklenir. Finişte gösterilen servis dışı süre, mekanikerlerin gerçekten boşta kaldığı süreyi ölçmez. Hazırlık, bekleme ve çalışma süreleri ayrıca gözlenmeli.
 - Sabit ortalama hız ve servis süresiyle yapılan üç sentetik hesap 58 m/sn + 30 sn için 310,9 sn, 50 m/sn + 55 sn için 379,8 sn, 40 m/sn + 70 sn için 474,5 sn verdi. Hesapta pit yolunda 70 metre, kutuda duruş ve 5. tur servisi var. Start sayımı, insan sürüşü, çarpışmalar ve ağ gecikmesi ölçülmedi. **5–8 dakika hedefi gerçek sürüşte doğrulanmadı.**
 
-### Pilot değişimi · yalnız çevrimdışı tasarım · `32ed91d`
+### Pilot değişimi · deneysel Steam yolu · `05d903d`, `cd82545`
 
-[DriverHandoffChecks](../Unity/Tools/NetChecks/DriverHandoffChecks.cs) Unity Assets dışında tutuluyor. Rakip istekler, vazgeçme, yanlış kişi, geçersiz yarış, bağlantı sorunu, kaçırılan giriş ve tek seferlik değişimi sınar. **Oyunda pilot değişimi henüz yok.** Mühendis onayı gerekmez.
+[DriverTransfer](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/DriverTransfer.cs) ve [SteamCrewRun](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/SteamCrewRun.cs) üretim koduna bağlıdır. **Canlı dört PC testi yapılmadı.** Bu kodu içeren Windows paketi henüz yok.
 
-1. Mekaniker sıradaki pit için gönüllü olur. Sürücü aynı yarış, aday ve istek numarasını onaylar. Parka girişten önce iki taraf da iptal edebilir. Araç girişi kaçırınca anlaşma sona erer.
-2. Sonraki uygulamada Steam sahibi ve fizik otoritesi koltuk 0’da kalmalı. `CrewLink.Pilot` ve taşıma kimliğinden ayrı sürücü rolü tutulmalı. Yalnız ev sahibi gerçek park geçişinde, güncel bağlantılar ve iki tarafın onayıyla yeni rol dağılımını tek işlemde yayımlamalı. İstemciler sürüm numarasını doğrulamalı. Gecikmiş eski komutlar reddedilmeli.
-3. Devirden önce uzaktaki sürücüye kokpit için yanal konum, hız, viraj ve rakip bilgisi sağlanmalı. Eski sürücü ayrılan mekanikerin garaj kontrolünü ve kamerasını almalı. `PitCrewRoom`, `PitStateFeed`, telsiz, rol ekranı ve girdi kuyrukları aynı değişimi görmeli. Yeni sürücü onayı olmadan araç hareket etmemeli. Tamamlanamayan devirde araç durmalı ve ekip güvenli biçimde lobiye dönmeli.
-4. İki farklı mekanikerle aday olma, vazgeçme, giriş kaçırma, servis sırasında kopma ve yeniden yarış senaryolarını dört PC'de dene. Tek sürücü ve iki mekaniker olduğunu her geçişte kontrol et.
+- Dört PC'de aynı tam yeni paket ve iki başlatma argümanı kullanılır. `-bbb-crew4 -bbb-swap` ayrı `pit-crew-swap-01` odası açar. Yalnız `-bbb-crew4` mevcut sabit rolleri korur. Argümansız başlatma ikili modu kullanır. Aynı kaynak koddan ayrı derlemeler farklı `Application.buildGUID` üretebilir.
+- Mekaniker pistteyken `H` ile sıradaki pit için gönüllü olur. İlk isteği gören pilot kendi kokpitinde `Y` ile onaylar. Girişten önce aynı tuşla vazgeçilebilir. Mühendisin `B` çağrısı ayrıdır. Mühendis onayı gerekmez. H veya Y daha önce takım konuşma tuşu seçildiyse devirli modda varsayılan T kullanılır. Giriş kaçarsa anlaşma sona erer.
+- Yalnız ev sahibi, fiziksel park doğrulanınca bir kez devir yapabilir. Steam kimlikleri, oda sahibi, simülasyon ve eşya fiziği sabit kalır. Yeni pilotun açık isteği ile tur ve istek numarası eşleşmelidir. Üç misafir de yeni rol sürümüne yanıt verene kadar araç durur. Onay yoksa normal servis sürer. Başlamış devirde yanıt eksik kalırsa altı saniye sonra ekip lobiye döner.
+- Eski pilot birinci fiziksel mekanikerin ellerini ve kamerasını alır. Diğer mekanikerin durum paketi ikinci kontrolcüden gelir. Yeni pilot serviste bekler, çıkışta kokpit görünümünü ev sahibinden alır. Telsiz eşleşmeleri ve kamera alıcıları yeni role göre belirlenir. Gerçek görüntü ve telsiz davranışı denenmedi.
+- Çıkışta sürüş tuşlarını bırak, ardından W/S, A/D ve boşlukla sür. İlk nötr girdi beklenir. Ev sahibi en fazla 30 Hz kokpit durumu, sürücü en fazla 40 Hz sürüş girdisi yollar. Girdi 250 ms eskiyse sürüş ilerlemez. Odak geri geldiğinde yeniden nötr girdi gerekir. On saniye içinde etkinleşemeyen sürüş veya bildirilen bağlantı hatası güvenli iptale gider. Finişte yeni pilot Enter ile döner. Ev sahibi Esc ile iptal edebilir. F8 odadan çıkar.
+- Devirli modun kontrol paketleri 27 veya 50 bayt, telemetri 93 bayttır. Garaj görünümü dört baytlık rol ve alıcı bilgisi taşır. Dört koltuk arasında tek yarışta bir devir desteklenir. Misafir kokpiti son doğrulanmış durumu çizer. Yerel sürüş tahmini ve kareler arası yumuşatma yoktur.
 
-**Faz 6 kalan işler.** Gerçek yarış süresi, sürüş dengesi, temiz tur tüketimi ve mekaniker bekleme ölçümü, dört kişilik kesintisiz yarış, canlı rol değişimi, 3B pist, mühendis istasyonunda serbest bakış, parça ve lastik stratejisi, bölgesel hasar, pist olayları ve vizör etkileşimleri. Bu dilimde yeni pist veya model üretilmedi.
+**Sessiz canlı doğrulama sırası**
+
+1. Sabit rollü mod, devirli modda onaysız yarış, ardından iki mekanikerle ayrı ayrı yarış. Her koşulda bir pilot, bir mühendis ve iki mekaniker kalmalı. İki oyunculu modu ayrıca kontrol et.
+2. Rakip talepleri, son anda vazgeçmeyi, kaçırılan girişi ve kutuda geri hizalamayı dene. Eski sürücü servis sırasında eşya tutabilmeli. Diğer mekaniker kendi kamerasını görmeli. Yeni pilotun servis komutları kabul edilmemeli.
+3. Çıkışta basılı gaz, odak kaybı, gecikme, devir sırasında kopma, finiş ve aynı lobide ikinci yarış. Eski pilotun gazı etkisiz kalmalı. Yeni yarış başlangıç rollerine dönmeli. Takım sesi ve mikrofon ayrı izin olmadan kapalı kalmalı.
+
+**Faz 6 kalan işler.** Dört kişilik kesintisiz yarış ve devir için canlı doğrulama, sürüş dengesi, gerçek yarış süresi, temiz tur tüketimi, mekaniker bekleme süresi, 3B pist, mühendisin serbest bakışı, parça ve lastik stratejisi, bölgesel hasar, pist olayları ve vizör etkileşimleri.
 
 **Faz 7 kalan işler.** Solo kayıt ve denge doğrulaması, garaj yerleşimi, ekipman ve dezavantajları, takım kıyafetleri, farklı pistler, takım yarışında hava ve güvenlik aracı kararları, ekonomi değerlendirmesi ve farklı ekip düzenlerini Steam'de karşılaştırma.
 
@@ -52,10 +60,10 @@ Sessiz canlı test için dört ayrı PC, dört Steam hesabı ve aynı yeni tam p
 | --- | --- | --- |
 | 4 · Garaj | Elle veya rastgele iş listesi, tek araç, üç araç, sonsuz seri, ısıtıcı, ölçüm, teşhis, ortak hava, arıza ve sonuçlar | Arka arkaya farklı araçlarda erişim, tutuş, uyarılar ve geri kazanım. İki insanın ortak iş akışı |
 | 5 · Lobi | Steam arkadaş odası, davet, iki kişilik servis ve deneysel dört koltuk, hazır onayı, ev sahibi başlatma, sürüm denetimi, kopma ve takım sesi | İki ve dört PC testi, tekrar katılma, gecikme ve ses ölçümü |
-| 6 · Yarış | Kokpitte perspektif çizimi, üç bot, solo üç tur, takım on tur, manuel park, tek servis, ayrı mühendis koltuğu | Dört kişilik gerçek yarış, süre, sürüş hissi, ekran oranları ve pit geçişi doğrulanmalı. Üç boyutlu pist ve canlı pilot değişimi açık |
+| 6 · Yarış | Kokpitte perspektif çizimi, üç bot, solo üç tur, takım on tur, manuel park, tek servis, ayrı mühendis koltuğu | Dört kişilik gerçek yarış, süre, sürüş hissi, ekran oranları ve pit geçişi doğrulanmalı. Üç boyutlu pist ve pilot değişiminin canlı testi açık |
 | 7 · İlerleme · `1c1e178`, `2a122cd` | Kuru, yağmurlu veya değişken hava, su birikintileri, tutuş ve hız farkı, puan, beş kokpit rengi, son ve en iyi pit süresi | Kayıt ve denge kontrolü. Kıyafet, ekipman geliştirme, yerleşim, farklı pistler ve takım ekonomisi açık |
 
-Faz 6 çalışmasında 72 çalışma zamanı kaynağı Roslyn ile Editör ve Windows Player tanımlarında ayrı ayrı derlendi. Unity, Play Mode, EXE, Steam, ses ve mikrofon açılmadı. Önceki `BOX-BOX-BOX-Online-Test-82ee4ef.zip` korundu. Eski derleme günlüğü sıfır hata gösteriyor. ZIP son bağlantı, takım sesi ve yarış değişikliklerini içermiyor. Yeni paket üretilmedi.
+Faz 6 çalışmasında 73 çalışma zamanı kaynağı Roslyn ile Editör ve Windows Player tanımlarında ayrı ayrı derlendi. Unity, Play Mode, EXE, Steam, ses ve mikrofon açılmadı. Önceki `BOX-BOX-BOX-Online-Test-82ee4ef.zip` korundu. Eski derleme günlüğü sıfır hata gösteriyor. ZIP son bağlantı, takım sesi, yarış ve devir değişikliklerini içermiyor. Yeni paket üretilmedi.
 
 Önceki `1dcd679` raporunda 70/70 çevrimdışı co-op, 49/49 sentetik ses, 152/152 garaj ve 183/183 ek ön teker kontrolü var. Bunlar eski sürüme ait. Eski genel bot senaryosunda ayrıca 90 geçen, 40 başarısız ve 2 atlanan kontrol bildirildi. `2a08d87` görünmez iç bariyer değişikliği de iki oyuncu ile doğrulanmalı.
 
@@ -90,9 +98,9 @@ Repo kökünde yeni bir PowerShell 7 oturumunda [Run.ps1](../Unity/Tools/NetChec
 | Takım bağlantısı | 49 | Rol, girdi, bağlantı kesilmesi, yenilenme, çağrının kapanması ve garaj zaman aşımı |
 | Takım sesi | 65 | Sentetik baytlar, tercih, odak, rol, yarış, gönderen, sıra, sınırlar ve mesafe |
 | Yarış döngüsü | 49 | Solo ve takım kuralları, giriş, park, servis, botlar, ek tur ve süre örnekleri |
-| Pilot değişimi tasarımı | 17 | Yalnız çevrimdışı karar modeli, oyuna bağlanmadı |
+| Pilot değişimi | 116 | Üretim paketleri, onay, iki mekaniker, rol, kamera, telsiz yetkileri, girdi, kopma, normal mod |
 
-`82ee4ef` tabanında 287, `fcadf8b` sürümünde 363 kontrol geçti. Son kaynakta **432/432** sentetik kontrol geçti. Bunların 415'i oyun kaynaklarını, 17'si ayrı pilot değişimi tasarımını sınar. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantıları, yakıt ve kanat FBX başlıkları ve ekip arkadaşı prefabı için geçti. Gerçek Steam teslimatı ve ekrandaki görüntü açık.
+`82ee4ef` tabanında 287, `fcadf8b` sürümünde 363 kontrol geçti. `d667a22` sürümündeki 17 tasarım kontrolünün yerini üretim koduna bağlı 116 kontrol aldı. Son kaynakta **531/531** sentetik kontrol geçti. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantıları, yakıt ve kanat FBX başlıkları ve ekip arkadaşı prefabı için geçti. Gerçek Steam teslimatı ve ekrandaki görüntü açık.
 
 ## İki kişilik deneysel durum aktarımı
 
