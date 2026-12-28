@@ -51,6 +51,10 @@ namespace BoxBoxBox
             _ => null
         };
         public WheelHub GunTarget { get; private set; }
+        string _gunHint;
+        PlacementWarning _placementWarning;
+        internal string PlacementMessage { get; private set; }
+        void Warn(string message) => _placementWarning.Show(message, Time.unscaledTime, ReachTime);
         public Prompt PrimaryPrompt { get; private set; }
         public Prompt UsePrompt { get; private set; }
         public Prompt ExtraPrompt { get; private set; }
@@ -196,7 +200,7 @@ namespace BoxBoxBox
                 {
                     _dropWing = false;
                     if (HeldWing.TryDrop(transform)) ReleaseWing();
-                    else if (PitStopSession.I) PitStopSession.I.Warn("KANAT İÇİN YER AÇ");
+                    else Warn("KANAT İÇİN YER AÇ");
                 }
             }
             else if (stack.Count > 0 && !_contact.Busy && input.UseDown && !winding && !interacting)
@@ -282,11 +286,14 @@ namespace BoxBoxBox
                 FindTarget();
             }
             BuildPrompts();
+            PlacementMessage = _placementWarning.Read(Time.unscaledTime, ReachTime,
+                GunJob || Charging || (HeldFuel && HeldFuel.Connected) || (HeldPressure && HeldPressure.Spraying));
         }
 
         // ------------------------------------------------------------ targeting
         void FindTarget()
         {
+            _gunHint = null;
             if (_contact.Busy)
             {
                 // Don't replace the in-flight grip with a second E action.
@@ -344,15 +351,21 @@ namespace BoxBoxBox
             {
                 if (_gunJob)
                 {
-                    if (InGunRange(_gunJob, true) && Mathf.Abs(cam.Pitch - _gunStartPitch) < 28f)
+                    if (InGunRange(_gunJob, true, out _) && Mathf.Abs(cam.Pitch - _gunStartPitch) < 28f)
                         GunTarget = _gunJob;
                 }
                 else if (_gunEngage <= 0f)
                 {
                     float best = 0.43f;
+                    var aimed = found is Tire tire ? tire.MountedOn : found as WheelHub;
                     foreach (var h in _car.hubs)
                     {
-                        if (!h || !InGunRange(h, false)) continue;
+                        if (!h) continue;
+                        if (!InGunRange(h, false, out string hint))
+                        {
+                            if (aimed == h) _gunHint = hint;
+                            continue;
+                        }
                         Vector3 to = h.NutPosition - origin;
                         float along = Vector3.Dot(to, dir);
                         float off = (to - dir * along).magnitude;
@@ -386,18 +399,19 @@ namespace BoxBoxBox
             if (_lit) _lit.Set(true);
         }
 
-        bool InGunRange(WheelHub h, bool locked)
+        bool InGunRange(WheelHub h, bool locked, out string hint)
         {
+            hint = null;
             if (h.GunAction == 0 || !motor.Grounded) return false;
             Vector3 toPlayer = transform.position - h.NutPosition;
             if (Mathf.Abs(toPlayer.y) > 0.75f) return false;
             toPlayer.y = 0;
             float range = toPlayer.magnitude;
-            if (range < 0.18f || range > (locked ? 1.08f : 0.95f)) return false;
             Vector3 outward = -h.transform.right;
-            if (Vector3.Dot(toPlayer / range, outward) < (locked ? 0.6f : 0.72f)) return false;
-            if (Vector3.Dot(transform.forward, -outward) < (locked ? 0.48f : 0.58f)) return false;
-            if (Vector3.Dot(transform.forward, -toPlayer / range) < (locked ? 0.45f : 0.56f)) return false;
+            Vector3 radial = range > 0f ? toPlayer / range : Vector3.zero;
+            hint = PitServiceRules.GunPosition(range, Vector3.Dot(radial, outward),
+                Vector3.Dot(transform.forward, -outward), Vector3.Dot(transform.forward, -radial), locked);
+            if (hint != null) return false;
             if (Physics.Linecast(_camT.position, h.NutPosition, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 && !hit.collider.transform.IsChildOf(h.transform)) return false;
             return true;
@@ -454,10 +468,12 @@ namespace BoxBoxBox
                     break;
                 case HoldMode.Gun:
                     if (PitStopSession.I && PitStopSession.I.Air.Tripped)
-                        UsePrompt = new Prompt("E","KOMPRESÖR KAPALI",false);
+                        UsePrompt = new Prompt("SOL TIK","KOMPRESÖR KAPALI",false);
                     else if (GunTarget && GunTarget.GunAction != 0 && !Gun.Overheated)
                         UsePrompt = _gunLatched || _useBlocked ? new Prompt("SOL TIK", "BIRAK, TEKRAR BAS", false)
                                                 : new Prompt("SOL TIK", GunTarget.GunAction < 0 ? "SÖK" : "SIK");
+                    else if (!GunTarget && !Gun.Overheated && _gunHint != null)
+                        UsePrompt = new Prompt("SOL TIK", _gunHint, false);
                     PrimaryPrompt = new Prompt("E", "TABANCAYI BIRAK");
                     _primary = PrimaryAction.DropGun;
                     break;
@@ -540,7 +556,7 @@ namespace BoxBoxBox
         {
             if (!HeldFuel.TryDrop(transform))
             {
-                PitStopSession.I.Warn("BİDON İÇİN YER AÇ");
+                Warn("BİDON İÇİN YER AÇ");
                 return;
             }
             FollowPlacement(HeldFuel);
@@ -597,7 +613,7 @@ namespace BoxBoxBox
         {
             if (!stack.Top.TryPrepareRelease(transform, false))
             {
-                PitStopSession.I?.Warn("LASTİK İÇİN YER AÇ");
+                Warn("LASTİK İÇİN YER AÇ");
                 return;
             }
             int i = stack.Count - 1;
@@ -620,7 +636,7 @@ namespace BoxBoxBox
                 (HeldFuel && !HeldFuel.TryThrow(transform, motor.Velocity + dir * speed * .8f)))
             {
                 ThrowCharge = 0f;
-                PitStopSession.I?.Warn("FIRLATMAK İÇİN YER AÇ");
+                Warn("FIRLATMAK İÇİN YER AÇ");
                 return;
             }
             ReachPoint = _camT.position + _camT.forward * 1.25f; ReachTime = Time.time;
@@ -805,7 +821,7 @@ namespace BoxBoxBox
                 !Gun.TryPlace(above - transform.right * 0.63f, transform.rotation) &&
                 !Gun.TryPlace(above - transform.forward * 0.55f, rotation))
             {
-                if (PitStopSession.I) PitStopSession.I.Warn("TABANCA İÇİN YER AÇ");
+                Warn("TABANCA İÇİN YER AÇ");
                 return;
             }
             ReachPoint = Gun.transform.position; ReachTime = Time.time;
@@ -868,6 +884,11 @@ namespace BoxBoxBox
         /// <summary>Drop everything (reset).</summary>
         public void ClearHands()
         {
+            _placementWarning = default;
+            PlacementMessage = _gunHint = null;
+            _primary = PrimaryAction.None;
+            PrimaryPrompt = MainPrompt = UsePrompt = ExtraPrompt = Prompt.None;
+            HintCount = 0;
             ReleaseJack();
             ReturnPressure();
             _useBlocked = false;

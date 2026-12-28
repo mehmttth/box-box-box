@@ -47,6 +47,34 @@ namespace BoxBoxBox
             Check(PitServiceRules.FuelBlocker(true, false, false) == "YAKIT GEREKLİ", "unfinished");
             Check(PitServiceRules.FuelBlocker(true, true, true) == "YAKIT İKMALİ", "nozzle attached");
             Check(PitServiceRules.FuelBlocker(true, true, false) == null, "full and clear");
+
+            string Aim(float range, float outside, float facing, float aim = 1f, bool locked = false)
+                => PitServiceRules.GunPosition(range, outside, facing, aim, locked);
+            Check(Aim(.9324f, .478f, .54f) == "TEKERİN KARŞISINA GEÇ", "recorded first RF approach");
+            Check(Aim(1.0491f, 1f, 1f) == "BİJONA YAKLAŞ", "second RF distance alone");
+            Check(Aim(.18f, .72f, .58f, .56f) == null, "near boundary");
+            Check(Aim(.95f, .72f, .58f, .56f) == null, "far boundary");
+            Check(Aim(.17f, 1f, 1f) == "BİRAZ GERİ ÇEKİL", "too close");
+            Check(Aim(.5f, .8f, .57f) == "BİJONA DÖN", "turn to face wheel");
+            Check(Aim(.5f, 1f, 1f, .55f) == "BİJONA DÖN", "look towards hub");
+            Check(Aim(1.08f, .60f, .48f, .45f, true) == null, "existing lock tolerance");
+            Check(Aim(1.081f, 1f, 1f, 1f, true) != null, "release lock");
+
+            PlacementWarning host = default, guest = default;
+            host.Show("gun", 10f, 8f);
+            Check(guest.Read(10f, 8f, false) == null, "no leak to guest");
+            guest.Show("wing", 10f, 9f);
+            Check(host.Read(10.1f, 8f, false) == "gun", "guest cannot overwrite host");
+            Check(guest.Read(10.1f, 9f, false) == "wing", "guest owns warning");
+            Check(host.Read(10.2f, 10f, false) == null, "reach dismisses warning");
+            Check(guest.Read(10.3f, 9f, false) == "wing", "other reach has no effect");
+            Check(guest.Read(10.4f, 9f, true) == null, "new action dismisses warning");
+            Check(guest.Read(10.5f, 9f, false) == null, "warning stays dismissed");
+            host.Show("fuel", 11f, 10f);
+            Check(host.Read(12.41f, 10f, false) == null, "expires");
+            guest.Show("tire", 13f, 11f);
+            guest = default;
+            Check(guest.Read(13.1f, -9f, false) == null, "next bay");
             return count;
         }
     }

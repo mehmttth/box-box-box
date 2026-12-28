@@ -8,6 +8,17 @@ namespace BoxBoxBox
         internal static bool InDockWindow(float gap, float range, float alignment, float heightError) =>
             gap < range && alignment > .6f && Math.Abs(heightError) <= .01f;
 
+        // Keep the wider range for an already engaged tool. The same decision
+        // tells the mechanic how to correct a failed first approach.
+        internal static string GunPosition(float range, float outside, float facing, float aim, bool locked)
+        {
+            if (range < .18f) return "BİRAZ GERİ ÇEKİL";
+            if (range > (locked ? 1.08f : .95f)) return "BİJONA YAKLAŞ";
+            if (outside < (locked ? .6f : .72f)) return "TEKERİN KARŞISINA GEÇ";
+            if (facing < (locked ? .48f : .58f) || aim < (locked ? .45f : .56f)) return "BİJONA DÖN";
+            return null;
+        }
+
         // A loose but seated wheel supports the axle during a jack drill.
         // Release of the car additionally requires every nut to be secured.
         internal static string WheelBlocker(int mounted, bool fitting, bool loose, bool turning, bool lowering)
@@ -28,5 +39,25 @@ namespace BoxBoxBox
 
         internal static float FuelLevel(float level, bool triggerOnTarget, bool coupled, float dt, float duration) =>
             triggerOnTarget && coupled ? Math.Min(1f, level + dt / duration) : level;
+    }
+
+    // Host and guest HUDs share the session but each has its own hands.
+    internal struct PlacementWarning
+    {
+        string text;
+        float until, reachAtFailure;
+
+        internal void Show(string message, float now, float reach)
+        {
+            text = message;
+            until = now + 1.4f;
+            reachAtFailure = reach;
+        }
+
+        internal string Read(float now, float reach, bool acting)
+        {
+            if (acting || reach > reachAtFailure || now >= until) this = default;
+            return text;
+        }
     }
 }

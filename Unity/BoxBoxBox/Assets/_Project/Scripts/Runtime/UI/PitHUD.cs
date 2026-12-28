@@ -535,11 +535,12 @@ namespace BoxBoxBox
             string message = session.ActionNotice;
             if (hands.motor.IsSlipping) message = "YAĞDA KAYDIN · YAVAŞLA";
             else if (hands.motor.Fallen) message = "DÜŞTÜN · ARKADAŞIN E İLE KALDIRABİLİR";
+            else if (hands.PlacementMessage != null) message = hands.PlacementMessage;
             else if (hands.HeldPressure && hands.HeldPressure.Tangled) message = "HORTUM DOLAŞTI · DESTEK İSTE";
             else if (buddy && (buddy.Assistant || buddy.Supporting)) message = "KANAT DESTEĞİ · YAKIN KAL";
             else if (session.Air.Tripped) message = gun ? "TABANCAYI BIRAK  /  SİGORTAYI AÇ" : "KOMPRESÖRDE SİGORTAYI AÇ";
-            else if (gun && session.Air.Shared && session.Air.Pressure < .95f) message = $"ORTAK HAVA · %{Mathf.RoundToInt(session.Air.Pressure*100)}";
             else if (gun && gun.Overheated) message = $"TABANCA SOĞUYOR · {gun.CooldownSeconds:0.0} sn";
+            else if (message == null && gun && session.Air.Shared && session.Air.Pressure < .95f) message = $"ORTAK HAVA · %{Mathf.RoundToInt(session.Air.Pressure*100)}";
             else if (message == null && gun && gun.HeatWarning) message = $"TABANCA ISINIYOR · %{Mathf.RoundToInt(gun.Heat * 100f)}";
             _feedbackPanel.gameObject.SetActive(message != null && !session.Paused);
             if (message == null) return;

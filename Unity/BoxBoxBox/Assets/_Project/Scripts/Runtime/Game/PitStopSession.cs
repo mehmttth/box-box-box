@@ -41,8 +41,7 @@ namespace BoxBoxBox
         public int TiresChanged { get; private set; }
         public bool Paused { get; private set; }
         public string Notice { get; private set; }
-        public string ActionNotice => !_exitWarning && Time.unscaledTime - NoticeTime < 1.4f &&
-            (_warning || _feedback) ? Notice : null;
+        public string ActionNotice => _feedback && Time.unscaledTime - NoticeTime < 1.4f ? Notice : null;
         public float NoticeTime { get; private set; } = -9f;
 
         readonly List<Tire> _spawned = new();
@@ -71,9 +70,8 @@ namespace BoxBoxBox
             SeriesLength = Mathf.Max(0, length);
             ResetRound();
         }
-        bool _warning, _exitWarning, _feedback;
+        bool _exitWarning, _feedback;
         float _nextRecovery;
-        float _warningReach;
         const string BestKey = "bbb.best.4tires";
 
         void Awake()
@@ -99,7 +97,7 @@ namespace BoxBoxBox
 
         public void Say(string text)
         {
-            _feedback = _warning = _exitWarning = false;
+            _feedback = _exitWarning = false;
             Notice = text; NoticeTime = Time.unscaledTime;
         }
 
@@ -110,22 +108,10 @@ namespace BoxBoxBox
             _feedback = true;
         }
 
-        // A blocked placement belongs to the current action. Service instructions
-        // and completion notices use Say and survive the next pickup.
-        public void Warn(string text)
-        {
-            Say(text);
-            _warning = true;
-            _warningReach = hands.ReachTime;
-        }
-
         void LateUpdate()
         {
-            if (!_warning || Paused) return;
-            bool newAction = hands.ReachTime > _warningReach || hands.GunJob || hands.Charging
-                || (hands.HeldFuel && hands.HeldFuel.Connected) || (hands.HeldPressure && hands.HeldPressure.Spraying);
-            if (!newAction && (!_exitWarning || (car.ExitBlocked && car.ExitReason == Notice))) return;
-            _warning = _exitWarning = false;
+            if (!_exitWarning || Paused || (car.ExitBlocked && car.ExitReason == Notice)) return;
+            _exitWarning = false;
             Notice = string.Empty;
             NoticeTime = -9f;
         }
@@ -176,11 +162,11 @@ namespace BoxBoxBox
                     break;
                 case SessionPhase.Service:
                     PitTime += Time.deltaTime;
-                    // The banner is the only exit warning: let the last completion
-                    // notice be read, then keep the reason up without fading.
+                    // The HUD reads ExitReason directly. Keep the shared notice
+                    // in sync without displacing a mechanic's placement warning.
                     if (car.ExitBlocked && Time.unscaledTime - NoticeTime > 1.4f)
                     {
-                        Warn(car.ExitReason);
+                        Say(car.ExitReason);
                         _exitWarning = true;
                     }
                     break;
