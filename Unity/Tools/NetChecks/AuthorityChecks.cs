@@ -1,0 +1,60 @@
+using System;
+
+namespace BoxBoxBox
+{
+    public static class AuthorityChecks
+    {
+        public static int Run()
+        {
+            int n=0;
+            void Check(bool ok,string title)
+            {
+                if(!ok) throw new InvalidOperationException(title);
+                n++;
+            }
+            const ulong host=45, engineer=46, a=47, b=48, run=12345;
+            var h=new PitAuthority(host,4,PitRole.Pilot);
+            Check(!h.Assign(a,b,1,PitRole.Mechanic) && !h.Assign(host,a,1,PitRole.Pilot),"host allocates unique role");
+            Check(h.Assign(host,engineer,1,PitRole.Engineer) && !h.Assign(host,a,1,PitRole.Mechanic),"slot occupied");
+            Check(h.Assign(host,a,2,PitRole.Mechanic) && h.Assign(host,b,3,PitRole.Mechanic),"independent mechanics");
+            Check(!h.Assign(host,b,4,PitRole.Mechanic) && !h.SetReady(99,true),"outsiders");
+            Check(h.Find(a).Slot==2 && h.Find(b).Role==PitRole.Mechanic && !h.Find(b).Ready,"identity");
+            var v=new PitVersions();
+            var rev=v.Observe(1,1,0,0);
+            var snapshot=PitSnapshot.Encode(run,1,new[]{
+                new PitObjectState{Id=1,Revision=rev,Qw=1,Flags=PitFocus.Highlight},
+                new PitObjectState{Id=100,Revision=v.Observe(100,1,0,0),Qw=1}
+            });
+            var r=new PitReplica(host,run);
+            Check(r.Apply(host,snapshot) && PitFocus.From(r).Matches(1,rev),"guest reads item and version");
+            var keys=new byte[18];
+            keys[0]=keys[1]=8;
+            var msg=PitCommand.Encode(run,1,PitFocus.From(r),keys);
+            bool Receive(ulong sender,byte[] packet) => h.Receive(sender,packet,51,out _,out _);
+            Check(!Receive(a,msg) && !h.Start(host,run),"waiting");
+            Check(h.SetReady(a,true) && h.SetReady(b,true) && !h.Start(host,run),"engineer pending");
+            Check(h.SetReady(engineer,true) && !h.Start(b,run) && h.Start(host,run),"only host starts");
+            Check(!h.SetReady(a,false) && !h.Start(host,run+1),"frozen roster");
+            Check(!Receive(99,msg) && !Receive(engineer,msg) && !Receive(host,msg),"role gate");
+            Check(!Receive(a,PitCommand.Encode(run+1,1,default,keys)) && !Receive(a,new byte[18]),"wrong run and legacy");
+            Check(!Receive(a,null) && !Receive(a,new byte[41]),"invalid length");
+            var invalid=(byte[])msg.Clone();
+            BitConverter.TryWriteBytes(invalid.AsSpan(24),float.NaN);
+            Check(!Receive(a,invalid) && h.Find(a).LastSequence==0,"non-finite command cannot advance cursor");
+            Check(h.Receive(a,msg,52,out var input,out var focus) && input[0]==8 && input[1]==8 &&
+                focus.Matches(1,v.Observe(1,1,0,PitFocus.Highlight)),"accepted grab");
+            Check(!Receive(a,msg) && h.Find(a).LastSeen==52 && h.Find(b).LastSequence==0,"repeat has no side effects");
+            var owned=v.Observe(1,1,a,0);
+            Check(h.Receive(b,msg,53,out _,out var other) && !other.Matches(1,owned),"same sequence, competing grab rejected");
+            Check(!other.Matches(100,rev) && !other.Matches(1,v.Observe(1,1,0,0)),"changed target and dropped gun");
+            uint wheel=v.Observe(100,1,0,0);
+            Check(wheel!=v.Observe(100,2,0,0),"new bay invalidates old wheel");
+            Check(Receive(a,PitCommand.Encode(run,3,default,keys)) && !Receive(a,PitCommand.Encode(run,2,default,keys)),
+                "out-of-order input");
+            var rejoin=new PitAuthority(host,2);
+            Check(rejoin.Assign(host,a,1,PitRole.Mechanic) && !rejoin.Find(a).Ready && rejoin.SetReady(a,true)
+                && rejoin.Start(host,run+1) && !rejoin.Receive(a,msg,55,out _,out _),"rejoin rejects old epoch");
+            return n;
+        }
+    }
+}
