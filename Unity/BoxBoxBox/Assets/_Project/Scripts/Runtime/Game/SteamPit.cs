@@ -46,8 +46,9 @@ namespace BoxBoxBox
         public string Status => status ?? "";
         float deadline;
         CSteamID expectedHost;
-        Callback<LobbyEnter_t> entered;
-        Callback<LobbyCreated_t> created;
+        readonly HashSet<IDisposable> requests = new();
+        int roomAttempt;
+        internal bool ShowInvitation { get; set; }
         Callback<GameOverlayActivated_t> overlay;
         Callback<SteamNetworkingMessagesSessionRequest_t> request;
         Callback<SteamNetworkingMessagesSessionFailed_t> failed;
@@ -102,8 +103,6 @@ namespace BoxBoxBox
                 selfName=CleanName(SteamFriends.GetPersonaName());
                 SteamNetworkingUtils.InitRelayNetworkAccess();
                 roomData=Callback<LobbyDataUpdate_t>.Create(RoomData);
-                entered=Callback<LobbyEnter_t>.Create(Enter);
-                created=Callback<LobbyCreated_t>.Create(Created);
                 overlay=Callback<GameOverlayActivated_t>.Create(e=>SetOverlay(e.m_bActive!=0));
                 request=Callback<SteamNetworkingMessagesSessionRequest_t>.Create(e=>{
                     RefreshPeer();
@@ -202,6 +201,7 @@ namespace BoxBoxBox
         {
             if (!room.IsLobby() || room == lobby) return;
             if (SoloRace) { Tell("Önce yarışı bitir veya yarıştan ayrıl"); return; }
+            ShowInvitation=true;
             if (InRoom || creating || pending.IsValid()) { Tell("Davet için önce odadan ayrıl"); return; }
             differentBuild=false;
             waiting.Clear();
@@ -214,13 +214,37 @@ namespace BoxBoxBox
             Tell("Davet edilen oda açılıyor…");
         }
 
+        // Steam can still put us in a room after cancellation. Keep the specific
+        // call alive to leave that room, without completing a newer operation.
+        void AwaitRoom<T>(SteamAPICall_t handle, Func<T,ulong> joined, Action<T> apply)
+        {
+            int attempt=++roomAttempt;
+            if(handle==SteamAPICall_t.Invalid) { Leave(); Tell("Steam isteği gönderilemedi"); return; }
+            var callback=CallResult<T>.Create();
+            requests.Add(callback);
+            callback.Set(handle,(data,error)=>{
+                requests.Remove(callback);
+                callback.Dispose();
+                if(attempt!=roomAttempt)
+                {
+                    if(error) return;
+                    var old=new CSteamID(joined(data));
+                    if(old.IsValid() && old!=lobby && old!=pending) SteamMatchmaking.LeaveLobby(old);
+                    return;
+                }
+                if(error) { Leave(); Tell("Steam bağlantı hatası • Tekrar dene"); return; }
+                apply(data);
+            });
+        }
+
         public void HostRoom()
         {
             if (Busy || InRoom || SoloRace || !Init()) return;
             creating=true;
             deadline=Now+15;
-            SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly,2);
             Tell("Arkadaş odası açılıyor…");
+            AwaitRoom<LobbyCreated_t>(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly,2),
+                e=>e.m_eResult==EResult.k_EResultOK ? e.m_ulSteamIDLobby : 0,Created);
         }
 
         public void JoinRoom(ulong id)
@@ -229,8 +253,9 @@ namespace BoxBoxBox
                 !candidates.TryGetValue(id,out expectedHost)) return;
             pending=new CSteamID(id);
             deadline=Now+15;
-            SteamMatchmaking.JoinLobby(pending);
             Tell("Odaya bağlanılıyor…");
+            AwaitRoom<LobbyEnter_t>(SteamMatchmaking.JoinLobby(pending),
+                e=>e.m_EChatRoomEnterResponse==1 ? e.m_ulSteamIDLobby : 0,Enter);
         }
 
         public void LeaveRoom()
@@ -260,11 +285,11 @@ namespace BoxBoxBox
         void Enter(LobbyEnter_t e)
         {
             var id=new CSteamID(e.m_ulSteamIDLobby);
-            if (id==lobby || creating) return;
-            if (!pending.IsValid() || pending!=id) { if(id.IsValid()) SteamMatchmaking.LeaveLobby(id); return; }
+            var requested=pending;
             pending=CSteamID.Nil;
-            if (e.m_EChatRoomEnterResponse!=1)
+            if (e.m_EChatRoomEnterResponse!=1 || requested!=id)
             {
+                if(e.m_EChatRoomEnterResponse==1 && id.IsValid()) SteamMatchmaking.LeaveLobby(id);
                 Tell("Oda dolu veya artık açık değil");
                 return;
             }
@@ -323,6 +348,7 @@ namespace BoxBoxBox
         {
             if(!Guest || !Waiting || !HasPeer || seat==null) return;
             GuestReady=!GuestReady;
+            if(!GuestReady) seat=Guid.NewGuid().ToString("N");
             SteamMatchmaking.SetLobbyMemberData(lobby,SeatKey,seat+(GuestReady?"1":"0"));
         }
 
@@ -340,7 +366,7 @@ namespace BoxBoxBox
                 seat=id;
                 GuestReady=isReady;
             }
-            else if(!Playing && seat!=null && SteamMatchmaking.GetLobbyData(lobby,RunKey)==seat)
+            else if(!Playing && GuestReady && seat!=null && SteamMatchmaking.GetLobbyData(lobby,RunKey)==seat)
                 BeginMatch();
         }
 
@@ -643,6 +669,7 @@ namespace BoxBoxBox
 
         void Leave()
         {
+            ++roomAttempt;
             waiting.Clear();
             Rooms.Clear();
             candidates.Clear();
@@ -660,7 +687,9 @@ namespace BoxBoxBox
         {
             if(!ready) return;
             Leave();
-            roomData?.Dispose(); entered?.Dispose(); created?.Dispose(); overlay?.Dispose(); request?.Dispose();
+            foreach(var result in requests) result.Dispose();
+            requests.Clear();
+            roomData?.Dispose(); overlay?.Dispose(); request?.Dispose();
             failed?.Dispose(); invitation?.Dispose();
             if(speaker) Destroy(speaker.gameObject);
             Voice=null;

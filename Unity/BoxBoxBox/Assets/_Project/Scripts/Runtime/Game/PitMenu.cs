@@ -62,6 +62,11 @@ namespace BoxBoxBox
 
         void Update()
         {
+            if(net.ShowInvitation)
+            {
+                net.ShowInvitation=false;
+                Open(); tab=1;
+            }
             if(net.Waiting && (!connected || inMatch))
             {
                 connected=true; inMatch=false;
