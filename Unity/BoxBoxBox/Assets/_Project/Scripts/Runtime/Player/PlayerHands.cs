@@ -336,10 +336,11 @@ namespace BoxBoxBox
                 if (partner && partner.GetInteractPrompt(this).enabled) found = partner;
             }
 
-            // hysteresis: a target that slips off the crosshair for a moment (edges,
-            // thin parts, bob) is kept briefly so prompts and outlines don't flicker
+            // Keep still targets briefly through camera bob. A flying wheel or
+            // teammate needs a fresh visibility check, even during that grace.
             if (found != null) { _lastFound = found; _lastFoundTime = Time.time; }
-            else if (_lastFound != null && _lastFound is not Teammate && Time.time - _lastFoundTime < 0.18f && _lastFound is Component lc && lc
+            else if (_lastFound is Component lc && lc && _lastFound is not Teammate &&
+                     _lastFound is not Tire { IsAirborne: true } && Time.time - _lastFoundTime < 0.18f
                      && Vector3.Angle(dir, lc.transform.position - origin) < 14f && Vector3.Distance(origin, lc.transform.position) < reach + 0.6f)
                 found = _lastFound;
 
@@ -428,7 +429,7 @@ namespace BoxBoxBox
 
         bool CanThrow => Mode switch
         {
-            HoldMode.Tires => stack.Count == 1 && !Placement,
+            HoldMode.Tires => PitServiceRules.CanThrowWheel(stack.Count, Placement),
             HoldMode.Gun => !_gunJob && _gunEngage <= 0f,
             HoldMode.Fuel => HeldFuel.CanThrow,
             _ => false
@@ -855,13 +856,7 @@ namespace BoxBoxBox
         // Keep every shared item in the running round and preserve fuel and heat.
         internal void LeavePit()
         {
-            if (HeldWing)
-            {
-                if (!PitStopSession.ReturnSpot(out var spot, wing: true)) spot = transform.position;
-                var wing = HeldWing;
-                wing.Place(null, spot + Vector3.up * (.01f - wing.Shape.bounds.min.y + wing.Shape.bounds.center.y),
-                    Quaternion.identity, true);
-            }
+            if (HeldWing) HeldWing.ReturnToBay();
             if (HeldFuel)
             {
                 if (!PitStopSession.ReturnSpot(out var spot)) spot = transform.position;

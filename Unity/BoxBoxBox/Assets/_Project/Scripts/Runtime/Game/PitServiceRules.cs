@@ -39,6 +39,11 @@ namespace BoxBoxBox
 
         internal static float FuelLevel(float level, bool triggerOnTarget, bool coupled, float dt, float duration) =>
             triggerOnTarget && coupled ? Math.Min(1f, level + dt / duration) : level;
+
+        internal static bool LaunchGrace(float elapsed, bool hasPartner) => elapsed < (hasPartner ? .03f : .12f);
+        internal static bool Airborne(float sinceGround, bool unlanded, float speedSquared) =>
+            sinceGround > .09f && (unlanded || speedSquared > 2.5f);
+        internal static bool CanThrowWheel(int carried, bool placing) => carried == 1 && !placing;
     }
 
     // Host and guest HUDs share the session but each has its own hands.

@@ -77,5 +77,28 @@ namespace BoxBoxBox
             Check(guest.Read(13.1f, -9f, false) == null, "next bay");
             return count;
         }
+
+        public static int WheelFlight()
+        {
+            int n = 0;
+            void Check(bool ok, string reason)
+            {
+                if (!ok) throw new InvalidOperationException("Wheel flight: " + reason);
+                n++;
+            }
+            Check(!PitServiceRules.CanThrowWheel(0,false), "empty");
+            Check(PitServiceRules.CanThrowWheel(1,false), "single");
+            Check(!PitServiceRules.CanThrowWheel(1,true), "supporting during placement");
+            Check(!PitServiceRules.CanThrowWheel(2,false), "pair");
+            Check(PitServiceRules.LaunchGrace(.029f,true), "leaving hand");
+            Check(!PitServiceRules.LaunchGrace(.03f,true), "partner window");
+            Check(PitServiceRules.LaunchGrace(.119f,false), "solo grace");
+            Check(!PitServiceRules.LaunchGrace(.12f,false), "solo window");
+            Check(!PitServiceRules.Airborne(.09f,false,64f), "just grounded");
+            Check(PitServiceRules.Airborne(.3f,true,0f), "apex");
+            Check(!PitServiceRules.Airborne(.3f,false,0f), "at rest");
+            Check(PitServiceRules.Airborne(.3f,false,4f), "bounce");
+            return n;
+        }
     }
 }

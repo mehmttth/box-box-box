@@ -479,48 +479,65 @@ namespace BoxBoxBox
             Vector3 start = M.transform.position;
             yield return Walk(start + new Vector3(0, 0, 2.2f), 0.3f, 5f, true, 0.6f);
             Check(H.TireCount == 2, "iki lastikle yavas yurume: istif ayakta");
-            // sprint and swerve: should topple
+            // A natural loss of balance sheds only the upper wheel. The
+            // lower one stays supported and cannot topple by itself.
+            Tire bottom = H.TireCount == 2 ? H.stack.Tires[0] : null;
+            Tire upper = H.TireCount == 2 ? H.stack.Top : null;
             float tt = 0; _in.sprint = true;
-            while (H.TireCount > 0 && tt < 6f)
+            while (H.TireCount == 2 && tt < 6f)
             {
                 _in.move = new Vector2(Mathf.Sin(tt * 5f), 1f);
                 tt += Time.deltaTime; yield return null;
             }
             _in.sprint = false; _in.move = Vector2.zero;
-            Check(H.TireCount == 0, $"kosup zikzak yapinca istif devrildi ({tt:0.0}s)");
+            Check(bottom && upper && H.TireCount == 1 && H.stack.Top == bottom && upper.State == TireState.Free,
+                $"zikzakta ust lastik dustu, alt lastik elde ({tt:0.0}s)");
             yield return new WaitForSeconds(0.6f);
             yield return Shot("istif_devrildi");
 
             // ---- throw and catch
             Log("== firlat / yakala");
-            Tire one = null;
-            foreach (var t in FindObjectsByType<Tire>()) if (t.State == TireState.Free) { one = t; break; }
-            if (one)
+            // Start the catch test with empty hands, even if the swerve failed.
+            for (int i=0; i<2 && H.TireCount>0; i++) yield return Click();
+            yield return new WaitForSeconds(.6f);
+            Tire one = upper && upper.State == TireState.Free ? upper : bottom;
+            bool available = H.TireCount == 0 && one && one.State == TireState.Free;
+            bool picked = false, caught = false;
+            if (available)
             {
                 Vector3 op = one.transform.position; Vector3 fromT = M.transform.position - op; fromT.y = 0;
                 yield return Walk(op + fromT.normalized * 0.9f, 0.25f, 6f);
                 yield return AimSmooth(op);
                 yield return E();
-                Check(H.TireCount == 1, "yerdeki lastik alindi");
+                picked = H.TireCount == 1 && H.stack.Top == one;
+            }
+            Check(picked, "yerdeki hedef lastik alindi");
+            if (picked)
+            {
                 // throw it straight up, gently, then catch it on the way down
                 yield return TurnTo(Yaw, -78f, 0.25f);
+                float launch = Time.time;
                 _in.throwKey = true; yield return new WaitForSeconds(0.05f); _in.throwKey = false;
                 yield return null;
                 var flying = one;
-                float ct = 0; bool caught = false;
-                while (ct < 2.5f && !caught)
+                float ct = 0;
+                while (ct < 2.5f && !caught && flying.LastThrownTime >= launch && flying.ThrowUnlanded)
                 {
                     ct += Time.deltaTime;
-                    if (flying.State == TireState.Free && flying.body.linearVelocity.y < -1f)
+                    if (flying.IsAirborne && flying.body.linearVelocity.y < -1f)
                     {
                         Vector3 d = flying.transform.position - Cam.position;
                         SetLook(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg);
-                        if (d.magnitude < 3.2f) { yield return E(); caught = H.TireCount == 1; }
+                        if (d.magnitude < 3.2f)
+                        {
+                            yield return E();
+                            caught = H.TireCount == 1 && H.stack.Top == flying && flying.ThrowUnlanded;
+                        }
                     }
                     yield return null;
                 }
-                Check(caught, "firlatilan lastik havada yakalandi");
             }
+            Check(caught, "firlatilan lastik havada yakalandi");
 
             Log($"autotest bitti: {_pass} gecti, {_fail} kaldi");
             yield return new WaitForSeconds(0.5f);

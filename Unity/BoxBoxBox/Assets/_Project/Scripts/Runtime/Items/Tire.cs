@@ -76,9 +76,11 @@ namespace BoxBoxBox
 
         // A lob briefly has almost zero speed at its apex. Keep the catch window
         // open there, but wait until the wheel has cleared the throwing hand.
-        internal bool JustThrown => State == TireState.Free && Time.time - LastThrownTime < (_teammate ? .03f : .12f);
-        public bool IsAirborne => State == TireState.Free && !JustThrown && Time.time - _lastGroundTime > .09f &&
-            (LastThrownTime > _lastGroundTime || body.linearVelocity.sqrMagnitude > 2.5f);
+        internal bool JustThrown => State == TireState.Free &&
+            PitServiceRules.LaunchGrace(Time.time - LastThrownTime, _teammate);
+        internal bool ThrowUnlanded => LastThrownTime > _lastGroundTime;
+        public bool IsAirborne => State == TireState.Free && !JustThrown &&
+            PitServiceRules.Airborne(Time.time - _lastGroundTime, ThrowUnlanded, body.linearVelocity.sqrMagnitude);
 
         void Awake()
         {
@@ -300,7 +302,7 @@ namespace BoxBoxBox
             if (_teammate)
             {
                 var game = PitStopSession.I;
-                if (State != TireState.Free || !game || !game.Guest || _lastGroundTime >= LastThrownTime ||
+                if (State != TireState.Free || !game || !game.Guest || !ThrowUnlanded ||
                     Time.time - LastThrownTime > 1.5f) _teammate = null;
                 else game.GetComponent<CoopRig>().TryLand(this, _teammate);
             }

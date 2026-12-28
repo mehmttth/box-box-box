@@ -184,13 +184,13 @@ namespace BoxBoxBox
         }
 
         // Keep returned items apart, clear of the player and out of the car's path.
-        internal static bool ReturnSpot(out Vector3 spot, bool jack = false, bool wing = false)
+        internal static bool ReturnSpot(out Vector3 spot, bool jack = false, Vector3? wingHalf = null)
         {
             for (int i = 0; i < 20; i++)
             {
                 spot = new Vector3((i % 4 - 1.5f) * 1.1f, .02f, -1.35f - i / 4 * .95f);
                 var half = jack ? new Vector3(.45f, .75f, 1.25f)
-                    : wing ? new Vector3(1.1f, .5f, .55f) : Vector3.one * .47f;
+                    : wingHalf ?? Vector3.one * .47f;
                 if (!Physics.CheckBox(spot + Vector3.up * half.y, half, Quaternion.identity,
                         ~0, QueryTriggerInteraction.Ignore)) return true;
             }

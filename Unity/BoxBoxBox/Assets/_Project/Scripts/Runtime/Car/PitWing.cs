@@ -26,6 +26,7 @@ namespace BoxBoxBox
         internal const float TravelTime = .17f;
         Quaternion _rotation, _targetRotation;
         float _travel;
+        float _retryReturn;
 
         public static PitWing Create(MeshRenderer model, Axle end, bool damaged = false)
         {
@@ -71,6 +72,7 @@ namespace BoxBoxBox
 
         public void Place(Transform parent, Vector3 position, Quaternion rotation, bool loose)
         {
+            _retryReturn = 0f;
             _travel = 1f;
             Reversed = false;
             _loose.enabled = false;
@@ -103,8 +105,28 @@ namespace BoxBoxBox
             _travel = 0f;
         }
 
+        // A disconnected mechanic can be outside the bay. The wing has no
+        // rigidbody, so the loose-body recovery pass cannot bring it back.
+        internal void ReturnToBay()
+        {
+            bool retrying = _retryReturn > 0f;
+            if (PitStopSession.ReturnSpot(out var spot, wingHalf: _half))
+            {
+                Place(null, spot + Vector3.up * _half.y - _center, Quaternion.identity, true);
+                if (retrying && PitStopSession.I) PitStopSession.I.Feedback("KANAT GARAJA DÖNDÜ");
+                return;
+            }
+            if (!retrying)
+            {
+                Place(null, Vector3.down * 2f, Quaternion.identity, false);
+                if (PitStopSession.I) PitStopSession.I.Feedback("KANAT İÇİN GARAJDA YER AÇ");
+            }
+            _retryReturn = Time.time + .4f;
+        }
+
         void Update()
         {
+            if (_retryReturn > 0f && Time.time >= _retryReturn) ReturnToBay();
             if (!Moving) return;
             float duration = _motion == Motion.Seat ? .30f : _motion == Motion.Lower ? .20f : TravelTime;
             _travel = Mathf.Min(1f, _travel + Time.deltaTime / duration);
