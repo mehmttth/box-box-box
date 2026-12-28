@@ -2,7 +2,7 @@
 
 Pilot son virajda, ön kanat kırık. Mühendis telsizden pit çağrısı yapıyor. Garajda birinin yeni kanadı bulması, diğerinin de elindeki iki lastiği düşürmeden yolu açması lazım.
 
-**BOX BOX BOX!** üç kişilik bir ekibin Unity ile geliştirdiği, birinci şahıs bakış açılı pit stop oyunu. Şu an tek oyunculu bir mekaniker prototipi var. Hedefimiz aynı yarışı pilot, mühendis ve pit ekibi olarak **4–6 kişiyle** oynamak.
+**BOX BOX BOX!** üç kişilik bir ekibin Unity ile geliştirdiği birinci şahıs pit stop oyunu. Garaj antrenmanı, iki mekanikerlik Steam lobisi ve tek kişilik yarış prototipi var. Pilot, mühendis ve pit ekibinin **4–6 kişiyle** aynı yarışı oynaması hâlâ hedef. [Güncel durum ve test sırası](Dokumanlar/Devam.md)
 
 ![Pit garajının Blender önizlemesi](Assets/AGY-Pit/Pit.png)
 
@@ -10,12 +10,18 @@ Pilot son virajda, ön kanat kırık. Mühendis telsizden pit çağrısı yapıy
 
 ## Şu an ne oynanıyor?
 
-Bir antrenman iki araçtan oluşuyor.
+**Oyna** ile açılan klasik antrenman iki araçtan oluşuyor.
 
 1. **Lastik servisi.** Krikoları yerleştir, aracı kaldır ve bijon tabancasıyla tekerleri sök. Yeni lastikleri takıp sık, ardından aracı indir. En iyi süreye girmek için dört lastiği de değiştirmen gerekiyor.
 2. **Hasar ve yakıt.** İkinci araç hasarlı ön kanatla geliyor. Kanadı değiştir ve yakıt ikmalini tamamla. İlk araçtan sonra aletleri nerede bıraktığın şimdi önem kazanıyor.
 
 İlk denemede tek lastik taşı. En fazla iki lastik taşıyabilirsin. İkincisini alıp aynı dönüşü yapmayı dene. Taşıma hızından kazandığın süreyi dengeyi korurken geri verebilirsin.
+
+### Diğer modlar
+
+- **Garaj Antrenmanı** menüsünde hasarı, aşınmayı, yakıtı ve istasyonları ayarla. Tek araç, üç araç veya sonsuz servis seçebilirsin.
+- **Multiplayer** menüsünde ev sahibi oda kurar. Steam arkadaşı katılıp **Hazırım** düğmesine basınca ev sahibi **Servisi Başlat** ile klasik antrenmanı açar. İki bilgisayar aynı Steam test paketini kullanmalı. F8 ile ayrılabilirsin.
+- **Tek Kişilik Yarış** menüsünde hava ve takım rengi seç. W ile gaz ver, A/D ile yönel, S ile frenle. Tab mühendis verilerini gösterir. Yeşil şeride en fazla 100 km/sa ile gir, kutuda boşlukla dur. Gerekirse S ile geri gel. Garajda işi bitirip çıkışı açınca sürüşe dönersin.
 
 ## Projeyi çalıştırma
 
@@ -69,14 +75,12 @@ git lfs pull
 - Her rol birinci şahıs bakış açısında oynanacak. Sürüşü öğrenmek kolay olacak, iyi bir tur için viraj çizgisi ve frenleme önem taşıyacak. Pilotun ekranı sade kalacak.
 - Tek lastik fırlatılabilecek ve havada yakalanabilecek. Birden fazlası taşınırken fırlatma kapanacak. Dengeyi öncelikle lastik sayısı belirleyecek. Hareket hızının etkisini ilk testte yaklaşık %20 olarak deneyeceğiz.
 - Komik anları oyuncular yaratacak. Yağda kayan arkadaşını kaldırmak, elindeki lastiği yakalamak veya ısınan tabancayı başka bir işle uğraşırken soğutmak mümkün olacak. Oyuncu hatasının nedenini görebilmeli ve kısa sürede toparlanabilmeli.
-- Pilot ile mühendis arasında telsiz olacak. Garajdaki yakınlık bazlı sesli sohbeti ekip testlerinden sonra değerlendireceğiz.
+- Pilot ile mühendis arasında telsiz planlanıyor. Garajdaki isteğe bağlı bas-konuş kodu iki bilgisayarda doğrulama bekliyor.
 - Büyük kasklı, stilize düşük poligonlu karakterler ve kolay ayırt edilen aletler kullanacağız. Bir parçanın takılı mı, gevşek mi olduğunu hareketinden ve sesinden de anlayabilmeliyiz.
 
 ## Faz planı
 
-**Şu an Faz 1 ve 2’yi oyun içinde test ediyoruz.** İki araçlık antrenman oynanabiliyor. İlk iki fazı kapatmak için yeni bir oyuncunun iki aracı da yardım almadan gönderebilmesini ve ikinci pitte yakıt ile kanat işlerini her iki sırayla da tamamlayabilmesini bekliyoruz.
-
-**Sıradaki iş** son oynanış testindeki geri bildirimleri değerlendirmek. Ardından lastik dengesi ile bijon tabancasının ısınmasını deneyeceğiz.
+**Sıradaki iş** iki bilgisayarda hazır olma, ortak servis ve yeniden katılmayı doğrulamak. Tek kişilik yarışta ayrıca manuel park, garaja geçiş, kokpite dönüş ve kayıt kontrolü gerekiyor. Yeni dilimlerin C# derlemeleri geçti. Oyun testleri bekliyor.
 
 ### Fazlar ve tamamlanma ölçütleri
 
@@ -92,7 +96,7 @@ git lfs pull
 
 **Görsel tarz için** Faz 3 sırasında aynı pit sahnesinde üç yaklaşımı deneyeceğiz. İlkinde canlı takım renkleri ve net gölgeler, ikincisinde ince konturlar ve kademeli gölgelendirme, üçüncüsünde güçlü pist ışıkları ve parlak kaporta kullanacağız. Seçim yaparken eldivenlerin, bijonun, hasarlı kanadın ve yakıt girişinin ne kadar kolay ayırt edildiğine bakacağız.
 
-**İlk hedef Windows PC.** Steam dağıtımını, garaj yatırımlarını ve kalıcı ilerlemeyi temel yarış döngüsünü ekiple oynadıktan sonra değerlendireceğiz.
+**İlk hedef Windows PC.** Tek kişilik puan ve renkler yerel kaydediliyor. Mağaza yayını ve garaj yatırımları sonraki aşamada.
 
 ### Fazlara göre görevler
 
@@ -163,17 +167,17 @@ git lfs pull
 <details>
 <summary><strong>Faz 4 — Garaj ve oyun döngüsü</strong></summary>
 
-- [ ] Jantlı lastik ısıtma istasyonunu çalıştır.
+- [x] Jantlı lastik ısıtma istasyonunu çalıştır.
 - [ ] Lastik basıncı kontrolünü dene.
 - [ ] Kullanılmış lastik ve hasarlı parçalar için alan ayır.
 - [ ] Aletlere belirgin park yerleri oluştur.
 - [ ] Garaj monitörlerini çalıştır.
 - [ ] Pit giriş uyarı ışıklarını ekle.
-- [ ] Farklı hasar kombinasyonları hazırla.
-- [ ] Antrenmanda araç durumlarını önce elle seç, sonra karıştır. Servis listesini hasar, aşınma ve yakıttan üret.
+- [x] Farklı hasar kombinasyonları hazırla.
+- [x] Antrenmanda araç durumlarını önce elle seç, sonra karıştır. Servis listesini hasar, aşınma ve yakıttan üret.
 - [ ] Teşhis, ortak kompresör ve ekipman arızalarını tek tek dene.
-- [ ] Sonsuz pit antrenmanı ekle.
-- [ ] Servis süresini ve tamamlanan işleri sonuç ekranında göster.
+- [x] Sonsuz pit antrenmanı ekle.
+- [x] Servis süresini ve tamamlanan işleri sonuç ekranında göster.
 - [ ] **Kapanış** — Art arda farklı araçlara servis ver. Gerekli ekipmanlar erişilebilir kalıyor ve sıradaki iş anlaşılabiliyor.
 
 </details>
@@ -181,7 +185,7 @@ git lfs pull
 <details>
 <summary><strong>Faz 5 — Multiplayer altyapısı</strong></summary>
 
-- [ ] Lobi oluşturma ve katılmayı hazırla.
+- [x] Lobi oluşturma ve katılmayı hazırla.
 - [ ] İki mekanikerle bağlantıyı test et.
 - [ ] Karakter hareketlerini ve animasyonlarını eşitle.
 - [ ] Ortak eşya fiziğini eşitle.
@@ -201,9 +205,9 @@ git lfs pull
 
 [Olaylar ve servis sonuçları](Dokumanlar/ekstra-mekanikler.md)
 
-- [ ] Birinci şahıs kokpit sürüşünü hazırla.
+- [x] Birinci şahıs kokpit sürüşünü hazırla.
 - [ ] Arcade araç fiziğini ayarla.
-- [ ] Bot rakipler ekle.
+- [x] Bot rakipler ekle.
 - [ ] Ekipten bir pilotla temiz turu dene. Doğal aşınma, yakıt tüketimi ve motor sıcaklığını ölç.
 - [ ] Fren, viraj, kerb, temas ve pist dışına çıkmayı bölgesel hasara bağla. Yarıştaki her pit aynı aracın güncel durumunu kullansın.
 - [ ] Manuel pit girişi ve parkı dene. Pilot çizgiyi kaçırabilsin.

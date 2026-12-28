@@ -68,6 +68,6 @@ Yağda kayma, hava tabancasıyla havalanma, yangın söndürücünün geri tepme
 - Dört mekaniker varken herkesin işi var mı? Mühendisin uyarıları pilotun kararlarını değiştiriyor mu?
 - Eksik tekerlek aracı durduruyor mu? Dört tekerleği takılı araç eski lastikle çıkabiliyor mu?
 
-**Kapsam.** Prototip geliştirmesi başlamadı. Unity ve Unreal arasındaki seçim açık. Yakınlık bazlı sesli sohbet, yatırımlar ve mağaza entegrasyonları sonraya bırakıldı. Boost sistemi yok. İş bölümü, takvim ve kalan kamera konseptleri ayrı oturumda değerlendirilecek.
+**Kapsam** — Bu belge hedef oyunu anlatıyor. Unity prototipinde garaj, iki mekanikerlik Steam denemesi ve tek kişilik yarış ayrı modlar. Yakınlık sesi için bas-konuş kodu var. Yatırımlar ve mağaza yayını ileride değerlendirilecek. Boost sistemi yok. [Uygulama ve test durumu](Devam.md)
 
 **Pafta notu.** Karakterlerin kapalı vizörleri ve oranları için ekip paftasını esas alın. Garaj paftası istasyonların yerleşimini gösterir. Ön bariyer boyunca piste çıkış için bir geçiş bırakın.
