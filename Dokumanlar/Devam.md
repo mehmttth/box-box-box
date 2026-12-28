@@ -50,7 +50,15 @@ Sessiz canlı test için dört ayrı PC, dört Steam hesabı ve aynı yeni tam p
 2. Rakip talepleri, son anda vazgeçmeyi, kaçırılan girişi ve kutuda geri hizalamayı dene. Eski sürücü servis sırasında eşya tutabilmeli. Diğer mekaniker kendi kamerasını görmeli. Yeni pilotun servis komutları kabul edilmemeli.
 3. Çıkışta basılı gaz, odak kaybı, gecikme, devir sırasında kopma, finiş ve aynı lobide ikinci yarış. Eski pilotun gazı etkisiz kalmalı. Yeni yarış başlangıç rollerine dönmeli. Takım sesi ve mikrofon ayrı izin olmadan kapalı kalmalı.
 
-**Faz 6 kalan işler.** Dört kişilik kesintisiz yarış ve devir için canlı doğrulama, sürüş dengesi, gerçek yarış süresi, temiz tur tüketimi, mekaniker bekleme süresi, 3B pist, mühendisin serbest bakışı, parça ve lastik stratejisi, bölgesel hasar, pist olayları ve vizör etkileşimleri.
+### Hafif 3B pist · `1db539c`, `8ecb938`
+
+- [CircuitMap](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/CircuitMap.cs) 1.600 metrelik turu dörder metrelik kesitlerle üretir. Viraj, araçların yanal konumu ve tur farkı sürüşteki hesapla aynıdır. Finişin ötesinde ilk 320 metre aynı doğrultuda tekrar kurulur. Bu kokpit için devamlı bir yol sağlar. Kuşbakışı kapalı bir dünya haritası veya yeni bir fizik pisti üretilmedi.
+- [CircuitView](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/CircuitView.cs) solo pilot, takım pilotu ve devir alan sürücü için tek çizim yolu kullanır. Rakipler pistteki mesafe, şerit, pit bekleme ve finiş bilgilerini izler. Park şeridi, kutu sınırı, bordürler, bariyerler ve yağmurdaki su birikintileri 3B yol katmanındadır. Mevcut kokpit, eller, aynalar, göstergeler ve yağmur çizgileri üstte kalır.
+- 960×540 URP kamera, 224 metre görüş, katman 27 ve tek aydınlatmasız materyal. Gölge, MSAA, HDR ve son işlem kapalı. Pist parçaları bir kez oluşturulur. Serviste veya kokpit gizlendiğinde kamera kapanır. Sahneye çarpışma gövdesi ya da dinleyici eklenmez. Ağ paketleri ve yetkiler değişmedi.
+- Yeni kodda 3B görünüm varsayılandır. Önceki perspektif görünüm için başlatma seçeneklerine yerel olarak `-bbb-flat-track` eklenebilir. Kamera ilk kareyi dönene kadar eski çizim kalır. URP, hedef veya shader desteği yoksa ya da kamera beş kareden uzun yanıt vermezse eski çizim kullanılır. Kamera yanıt verdiği halde oluşan görsel hatalar otomatik saptanamaz.
+- **Açık doğrulama** — Unity'de shader içe aktarımı ve gerçek ekran kontrolü yapılmadı. Sonraki izinli pakette düz yol, iki yönde viraj, tur çizgisi, pit girişi, ileri ve geri park, yağmur, rakip geçişi, servis sonrası kokpit ve devirli yarışta uzak sürücü kontrol edilmeli. Aynı park ve virajları `-bbb-flat-track` ile karşılaştır. Kare süresi, ekran oranı ve dört PC Steam testi açık.
+
+**Faz 6 kalan işler.** Dört kişilik kesintisiz yarış ve devir için canlı doğrulama, sürüş dengesi, gerçek yarış süresi, temiz tur tüketimi, mekaniker bekleme süresi, 3B pistin ekran ve performans doğrulaması, mühendisin serbest bakışı, parça ve lastik stratejisi, bölgesel hasar, pist olayları ve vizör etkileşimleri.
 
 **Faz 7 kalan işler.** Solo kayıt ve denge doğrulaması, garaj yerleşimi, ekipman ve dezavantajları, takım kıyafetleri, farklı pistler, takım yarışında hava ve güvenlik aracı kararları, ekonomi değerlendirmesi ve farklı ekip düzenlerini Steam'de karşılaştırma.
 
@@ -60,10 +68,10 @@ Sessiz canlı test için dört ayrı PC, dört Steam hesabı ve aynı yeni tam p
 | --- | --- | --- |
 | 4 · Garaj | Elle veya rastgele iş listesi, tek araç, üç araç, sonsuz seri, ısıtıcı, ölçüm, teşhis, ortak hava, arıza ve sonuçlar | Arka arkaya farklı araçlarda erişim, tutuş, uyarılar ve geri kazanım. İki insanın ortak iş akışı |
 | 5 · Lobi | Steam arkadaş odası, davet, iki kişilik servis ve deneysel dört koltuk, hazır onayı, ev sahibi başlatma, sürüm denetimi, kopma ve takım sesi | İki ve dört PC testi, tekrar katılma, gecikme ve ses ölçümü |
-| 6 · Yarış | Kokpitte perspektif çizimi, üç bot, solo üç tur, takım on tur, manuel park, tek servis, ayrı mühendis koltuğu | Dört kişilik gerçek yarış, süre, sürüş hissi, ekran oranları ve pit geçişi doğrulanmalı. Üç boyutlu pist ve pilot değişiminin canlı testi açık |
+| 6 · Yarış | 3B yol ve yedek perspektif çizimi, üç bot, solo üç tur, takım on tur, manuel park, tek servis, ayrı mühendis koltuğu | Dört kişilik gerçek yarış, süre, sürüş hissi, ekran oranları ve pit geçişi doğrulanmalı. 3B pist ve pilot değişiminin canlı testi açık |
 | 7 · İlerleme · `1c1e178`, `2a122cd` | Kuru, yağmurlu veya değişken hava, su birikintileri, tutuş ve hız farkı, puan, beş kokpit rengi, son ve en iyi pit süresi | Kayıt ve denge kontrolü. Kıyafet, ekipman geliştirme, yerleşim, farklı pistler ve takım ekonomisi açık |
 
-Faz 6 çalışmasında 73 çalışma zamanı kaynağı Roslyn ile Editör ve Windows Player tanımlarında ayrı ayrı derlendi. Unity, Play Mode, EXE, Steam, ses ve mikrofon açılmadı. Önceki `BOX-BOX-BOX-Online-Test-82ee4ef.zip` korundu. Eski derleme günlüğü sıfır hata gösteriyor. ZIP son bağlantı, takım sesi, yarış ve devir değişikliklerini içermiyor. Yeni paket üretilmedi.
+Faz 6 çalışmasında 75 çalışma zamanı kaynağı Roslyn ile Editör ve Windows Player tanımlarında ayrı ayrı derlendi. Unity, Play Mode, EXE, Steam, ses ve mikrofon açılmadı. Önceki `BOX-BOX-BOX-Online-Test-82ee4ef.zip` korundu. Eski derleme günlüğü sıfır hata gösteriyor. ZIP son bağlantı, takım sesi, yarış, devir ve 3B pist değişikliklerini içermiyor. Yeni paket üretilmedi.
 
 Önceki `1dcd679` raporunda 70/70 çevrimdışı co-op, 49/49 sentetik ses, 152/152 garaj ve 183/183 ek ön teker kontrolü var. Bunlar eski sürüme ait. Eski genel bot senaryosunda ayrıca 90 geçen, 40 başarısız ve 2 atlanan kontrol bildirildi. `2a08d87` görünmez iç bariyer değişikliği de iki oyuncu ile doğrulanmalı.
 
@@ -98,9 +106,10 @@ Repo kökünde yeni bir PowerShell 7 oturumunda [Run.ps1](../Unity/Tools/NetChec
 | Takım bağlantısı | 49 | Rol, girdi, bağlantı kesilmesi, yenilenme, çağrının kapanması ve garaj zaman aşımı |
 | Takım sesi | 65 | Sentetik baytlar, tercih, odak, rol, yarış, gönderen, sıra, sınırlar ve mesafe |
 | Yarış döngüsü | 49 | Solo ve takım kuralları, giriş, park, servis, botlar, ek tur ve süre örnekleri |
+| Pist geometrisi | 24 | Kesit uzunluğu, yön, şerit, tur geçişi, rakipler, kutu ve giriş boyası, su, yüzey sınırları, kamera geçişi ve yedek çizim kararı |
 | Pilot değişimi | 116 | Üretim paketleri, onay, iki mekaniker, rol, kamera, telsiz yetkileri, girdi, kopma, normal mod |
 
-`82ee4ef` tabanında 287, `fcadf8b` sürümünde 363 kontrol geçti. `d667a22` sürümündeki 17 tasarım kontrolünün yerini üretim koduna bağlı 116 kontrol aldı. Son kaynakta **531/531** sentetik kontrol geçti. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantıları, yakıt ve kanat FBX başlıkları ve ekip arkadaşı prefabı için geçti. Gerçek Steam teslimatı ve ekrandaki görüntü açık.
+`82ee4ef` tabanında 287, `fcadf8b` sürümünde 363 kontrol geçti. `d667a22` sürümündeki 17 tasarım kontrolünün yerini üretim koduna bağlı 116 kontrol aldı. `27a4d93` sürümündeki 531 kontrole 24 pist kontrolü eklendi. Son kaynakta **555/555** sentetik kontrol geçti. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantıları, yakıt ve kanat FBX başlıkları ve ekip arkadaşı prefabı için geçti. Gerçek Steam teslimatı ve ekrandaki görüntü açık.
 
 ## İki kişilik deneysel durum aktarımı
 
