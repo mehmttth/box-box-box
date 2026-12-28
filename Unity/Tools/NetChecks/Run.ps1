@@ -10,9 +10,12 @@ $files = @(
     "$PSScriptRoot/AuthorityChecks.cs"
     "$game/PitLayout.cs"
     "$PSScriptRoot/LayoutChecks.cs"
+    "$game/PitCrewRoom.cs"
+    "$PSScriptRoot/CrewRoomChecks.cs"
 )
 Add-Type -Path $files -CompilerOptions '/parallel-'
 "Lobby PASS $([BoxBoxBox.LobbyChecks]::Run())"
 "Snapshot PASS $([BoxBoxBox.SnapshotChecks]::Run())"
 "Authority PASS $([BoxBoxBox.AuthorityChecks]::Run())"
 "Layout PASS $([BoxBoxBox.LayoutChecks]::Run())"
+"Crew room PASS $([BoxBoxBox.CrewRoomChecks]::Run())"
