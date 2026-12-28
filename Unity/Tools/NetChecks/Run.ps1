@@ -4,6 +4,9 @@ $game = Join-Path $PSScriptRoot '../../BoxBoxBox/Assets/_Project/Scripts/Runtime
 $files = @(
     "$game/DuoLobby.cs"
     "$PSScriptRoot/LobbyChecks.cs"
+    "$game/PitSnapshot.cs"
+    "$PSScriptRoot/SnapshotChecks.cs"
 )
 Add-Type -Path $files -CompilerOptions '/parallel-'
 "Lobby PASS $([BoxBoxBox.LobbyChecks]::Run())"
+"Snapshot PASS $([BoxBoxBox.SnapshotChecks]::Run())"
