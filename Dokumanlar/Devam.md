@@ -11,9 +11,9 @@ Unity 6000.7.1f1 projesi [Unity/BoxBoxBox](../Unity/BoxBoxBox) altında. Başlan
 | 4 · Garaj | Elle veya rastgele iş listesi, tek araç, üç araç, sonsuz seri, ısıtıcı, ölçüm, teşhis, ortak hava, arıza ve sonuçlar | Arka arkaya farklı araçlarda erişim, tutuş, uyarılar ve geri kazanım. İki insanın ortak iş akışı |
 | 5 · Lobi · `1ee9b55`, `25c2d29` | Steam arkadaş odası, davet, iki koltuk, misafir onayı, ev sahibi başlatma, ayrılma, sürüm denetimi | İki PC testi, kopma ve yeniden katılma, gecikme ölçümü. Fizik ve kamera ev sahibinde |
 | 6 · Yarış · `110b2fa` | Kokpitte perspektif çizimi, üç bot, üç tur, araç durumu, otomatik mühendis paneli, manuel park, tek servis, tekrar sürüş | Sürüş hissi, tüm ekran oranları ve pit geçişi. Üç boyutlu yarış pisti, ayrı mühendis koltuğu, pilot değişimi, 5–8 dakika ve ekip yarışı açık |
-| 7 · İlerleme · `1c1e178` | Kuru veya yağmur, tutuş ve hız farkı, puan, beş kokpit rengi, son ve en iyi pit süresi | Kayıt ve denge kontrolü. Kıyafet, ekipman geliştirme, yerleşim, farklı pistler, dinamik hava ve takım ekonomisi açık |
+| 7 · İlerleme · `1c1e178`, `2a122cd` | Kuru, yağmurlu veya değişken hava, su birikintileri, tutuş ve hız farkı, puan, beş kokpit rengi, son ve en iyi pit süresi | Kayıt ve denge kontrolü. Kıyafet, ekipman geliştirme, yerleşim, farklı pistler ve takım ekonomisi açık |
 
-Son ağ çalışmasında statik inceleme, doğrudan C# testleri ve Roslyn ile Editör ve Windows Player tanımlarına göre derleme yapıldı. İki derlemede de 58 çalışma zamanı kaynak dosyası var. Unity içe aktarımı, Play Mode, paket üretimi, Steam, ses ve mikrofon testleri yapılmadı.
+Son ağ çalışmasında statik inceleme, doğrudan C# testleri ve Roslyn ile Editör ve Windows Player tanımlarına göre derleme yapıldı. İki derlemede de 62 çalışma zamanı kaynak dosyası var. Unity içe aktarımı, Play Mode, paket üretimi, Steam, ses ve mikrofon testleri yapılmadı.
 
 Önceki `1dcd679` raporunda 70/70 çevrimdışı co-op, 49/49 sentetik ses, 152/152 garaj ve 183/183 ek ön teker kontrolü var. Bunlar eski sürüme ait. Eski genel bot senaryosunda ayrıca 90 geçen, 40 başarısız ve 2 atlanan kontrol bildirildi. `2a08d87` görünmez iç bariyer değişikliği de iki oyuncu ile doğrulanmalı.
 
@@ -32,6 +32,7 @@ Repo kökünde yeni bir PowerShell 7 oturumunda [Run.ps1](../Unity/Tools/NetChec
 
 ```powershell
 & ./Unity/Tools/NetChecks/Run.ps1
+& ./Unity/Tools/NetChecks/CheckGarage.ps1
 ```
 
 | Kontrol grubu | Geçen | Kapsam |
@@ -39,29 +40,33 @@ Repo kökünde yeni bir PowerShell 7 oturumunda [Run.ps1](../Unity/Tools/NetChec
 | Lobi | 23 | 45 saniye bekleme, üye verisi okuma aralığı, hazır olma ve iptal, yayın hatası, başlangıç, ilk paketten önceki bekleme, 20 saniyelik oyun bağlantısı sınırı, yeniden katılma ve abonelik |
 | Durum paketi | 26 | Gönderen, oturum kimliği, sıra, bütünlük, geçersiz koordinatlar, hatalı kayıtta eski durumun korunması ve tam yenileme |
 | Yetki ve komut | 32 | Dört sanal katılımcı, rol ve koltuk kuralları, kişi başına sıra, eşzamanlı istek, tekrar, yeni araç, standart biçimden geçiş ve E tuşunun sonraki karede bir kez tüketilmesi |
+| Yerel görüntü | 67 | Her zorunlu kaydın sırayla eksilmesi, iki oyuncu kimliği, görüş açısı, ikinci tabanca ve görüntü zaman aşımı |
+| Dört koltuk | 24 | Pilot, mühendis ve iki mekanikerin yetkileri, mesaj türleri, tekrar, kopma, ayrılma ve yeni oturum |
+| Pist | 9 | Eski kayıtlar, hava geçişi, puanlar, su birikintisi, hız ve şerit etkisi, tur ölçeği |
 
-Bu toplam 81 kontrolde ağ yerine doğrudan bellek kullanıldı. Steam çağrılarının gerçekten teslim edilmesi ve sahnedeki fizik ayrıca kontrol edilmeli. Kaynak adımları sırasıyla `55f3338`, `1c86dc3`, `af3421f`, `f8de46d`.
+181 sentetik kontrol ağ veya grafik motoru kullanmadan geçti. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantılarını, yakıt ve kanat FBX başlıklarını ve ekip arkadaşı prefabının varlığını okur. Bunlar ekrandaki görüntünün veya gerçek Steam teslimatının kanıtı değildir.
 
 ## İki kişilik deneysel durum aktarımı
 
 Normal başlatmada iki koltuklu `pit-duo-05` ve 18 baytlık girdi çalışır. Yeni yolu denemek için aynı test paketinin **iki kopyasına da** başlatma argümanı olarak `-bbb-pit-state` verilir. Odayı yeniden kur. Yalnız bir tarafta bu seçenek varsa standart bağlantı devam eder. İki taraf da seçmişse misafir o anki başlangıç kimliğiyle abone olur. İlk doğrulanmış durum gelene kadar girdi biçimi değişmez.
 
-- Ev sahibi [PitStateFeed](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/PitStateFeed.cs) üzerinden yaklaşık 80 ms arayla 48233 kanalına tam nesne listesi yollar. Kimlikler tabancalar için 1–2, krikolar için 10’dan, oyuncular için 20’den, lastikler için 100’den başlar. Lastik kimliği ilk oluşum sırasını izler. Yeni araç düzeni eski eşyanın sürümünü geçersiz kılar.
-- Misafir F9’a basılı tutunca yerel durum haritasını görür. Kendi konumu camgöbeği, arkadaşı beyaz, aletler turuncu, lastikler yeşil, anlık hedef sarı görünür. Sayaç ilerlemeli. Harita sadece teşhis içindir. Asıl görüntü hâlâ JPEG akışıdır.
+- Ev sahibi [PitStateFeed](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/PitStateFeed.cs) üzerinden en sık 50 ms arayla 48233 kanalına tam liste yollar. `bbb-state-v2` düzeninde 60 kayıt bulunur. İkinci tabanca varsa 61 kayıt olur. İki oyuncu, gözler, tutuş noktaları, araç gövdesi, teker yuvaları, 14 lastik ve merkez bijonları, krikoların hareketli parçaları, yakıt bidonu ve bağlantısı, normal, yedek ve hasarlı kanatlar ayrı kimlik taşır. Her yeni araç düzeni eşya sürümlerini yeniler.
+- [PitLocalView](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/PitLocalView.cs) misafirin bilgisayarında ayrı kamera ve görsel kopyalar kurar. Konum ve yön verisini ev sahibi belirler. Misafirin kendi garaj simülasyonu duraklatılır. Sağ üstte **YEREL** yazısını kontrol et. F9 basılıyken harita ve sayaç görünür. F10 ile yerel görünüm ve JPEG yayını arasında geçiş yapılır. İlk tam kare gelmezse, bir kayıt eksikse veya veri 400 ms eskirse JPEG görünümü kullanılır. Yerel görünüm bildirildiğinde ev sahibi yedek JPEG üretimini yaklaşık saniyede üç kareye düşürür.
 - Girdi tek güvenilir kanaldan 40 baytlık sürümlü biçime geçer. [PitAuthority](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/PitAuthority.cs) Steam gönderenini, rolü, oturumu ve artan sırayı denetler. E işleminde gerçek hedefin kimliği ve sürümü yeniden karşılaştırılır. Kabul edilirse normal etkileşim çalışır. Seçim değiştiyse son durumu bekleyip tekrar E’ye bas. Geçiş sonrasında eski paketler kabul edilmez. Standart moda dönmek için argüman olmadan yeniden başlat.
 - İki PC’de sırayla argümansız, yalnız misafir seçmiş ve iki taraf da seçmiş durumları dene. Aynı tabancaya uzan, raftan lastik al, tak, krikoyu bırak, R ile sıfırla ve yeniden katıl. F9 sayacını, sahipliği, reddedilen girişleri ve kare sürelerini kaydet.
-- Kapsam oyuncu konumları, tabanca, kriko ve lastiklerdir. Kanatlar, yakıt bağlantısı, bütün istasyonlar, araç yarışı, animasyonlar ve her etkileşimin sonucuna özgü onay mesajları henüz bu kanalda yok. Hızlı hedef değişiminde veya paket kaybında bir E isteği eski hedef nedeniyle düşebilir. Bu yüzden seçenek varsayılan olarak kapalıdır.
+- İki araçta da F10 ile el konumu, kriko kolu, bijon dönüşü, kanat rengi, dolum ve ekip arkadaşı pozunu karşılaştır. F8 sonrasında kamera, yerel eşyalar ve HUD eski durumuna dönmeli. Yerel HUD sadeleştirilmiş. Parmak animasyonları, yağ ve köpük, istasyonlar ve bütün işlem bildirimleri çoğaltılmıyor. Yerel kamera sahibi de hareket için ev sahibinden poz bekliyor. Yüksek gecikmede nişan veya E eski hedefe denk gelebilir. Kamera yedeği komut biçimini sıfırlamaz. Tam geri dönüş için iki cihazı da argümansız yeniden başlat.
 
 ## Tek kişilik kabul turu
 
 - Tek Kişilik Yarış → Kuru → Yarışı Başlat. W gaz, S fren, A/D yön, boşluk sert fren, Tab otomatik mühendis bilgisi. Piti bilerek kaçır. Servis olmadan finiş çizgisini geçersen ek tur gelmeli.
 - Sağ şeritte en fazla 100 km/sa ile gir. Kutuyu geç, S ile düzelt ve boşlukla dur. Lastik aşınması en az %75, yakıt %60 altı ve hasarlı kanatlar için garajdaki iş listesini karşılaştır. R servisi tekrarlar. Eksik işte sürüş başlamamalı.
 - Araç çıkışından sonra kokpite dön. Servis süresi yarışa eklenir ve rakipler bu süre kadar ilerler. W ile devam et. Finişten önce Esc ile ayrılırsan puan verilmemeli. Garajda Esc menüsünden Yarıştan Ayrıl seçeneğini ayrıca dene.
-- Finişte Enter ile dön. Kuru yarış +2, yağmur +3 puan verir. Nane 2, Kiraz 5, Leylak 9 puanda açılır. Yeniden açılışta seçimleri ve pit rekorunu doğrula. Kayıt alanı `bbb.solo.v1.`. Klasik dört lastik rekoru ayrı kalmalı.
+- Değişken havada ilk turun 1050. metresinde yağmur başlamalı. Tab ile şematik pistte kendi işaretini, üç botu, sektör ve pit girişini kontrol et. İkinci turda 392–440 m soldan, 784–832 m sağdan su birikintisini dene. Aynı hızda kuru çizgiyle karşılaştır.
+- Finişte Enter ile dön. Kuru yarış +2, yağmur +3, değişken hava +4 puan verir. Nane 2, Kiraz 5, Leylak 9 puanda açılır. Yeniden açılışta seçimleri ve pit rekorunu doğrula. Kayıt alanı `bbb.solo.v1.`. Klasik dört lastik rekoru ayrı kalmalı.
 
 ## Dört oyuncuya geçiş sırası
 
 1. [SteamPit](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/SteamPit.cs) şu an tek eşe göre çalışıyor. Protokol `pit-duo-05`, giriş ve JPEG kanalı 48231, isteğe bağlı bas-konuş 48232. [CoopRig](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/CoopRig.cs) tek misafir oluşturuyor. Her ek oyuncuya ayrı 800×450 video üretmek yerine iki kişide yerel görüntülemeyi doğrula.
-2. Kişi başına kimlik, koltuk, rol, hazır durumu ve sıra denetimi deneysel yolda var. Steam tarafındaki tek misafir, tek kamera, tek kumanda ve tek bağlantı sayacını ayrı oyuncu bağlantılarına böl. Pilot ve mühendis için bağımsız komutları tanımla. Rol tablosu tek başına bu rolleri oynatmaz.
-3. İki cihazda sahipliği doğruladıktan sonra eksik servis nesnelerini ve olayları ekle. Bijon, kriko, kanat ve yakıt sonuçlarını ayrı onayla. Yerel 3B çizim için hız, ara kareler ve düzeltme ekle. Yeni bağlantıya tüm servis ve yarış durumunu gönder.
+2. [PitCrewRoom](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/PitCrewRoom.cs) dört koltuğu bellekte yönetir. Ev sahibi pilot, diğer koltuklar mühendis ve iki mekanikerdir. Sürüş, pit çağrısı ve mekaniker komutlarını kimliğe ve sıraya göre ayırır. Steam menüsüne, dört kumandaya ve yarış simülasyonuna bağlı değildir. Sonraki adım bu oda için ayrı protokol, oyuncu başına bağlantı ve servis sahnesi bağlamaktır.
+3. İki cihazda sahipliği doğruladıktan sonra eksik servis nesnelerini ve olayları ekle. Bijon, kriko, kanat ve yakıt sonuçlarını ayrı onayla. Yumuşatılan kamera konumunu yerel girdi tahmini ve ev sahibi düzeltmesiyle karşılaştır. Yeniden bağlanana tam yarış ve servis geçmişi gönder.
 4. Aynı testi iki yerel kamerayla geçince pilot, mühendis ve iki mekaniker ekle. Yarış saatini host yönetsin. Mühendis telemetriyi alsın, mekanikerler ortak servis listesini işlesin. Dört kişiyle gecikme, bant genişliği, kare süresi ve boşta beklemeyi ölçmeden altı kişiye geçme.
