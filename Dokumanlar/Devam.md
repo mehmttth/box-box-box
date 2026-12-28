@@ -2,7 +2,18 @@
 
 Unity 6000.7.1f1 projesi [Unity/BoxBoxBox](../Unity/BoxBoxBox) altında. Başlangıç sahnesi [PitGarage](../Unity/BoxBoxBox/Assets/_Project/Scenes/PitGarage.unity). Güncel çalışmalar yerel `hive/faz5-20261227` dalında, taban `2a08d87`. İlk kontrol için `git status -sb` ve `git log -12 --oneline` kullan.
 
-**Şu an üç ayrı akış var.** Garajda antrenman, bir arkadaşla iki mekanikerlik servis ve tek kişilik kokpit yarışı. Yarış sırasında oyuncu kendi servisini yapıyor. İki mekanikerle yarışa veya dört kişilik takıma geçiş henüz yok.
+**Akışlar.** Garajda antrenman, bir arkadaşla iki mekanikerlik servis, tek kişilik kokpit yarışı ve `-bbb-crew4` argümanıyla **deneysel** dört kişilik takım yarışı. Dört kişilik akış gerçek Steam'de hiç denenmedi.
+
+## Dört kişilik takım yarışı (deneysel)
+
+[SteamCrewRun](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/SteamCrewRun.cs) odayı yarışa bağlar. Ev sahibi pilottur, katılım sırasına göre mühendis ve iki mekaniker gelir. Dört kopya da aynı paketten `-bbb-crew4` ile açılır. Argümansız açılış eski iki kişilik modu kullanır.
+
+- Protokol `pit-crew-01`, kanallar 48241 (girdi), 48242 (telemetri), 48243 (garaj durumu). Sürüm eşleşmesi aynı `Application.buildGUID` ister.
+- Mühendis `B` ile pite çağırır. Pilot kutuda durunca mekanikerler yerel görüntüyle servise geçer. Pilot bu sırada takım ekranını görür. Servis bitince kokpite döner.
+- JPEG yedeği ve sesli sohbet bu modda yok. Mekaniker kamerası açılamazsa oyuncu odadan çıkar.
+- Ev sahibi 20, misafir 25 saniye veri alamazsa bağlantı kapanır. Esc yarışı bırakır, F8 odadan ayrılır.
+
+Canlı testte sırayla: dört koltuk ve hazır onayları, start, `B` çağrısı, pit girişi, iki mekanikerin aynı anda E kullanması, servis sonrası piste dönüş, finiş, odaya dönüp ikinci yarış, her rolden ayrılma.
 
 ## Kapsam ve kanıt
 
@@ -44,7 +55,7 @@ Repo kökünde yeni bir PowerShell 7 oturumunda [Run.ps1](../Unity/Tools/NetChec
 | Dört koltuk | 24 | Pilot, mühendis ve iki mekanikerin yetkileri, mesaj türleri, tekrar, kopma, ayrılma ve yeni oturum |
 | Pist | 9 | Eski kayıtlar, hava geçişi, puanlar, su birikintisi, hız ve şerit etkisi, tur ölçeği |
 
-181 sentetik kontrol ağ veya grafik motoru kullanmadan geçti. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantılarını, yakıt ve kanat FBX başlıklarını ve ekip arkadaşı prefabının varlığını okur. Bunlar ekrandaki görüntünün veya gerçek Steam teslimatının kanıtı değildir.
+2026-12-28 çalıştırmasında koltuk (27), yarış paketi (44) ve takım bağlantısı (35) grupları da eklenmiş haliyle 287 sentetik kontrol ağ veya grafik motoru kullanmadan geçti. Aynı gün Roslyn derlemesi ve Unity derlemesi yapılmadı. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantılarını, yakıt ve kanat FBX başlıklarını ve ekip arkadaşı prefabının varlığını okur. Bunlar ekrandaki görüntünün veya gerçek Steam teslimatının kanıtı değildir.
 
 ## İki kişilik deneysel durum aktarımı
 
@@ -67,6 +78,6 @@ Normal başlatmada iki koltuklu `pit-duo-05` ve 18 baytlık girdi çalışır. Y
 ## Dört oyuncuya geçiş sırası
 
 1. [SteamPit](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/SteamPit.cs) şu an tek eşe göre çalışıyor. Protokol `pit-duo-05`, giriş ve JPEG kanalı 48231, isteğe bağlı bas-konuş 48232. [CoopRig](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/CoopRig.cs) tek misafir oluşturuyor. Her ek oyuncuya ayrı 800×450 video üretmek yerine iki kişide yerel görüntülemeyi doğrula.
-2. [PitCrewRoom](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/PitCrewRoom.cs) dört koltuğu bellekte yönetir. Ev sahibi pilot, diğer koltuklar mühendis ve iki mekanikerdir. Sürüş, pit çağrısı ve mekaniker komutlarını kimliğe ve sıraya göre ayırır. Steam menüsüne, dört kumandaya ve yarış simülasyonuna bağlı değildir. Sonraki adım bu oda için ayrı protokol, oyuncu başına bağlantı ve servis sahnesi bağlamaktır.
+2. [PitCrewRoom](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/PitCrewRoom.cs) koltuk yetkilerini tutar ve yukarıdaki deneysel moda bağlıdır. Sıradaki iş dört PC'de canlı doğrulamadır.
 3. İki cihazda sahipliği doğruladıktan sonra eksik servis nesnelerini ve olayları ekle. Bijon, kriko, kanat ve yakıt sonuçlarını ayrı onayla. Yumuşatılan kamera konumunu yerel girdi tahmini ve ev sahibi düzeltmesiyle karşılaştır. Yeniden bağlanana tam yarış ve servis geçmişi gönder.
 4. Aynı testi iki yerel kamerayla geçince pilot, mühendis ve iki mekaniker ekle. Yarış saatini host yönetsin. Mühendis telemetriyi alsın, mekanikerler ortak servis listesini işlesin. Dört kişiyle gecikme, bant genişliği, kare süresi ve boşta beklemeyi ölçmeden altı kişiye geçme.

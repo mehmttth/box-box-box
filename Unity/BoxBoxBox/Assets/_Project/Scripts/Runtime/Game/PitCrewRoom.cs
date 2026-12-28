@@ -6,7 +6,7 @@ namespace BoxBoxBox
     // against its current item revision before executing an interaction.
     internal struct PitCrewAction
     {
-        internal ulong Sender;
+        internal ulong Sender, Epoch;
         internal int Slot;
         internal PitRole Role;
         internal uint Sequence;
@@ -111,7 +111,7 @@ namespace BoxBoxBox
             if(!Playing || data==null || data.Length<16 || !(now>=0 && now<=float.MaxValue)) return false;
             var seat=seats.Find(sender);
             if(seat==null || !seat.Ready || now<seat.LastSeen) return false;
-            var accepted=new PitCrewAction { Sender=sender,Slot=seat.Slot,Role=seat.Role,
+            var accepted=new PitCrewAction { Sender=sender,Epoch=Epoch,Slot=seat.Slot,Role=seat.Role,
                 Sequence=BitConverter.ToUInt32(data,12) };
             if(seat.Role==PitRole.Mechanic)
             {

@@ -223,6 +223,7 @@ namespace BoxBoxBox
         void AcceptInvite(CSteamID room)
         {
             if (!room.IsLobby() || room == lobby) return;
+            if(CrewMode && Playing) { Tell("Önce takım yarışından ayrıl"); return; }
             if (SoloRace) { Tell("Önce yarışı bitir veya yarıştan ayrıl"); return; }
             ShowInvitation=true;
             if (InRoom || creating || pending.IsValid()) { Tell("Davet için önce odadan ayrıl"); return; }
@@ -545,15 +546,15 @@ namespace BoxBoxBox
         }
 
         Vector2 turn;
-        void GuestInput()
+        byte[] ReadControls(bool visible)
         {
             var input=GameInput.I;
-            if (!input) return;
-            bool active=!covered && Application.isFocused && (gotImage || Local);
+            if (!input) return null;
+            bool active=!covered && Application.isFocused && visible;
             int held=active ? (input.Sprint?1:0)|(input.JumpDown?2:0)|(input.Crouch?4:0)|
                 (input.InteractDown?8:0)|(input.UseHeld?16:0)|(input.ThrowHeld?32:0)|(input.CancelDown?64:0) : 0;
             turn=active?turn+input.Look:Vector2.zero;
-            if (Now<nextInput && held==previous) return;
+            if (Now<nextInput && held==previous) return null;
             nextInput=Now+1f/60;
             var move=active?input.Move:Vector2.zero;
             var data=new byte[18];
@@ -563,6 +564,14 @@ namespace BoxBoxBox
             BitConverter.TryWriteBytes(data.AsSpan(6),move.y);
             BitConverter.TryWriteBytes(data.AsSpan(10),turn.x);
             BitConverter.TryWriteBytes(data.AsSpan(14),turn.y);
+            return data;
+        }
+
+        void GuestInput()
+        {
+            var data=ReadControls(gotImage || Local);
+            if(data==null) return;
+            int held=data[0];
             // Stay on the original 18-byte format until the first validated
             // snapshot. Exactly one reliable command goes out in either mode.
             if(replica!=null) data=replica.Input(data);
@@ -672,6 +681,7 @@ namespace BoxBoxBox
 
         void LateUpdate()
         {
+            if(CrewMode) { PresentCrew(); return; }
             if(replica!=null) PresentGuest();
             if(!duo.SendFrames || !rigActive || Now-duo.LastPacket>2f) return;
             if(!PitStopSession.I || !PitStopSession.I.Guest) return;
@@ -718,6 +728,7 @@ namespace BoxBoxBox
 
         void OnGUI()
         {
+            if(CrewMode) { DrawCrew(); return; }
             if(!CrewMode && Guest && Playing)
             {
                 GUI.depth=-100;
@@ -745,7 +756,7 @@ namespace BoxBoxBox
             string job=(car.Flags&4)==0 ? "LASTİK SERVİSİ" : "KANAT VE YAKIT";
             if((car.Flags&8)!=0) job="ÇIKIŞI AÇ";
             GUI.Box(new Rect(14,14,330,34),$"{job}   ·   {secure}/4 sıkı   ·   Yakıt %{fuel.Flags&127}");
-            GUI.Box(new Rect(Screen.width-256,14,242,34),"YEREL   ·   F9 harita   ·   F10 yayın");
+            GUI.Box(new Rect(Screen.width-256,14,242,34),CrewMode?"TAKIM   ·   F9 harita   ·   F8 ayrıl":"YEREL   ·   F9 harita   ·   F10 yayın");
             float x=Screen.width*.5f,y=Screen.height*.5f;
             GUI.DrawTexture(new Rect(x-2,y-2,4,4),Texture2D.whiteTexture);
             var focus=PitFocus.From(replica);

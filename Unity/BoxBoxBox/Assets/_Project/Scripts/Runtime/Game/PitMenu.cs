@@ -55,10 +55,17 @@ namespace BoxBoxBox
             hud.enabled=false;
         }
 
-        void Play()
+        // Start() moves the car into the box for the menu backdrop. Put it back
+        // before any garage service, including one that never passes through Play().
+        internal void LeaveShowcase()
         {
             if(!playing) session.car.transform.SetPositionAndRotation(parked,direction);
             playing=true;
+        }
+
+        void Play()
+        {
+            LeaveShowcase();
             visible=false;
             hud.enabled=!session.ViewingGuestStream;
             GameInput.I.Blocked=false;
@@ -105,6 +112,15 @@ namespace BoxBoxBox
 
         void Update()
         {
+            if(net.CrewMode && net.Playing)
+            {
+                if(!inMatch)
+                {
+                    connected=inMatch=true;
+                    Cockpit();
+                }
+                return;
+            }
             if(race.Active) return;
             if(race.InService && !visible && session.Phase==SessionPhase.Results &&
                 serviceJobs>0 && session.JobsDone==serviceJobs)
@@ -128,7 +144,6 @@ namespace BoxBoxBox
             if(net.Playing && !inMatch)
             {
                 connected=inMatch=true;
-                if(net.CrewMode) { Open(); tab=1; return; }
                 Play();
                 if(net.Hosting) session.StartPractice(null,0);
                 return;

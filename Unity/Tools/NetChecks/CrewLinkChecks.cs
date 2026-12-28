@@ -53,7 +53,21 @@ namespace BoxBoxBox
                 var command=link[i].GuestCommand(false,controls,new PitFocus((ushort)(i+100),7));
                 Check(host.Route(ids[i],command,6,out var action) && action.Focus.Id==100+i && action.Controls[1]==8,
                     "independent mechanic input");
+                var input=new PitInputStream(null,ids[i]);
+                Check(!new PitInputStream(null,link[i].Partner).Stage(host,action,false) &&
+                    !input.Stage(host,action,true),"other mechanic and pause");
+                Check(input.Stage(host,action,false) && !input.Stage(host,action,false),"stage exactly once");
+                input.NextFrame();
+                Check(input.Consume((ushort)(100+i),7) && !input.Consume((ushort)(100+i),7),"execute once");
             }
+            race.Stage=CrewStage.Driving; race.Done=1; race.Serviced=true; race.PitTime=16;
+            frame=host.Publish(race);
+            Check(link[2].Receive(ids[0],frame,6) && link[2].State.Serviced && link[2].State.Done==1,"back to track");
+            Check(host.Route(ids[3],link[3].GuestCommand(false,controls,default),6,out var late)
+                && !new PitInputStream(null,ids[3]).Stage(host,late,false),"late E after service ignored");
+            race.Stage=CrewStage.Finish; race.Lap=3; race.Progress=4800;
+            frame=host.Publish(race);
+            Check(engineer.Receive(ids[0],frame,6) && engineer.State.Stage==CrewStage.Finish,"engineer sees finish");
             Check(!host.Expired(23) && host.Expired(24) && !link[3].Fresh(7),"per-peer timeouts");
             seats[0].ResetRun();
             Check(!host.Current && !host.Route(ids[1],call,25,out _),"host reset");

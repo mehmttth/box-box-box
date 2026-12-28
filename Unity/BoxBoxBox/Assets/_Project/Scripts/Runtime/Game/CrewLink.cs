@@ -29,7 +29,8 @@ namespace BoxBoxBox
 
         internal bool Expired(float now)
         {
-            if(Slot!=0) return now-seen[0]>20;
+            // Guests wait longer, so the host's reset reaches them before they leave.
+            if(Slot!=0) return now-seen[0]>25;
             for(int i=1;i<=3;i++) if(now-seen[i]>20) return true;
             return false;
         }

@@ -123,6 +123,7 @@ namespace BoxBoxBox
         readonly PitAuthority roster;
         readonly ulong remote;
         PitFocus? queued, sampled;
+        uint stagedSequence;
         internal bool Negotiated { get; private set; }
 
         internal PitInputStream(PitAuthority authority,ulong sender)
@@ -131,10 +132,22 @@ namespace BoxBoxBox
             remote=sender;
         }
 
+        // Four-seat commands already passed PitCrewRoom.Route on the host.
+        internal bool Stage(CrewLink link,PitCrewAction action,bool paused)
+        {
+            if(!link.Current || link.Slot!=0 || link.State.Stage!=CrewStage.Service || action.Epoch!=link.Epoch ||
+                action.Sequence<=stagedSequence || action.Role!=PitRole.Mechanic || action.Sender!=remote ||
+                action.Controls==null || action.Controls.Length!=18 || paused) return false;
+            stagedSequence=action.Sequence;
+            Negotiated=true;
+            if((action.Controls[0]&8)!=0) queued=action.Focus;
+            return true;
+        }
+
         internal bool Accept(ulong sender,byte[] packet,float now,bool paused,out byte[] controls)
         {
             controls=null;
-            if(sender!=remote || !roster.Playing || roster.Find(sender)?.Role!=PitRole.Mechanic || packet==null) return false;
+            if(sender!=remote || roster==null || !roster.Playing || roster.Find(sender)?.Role!=PitRole.Mechanic || packet==null) return false;
             if(packet.Length==18 && !Negotiated) { controls=packet; return true; }
             if(!roster.Receive(sender,packet,now,out controls,out var focus)) return false;
             Negotiated=true;

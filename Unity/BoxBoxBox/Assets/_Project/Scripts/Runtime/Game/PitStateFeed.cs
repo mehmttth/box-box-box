@@ -13,7 +13,8 @@ namespace BoxBoxBox
         Transform core;
         readonly PitVersions versions=new();
         PitStopSession session;
-        PlayerHands guest;
+        PlayerHands guest, partner;
+        CrewLink crew;
         PitAuthority roster;
         Action<byte[]> transmit;
         ulong epoch, host, remote;
@@ -32,6 +33,23 @@ namespace BoxBoxBox
             controls=null;
             if(!guest && packet.Length!=18) return false;
             return stream.Accept(sender,packet,now,session.Paused,out controls);
+        }
+
+        internal void BindMechanic(PitStopSession pit,CrewLink link,bool first,ulong other,ulong self,Action<byte[]> send)
+        {
+            Bind(pit,null,link.Epoch,other,self,send);
+            crew=link;
+            guest=first?pit.hands:pit.Guest;
+            partner=first?pit.Guest:pit.hands;
+            guest.CheckRemoteAction=AllowAction;
+        }
+
+        internal void Feed(CrewLink link,PitCrewAction action)
+        {
+            if(crew!=link || !guest || !stream.Stage(link,action,session.Paused)) return;
+            var keys=action.Controls;
+            guest.motor.Controls.Feed(new Vector2(BitConverter.ToSingle(keys,2),BitConverter.ToSingle(keys,6)),
+                new Vector2(BitConverter.ToSingle(keys,10),BitConverter.ToSingle(keys,14)),keys[0],keys[1]);
         }
 
         bool AllowAction()
@@ -69,7 +87,7 @@ namespace BoxBoxBox
 
         PitObjectState Sample(Component item,ushort id,bool focused,int extra=0)
         {
-            ulong owner=Holds(session.hands,item)?host:Holds(guest,item)?remote:0;
+            ulong owner=Holds(partner,item)?host:Holds(guest,item)?remote:0;
             int flags=item switch
             {
                 Tire t => (int)t.State | (t.IsWorn?8:0) |
@@ -101,15 +119,15 @@ namespace BoxBoxBox
             // frame's E edge with this frame's accepted input.
             stream.NextFrame();
             if(stream.Negotiated && guest && guest.CheckRemoteAction==null) guest.CheckRemoteAction=AllowAction;
-            if(!session || !session.Guest || !roster.Playing || Time.realtimeSinceStartup<next) return;
+            if(!session || !session.Guest || (crew!=null ? !crew.Current : !roster.Playing) || Time.realtimeSinceStartup<next) return;
             next=Time.realtimeSinceStartup+.05f;
-            guest=session.Guest;
+            if(crew==null) { guest=session.Guest; partner=session.hands; }
             var tires=session.SpawnedTires;
             var car=session.car;
             if(tires.Count!=TireCount || session.jacks.Length!=JackCount || !car.FrontWing ||
                 !car.RearWing || !car.Fuel || car.hubs.Length!=4) return;
             if(!core) core=car.chassis.Find("Body/Core");
-            if(!hostArms) hostArms=session.hands.GetComponentInChildren<FPSHands>();
+            if(!hostArms) hostArms=partner.GetComponentInChildren<FPSHands>();
             if(!guestArms) guestArms=guest.GetComponentInChildren<FPSHands>();
             if(!hostArms || !guestArms || !core) return;
             int count=Records+(session.Air.Shared?1:0);
@@ -120,11 +138,11 @@ namespace BoxBoxBox
             {
                 if(item) objects[n++]=Sample(item,(ushort)id,item==focus,extra);
             }
-            Add(session.hands,Players+roster.Find(host).Slot);
-            Add(guest,Players+roster.Find(remote).Slot);
+            Add(partner,Players);
+            Add(guest,Players+1);
             Add(session.gun,Gun);
             if(session.Air.Shared) Add(session.Air.Spare,Spare);
-            Add(session.playerCamera.cam,HostEye);
+            Add(partner.cam.cam,HostEye);
             Add(guest.cam.cam,Eye);
             Add(hostArms.gripL,Arms); Add(hostArms.gripR,Arms+1);
             Add(guestArms.forearmL,Arms+2); Add(guestArms.forearmR,Arms+3);
