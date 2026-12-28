@@ -8,23 +8,33 @@ Unity 6000.7.1f1 projesi [Unity/BoxBoxBox](../Unity/BoxBoxBox) altında. Başlan
 
 [SteamCrewRun](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/SteamCrewRun.cs) odayı yarışa bağlar. Ev sahibi pilottur, katılım sırasına göre mühendis ve iki mekaniker gelir. Dört kopya da aynı paketten `-bbb-crew4` ile açılır. Argümansız açılış eski iki kişilik modu kullanır.
 
-- Protokol `pit-crew-01`, kanallar 48241 (girdi), 48242 (telemetri), 48243 (garaj durumu). Sürüm eşleşmesi aynı `Application.buildGUID` ister.
+- Protokol `pit-crew-01`, kanallar 48241 (girdi), 48242 (telemetri), 48243 (garaj durumu), 48244 (isteğe bağlı takım sesi). Sürüm eşleşmesi aynı `Application.buildGUID` ister.
 - Mühendis `B` ile pite çağırır. Pilot kutuda durunca mekanikerler yerel görüntüyle servise geçer. Pilot bu sırada takım ekranını görür. Servis bitince kokpite döner.
-- JPEG yedeği ve sesli sohbet bu modda yok. Mekaniker kamerası açılamazsa oyuncu odadan çıkar.
-- Ev sahibi 20, misafir 25 saniye veri alamazsa bağlantı kapanır. Esc yarışı bırakır, F8 odadan ayrılır.
+- JPEG yedeği yok. Kamera açılamazsa veya servis sırasında 20 saniyeden uzun süre eksiksiz garaj durumu gelmezse ilgili mekaniker odadan çıkar. Üyelik değişince yarış sıfırlanır.
+- `6f2c4bc` ile Steam üyelik bildirimi koltuk kontrolünü öne alır. Doğrudan bağlantı hatası o eşin verisini geçersiz kılar. Mühendis bağlantısı kesilirse pit çağrısı silinir. Yalnızca yeni, doğrulanmış oyun verisi bağlantıyı geri getirir. Ses paketleri süreyi uzatmaz.
+- Ev sahibi herhangi bir misafirden 20 saniyeden uzun süre girdi alamazsa yarışı kapatıp lobiye döner. Pilottan 25 saniyeden uzun süre telemetri alamayan misafir odadan çıkar. Pilotta Esc yarışı bırakır, F8 odadan ayrılır. Kalıcı kopma sonrası oyuncu yeniden katılır, ekip yeniden hazır olur. Yarım yarış geri yüklenmez.
 
-Canlı testte sırayla: dört koltuk ve hazır onayları, start, `B` çağrısı, pit girişi, iki mekanikerin aynı anda E kullanması, servis sonrası piste dönüş, finiş, odaya dönüp ikinci yarış, her rolden ayrılma.
+Sessiz canlı test için dört ayrı PC, dört Steam hesabı ve aynı yeni tam paket gerekir. Dört koltuğu ve hazır onaylarını kontrol et. Başlangıç, `B` çağrısı, pit girişi, iki mekanikerin aynı anda E kullanması, servis sonrası piste dönüş, finiş ve ikinci yarışı dene. Her rolden ayrılma, geçici kesinti, zaman aşımı ve yeniden katılmada hazır durumunu karşılaştır. Ekip sesi kapalı kalsın.
+
+### Takım sesi · `45efd3e`, `22ccfd4`
+
+[CrewRadio](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/CrewRadio.cs) paketleri doğrular. [SteamCrewRadio](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/SteamCrewRadio.cs) gönderimi, dinlemeyi ve yarış bitiminde temizliği yönetir.
+
+- Dört kişilik modda Ayarlar → Takım Sesi varsayılan olarak kapalı. Dinleme ve bas-konuşu birlikte etkinleştirir. Dinleme ayrıca susturulabilir. Varsayılan tuş `T`. Takım izni ve tuşu ikili moddan bağımsızdır. Dinleme düzeyi, susturma ve mesafe ayarları ortaktır.
+- Pilot ve mühendis karşılıklı telsiz kullanır. Mühendis iki mekanikere de ulaşır ve her ikisini duyar. Pilotla mekaniker arasında doğrudan hat yoktur. İki mekaniker yalnız serviste birbirini konuma göre duyar. Ev sahibi dinleyene göre yönü hesaplar. 2,5 metreye kadar tam ses, varsayılan 14 metrede sessizlik, ayar aralığı 6–30 metre.
+- Ev sahibi kendi takım sesi kapalıyken de izin veren misafirler arasında sıkıştırılmış paketleri aktarır. Bu aktarım yerel dinleme veya kayıt gerektirmez. Üye tercihi yarış kimliğine bağlıdır. Eski yarış, yanlış koltuk, sahte gönderen, tekrar ve sınır aşımı reddedilir. Oyun odağı kaybolduğunda veya Steam katmanı açıldığında konuşma durur. Devam etmek için yeniden basmak gerekir.
+- Gerçek mikrofon, kodlama, eşzamanlı konuşma, stereo yön, tuş ve ses göstergesi kullanıcıların ayrı izniyle sınanmalı. Bu turda ses aygıtı kullanılmadı.
 
 ## Kapsam ve kanıt
 
 | Dilim | Kaynaktaki durum | Kapanış için gereken |
 | --- | --- | --- |
 | 4 · Garaj | Elle veya rastgele iş listesi, tek araç, üç araç, sonsuz seri, ısıtıcı, ölçüm, teşhis, ortak hava, arıza ve sonuçlar | Arka arkaya farklı araçlarda erişim, tutuş, uyarılar ve geri kazanım. İki insanın ortak iş akışı |
-| 5 · Lobi · `1ee9b55`, `25c2d29` | Steam arkadaş odası, davet, iki koltuk, misafir onayı, ev sahibi başlatma, ayrılma, sürüm denetimi | İki PC testi, kopma ve yeniden katılma, gecikme ölçümü. Fizik ve kamera ev sahibinde |
-| 6 · Yarış · `110b2fa` | Kokpitte perspektif çizimi, üç bot, üç tur, araç durumu, otomatik mühendis paneli, manuel park, tek servis, tekrar sürüş | Sürüş hissi, tüm ekran oranları ve pit geçişi. Üç boyutlu yarış pisti, ayrı mühendis koltuğu, pilot değişimi, 5–8 dakika ve ekip yarışı açık |
+| 5 · Lobi | Steam arkadaş odası, davet, iki kişilik servis ve deneysel dört koltuk, hazır onayı, ev sahibi başlatma, sürüm denetimi, kopma ve takım sesi | İki ve dört PC testi, tekrar katılma, gecikme ve ses ölçümü |
+| 6 · Yarış | Kokpitte perspektif çizimi, üç bot, üç tur, araç durumu, manuel park, tek servis, tekrar sürüş. Deneysel ekip yarışında ayrı mühendis koltuğu var | Ekip yarışı, sürüş hissi, ekran oranları ve pit geçişi canlı doğrulama bekliyor. Üç boyutlu yarış pisti, pilot değişimi ve 5–8 dakika hedefi açık |
 | 7 · İlerleme · `1c1e178`, `2a122cd` | Kuru, yağmurlu veya değişken hava, su birikintileri, tutuş ve hız farkı, puan, beş kokpit rengi, son ve en iyi pit süresi | Kayıt ve denge kontrolü. Kıyafet, ekipman geliştirme, yerleşim, farklı pistler ve takım ekonomisi açık |
 
-Son ağ çalışmasında statik inceleme, doğrudan C# testleri ve Roslyn ile Editör ve Windows Player tanımlarına göre derleme yapıldı. İki derlemede de 62 çalışma zamanı kaynak dosyası var. Unity içe aktarımı, Play Mode, paket üretimi, Steam, ses ve mikrofon testleri yapılmadı.
+Son ağ çalışmasında 71 çalışma zamanı kaynağı Roslyn ile Editör ve Windows Player tanımlarında ayrı ayrı derlendi. Unity, Play Mode, EXE, Steam, ses ve mikrofon açılmadı. Önceki `BOX-BOX-BOX-Online-Test-82ee4ef.zip` korundu. Eski derleme günlüğü sıfır hata gösteriyor. ZIP son bağlantı ve takım sesi değişikliklerini içermiyor. Yeni paket üretilmedi.
 
 Önceki `1dcd679` raporunda 70/70 çevrimdışı co-op, 49/49 sentetik ses, 152/152 garaj ve 183/183 ek ön teker kontrolü var. Bunlar eski sürüme ait. Eski genel bot senaryosunda ayrıca 90 geçen, 40 başarısız ve 2 atlanan kontrol bildirildi. `2a08d87` görünmez iç bariyer değişikliği de iki oyuncu ile doğrulanmalı.
 
@@ -54,8 +64,12 @@ Repo kökünde yeni bir PowerShell 7 oturumunda [Run.ps1](../Unity/Tools/NetChec
 | Yerel görüntü | 67 | Her zorunlu kaydın sırayla eksilmesi, iki oyuncu kimliği, görüş açısı, ikinci tabanca ve görüntü zaman aşımı |
 | Dört koltuk | 24 | Pilot, mühendis ve iki mekanikerin yetkileri, mesaj türleri, tekrar, kopma, ayrılma ve yeni oturum |
 | Pist | 9 | Eski kayıtlar, hava geçişi, puanlar, su birikintisi, hız ve şerit etkisi, tur ölçeği |
+| Koltuk ve üyelik | 27 | Roster, hazır onayı ve yeni yarış |
+| Yarış paketi | 44 | Telemetri kodlama, sıra ve geçerlilik |
+| Takım bağlantısı | 46 | Rol, girdi, bağlantı kesilmesi, yenilenme ve garaj zaman aşımı |
+| Takım sesi | 65 | Sentetik baytlar, tercih, odak, rol, yarış, gönderen, sıra, sınırlar ve mesafe |
 
-2026-12-28 çalıştırmasında koltuk (27), yarış paketi (44) ve takım bağlantısı (35) grupları da eklenmiş haliyle 287 sentetik kontrol ağ veya grafik motoru kullanmadan geçti. Aynı gün Roslyn derlemesi ve Unity derlemesi yapılmadı. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantılarını, yakıt ve kanat FBX başlıklarını ve ekip arkadaşı prefabının varlığını okur. Bunlar ekrandaki görüntünün veya gerçek Steam teslimatının kanıtı değildir.
+`82ee4ef` tabanında 287 kontrol geçti. Son kaynakta **363/363** sentetik kontrol geçti. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantıları, yakıt ve kanat FBX başlıkları ve ekip arkadaşı prefabı için geçti. Gerçek Steam teslimatı ve ekrandaki görüntü açık.
 
 ## İki kişilik deneysel durum aktarımı
 
@@ -77,7 +91,7 @@ Normal başlatmada iki koltuklu `pit-duo-05` ve 18 baytlık girdi çalışır. Y
 
 ## Dört oyuncuya geçiş sırası
 
-1. [SteamPit](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/SteamPit.cs) şu an tek eşe göre çalışıyor. Protokol `pit-duo-05`, giriş ve JPEG kanalı 48231, isteğe bağlı bas-konuş 48232. [CoopRig](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/CoopRig.cs) tek misafir oluşturuyor. Her ek oyuncuya ayrı 800×450 video üretmek yerine iki kişide yerel görüntülemeyi doğrula.
+1. [SteamPit](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/SteamPit.cs) varsayılan ikili modda tek eşle çalışır. Protokol `pit-duo-05`, giriş ve JPEG kanalı 48231, isteğe bağlı bas-konuş 48232. İki kişide yerel görüntülemeyi doğrula.
 2. [PitCrewRoom](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/PitCrewRoom.cs) koltuk yetkilerini tutar ve yukarıdaki deneysel moda bağlıdır. Sıradaki iş dört PC'de canlı doğrulamadır.
 3. İki cihazda sahipliği doğruladıktan sonra eksik servis nesnelerini ve olayları ekle. Bijon, kriko, kanat ve yakıt sonuçlarını ayrı onayla. Yumuşatılan kamera konumunu yerel girdi tahmini ve ev sahibi düzeltmesiyle karşılaştır. Yeniden bağlanana tam yarış ve servis geçmişi gönder.
-4. Aynı testi iki yerel kamerayla geçince pilot, mühendis ve iki mekaniker ekle. Yarış saatini host yönetsin. Mühendis telemetriyi alsın, mekanikerler ortak servis listesini işlesin. Dört kişiyle gecikme, bant genişliği, kare süresi ve boşta beklemeyi ölçmeden altı kişiye geçme.
+4. Pilotun yarış saatini, mühendis telemetrisini ve iki mekanikerin ortak servis listesini karşılaştır. Dört kişiyle gecikme, bant genişliği, kare süresi ve boşta beklemeyi ölçmeden altı kişiye geçme.
