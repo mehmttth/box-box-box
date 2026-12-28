@@ -128,6 +128,7 @@ namespace BoxBoxBox
             if(net.Playing && !inMatch)
             {
                 connected=inMatch=true;
+                if(net.CrewMode) { Open(); tab=1; return; }
                 Play();
                 if(net.Hosting) session.StartPractice(null,0);
                 return;
@@ -141,7 +142,7 @@ namespace BoxBoxBox
             if(!visible || tab!=2) binding=false;
             if(binding) { binding=!VoicePrefs.Bind(); return; }
             if(!GameInput.I.PauseDown) return;
-            if(net.Waiting) { tab=1; return; }
+            if(net.Waiting || (net.CrewMode && net.InRoom)) { tab=1; return; }
             if(net.Busy) { net.LeaveRoom(); tab=1; return; }
             if(!visible) Open();
             else if(tab==4) tab=3;
@@ -191,8 +192,9 @@ namespace BoxBoxBox
             for(int i=0;i<20;i++)Fill(new Rect(66+i*12,292+10*(i%2),10,10),Color.white);
             bool free=!net.InRoom && !net.Busy && !net.SoloRace;
             if(free && Button(64,318,340,"GARAJ ANTRENMANI",tab==3)) tab=3;
-            if(net.Waiting)
-                Label(new Rect(64,330,354,78),"PİT EKİBİ   /   "+(net.HasPeer?"2":"1")+" / 2",26,Orange,true);
+            if(net.Waiting || (net.CrewMode && net.InRoom))
+                Label(new Rect(64,330,354,78),net.CrewMode?$"TAKIM   /   {net.CrewCount} / 4":
+                    "PİT EKİBİ   /   "+(net.HasPeer?"2":"1")+" / 2",26,Orange,true);
             else if(!net.Busy && Button(64,374,340,playing?"DEVAM ET":"OYNA",tab==0)) Play();
             if(free && Button(64,430,340,"TEK KİŞİLİK YARIŞ",tab==5)) tab=5;
             if(!net.SoloRace && Button(64,486,340,net.InRoom?"TAKIM LOBİSİ":"MULTIPLAYER",tab==1))
@@ -223,7 +225,7 @@ namespace BoxBoxBox
                 Label(new Rect(492,637,720,42),"Sağ şeride en fazla 100 km/sa ile gir. Kutuda boşlukla dur ve garajda servisi yap.",16,Pale);
                 return;
             }
-            Label(new Rect(515,110,650,52),tab==1?"MULTIPLAYER":"AYARLAR",36,Color.white,true);
+            Label(new Rect(515,110,650,52),tab==1?(net.CrewMode?"TAKIM    /    DENEYSEL":"MULTIPLAYER"):"AYARLAR",36,Color.white,true);
             if(tab==1) Rooms();
             else
             {
@@ -315,10 +317,42 @@ namespace BoxBoxBox
             GUI.enabled=true;
         }
 
+        void TeamRoom()
+        {
+            var crew=net.Crew;
+            if(crew==null) return;
+            Label(new Rect(520,160,660,36),"PİLOT EV SAHİBİ    /    KOLTUKLAR KATILIM SIRASINA GÖRE",17,Orange);
+            for(int i=0;i<4;i++)
+            {
+                int y=207+i*68;
+                bool me=crew.LocalSlot==i;
+                bool full=crew.Member(i)!=0;
+                bool ready=crew.Ready(i);
+                Fill(new Rect(518,y,658,61),new Color(.09f,.14f,.23f));
+                if(me) Fill(new Rect(518,y,5,61),Orange);
+                string role=i==0?"PİLOT":i==1?"MÜHENDİS":"MEKANİKER "+(i-1);
+                Label(new Rect(532,y,190,61),role+(me?"   / SEN":""),16,me?Orange:Pale);
+                Label(new Rect(724,y,290,61),net.CrewName(i),20,Color.white);
+                Label(new Rect(1016,y,150,61),!full?"BOŞ":ready?"HAZIR":"BEKLİYOR",17,ready?Orange:Pale);
+            }
+            Label(new Rect(518,477,660,44),net.Status,17,Pale);
+            if(net.Playing) return;
+            if(net.Hosting)
+            {
+                GUI.enabled=net.CanStart;
+                if(Button(518,535,320,"YARIŞI BAŞLAT",net.CanStart)) net.StartMatch();
+                GUI.enabled=true;
+                if(net.CrewCount<4 && Button(848,535,328,"ARKADAŞ DAVET ET")) net.InviteFriend();
+            }
+            else if(crew.LocalSlot>0 && Button(518,535,340,crew.LocalReady?"HAZIRLIĞI GERİ AL":"HAZIRIM",!crew.LocalReady))
+                net.ToggleReady();
+        }
+
         void Rooms()
         {
+            if(net.CrewMode && net.InRoom) { TeamRoom(); return; }
             Label(new Rect(520,162,655,40),net.InRoom?"ORTAK PİT    /    "+(net.HasPeer?"2/2":"1/2"):"STEAM ARKADAŞLARININ ODALARI",18,Orange);
-            if (!net.InRoom || net.Hosting)
+            if (!net.CrewMode && (!net.InRoom || net.Hosting))
             {
                 var rig = session.GetComponent<CoopRig>();
                 if(Button(845,455,330,rig.LongRescue ? "KASK  /  E + 5 SN" : "KASK  /  E + 2 SN",rig.LongRescue))
@@ -368,7 +402,7 @@ namespace BoxBoxBox
                 var room=net.Rooms[page*4+i];
                 int y=212+i*60;
                 Label(new Rect(520,y,362,52),room.Item1,22,Color.white);
-                Label(new Rect(895,y,80,52),"1/2",20,Pale);
+                Label(new Rect(895,y,80,52),net.CrewMode?"4 KİŞİ":"1/2",18,Pale);
                 if(Button(985,y,174,"KATIL"))net.JoinRoom(room.Item2);
             }
             if(page>0 && Button(520,456,130,"ÖNCEKİ"))page--;

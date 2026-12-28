@@ -10,15 +10,16 @@ namespace BoxBoxBox
 {
     // Friends-only, two-player prototype. The host simulates both mechanics.
     [DefaultExecutionOrder(-80)]
-    public sealed class SteamPit : MonoBehaviour
+    public sealed partial class SteamPit : MonoBehaviour
     {
         const string Key = "bbb-pit";
         internal const string Protocol = "pit-duo-05";
         internal static string BuildId => Application.isEditor ? "editor" : Application.buildGUID;
         internal static bool Compatible(string protocol, string build) =>
             protocol == Protocol && !string.IsNullOrEmpty(build) && build == BuildId;
-        static bool Compatible(CSteamID room) =>
-            Compatible(SteamMatchmaking.GetLobbyData(room,Key), SteamMatchmaking.GetLobbyData(room,"build"));
+        bool Compatible(CSteamID room) =>
+            SteamMatchmaking.GetLobbyData(room,Key)==RoomProtocol && !string.IsNullOrEmpty(BuildId) &&
+            SteamMatchmaking.GetLobbyData(room,"build")==BuildId;
         internal const int Channel = 48231, VoiceChannel = 48232;
         const int StateChannel=48233;
         const string StateKey="bbb-state-v2";
@@ -43,15 +44,15 @@ namespace BoxBoxBox
         public bool InRoom => lobby.IsValid();
         public bool HasPeer => peer.IsValid();
         readonly DuoLobby duo=new();
-        public bool Playing => duo.Playing;
+        public bool Playing => CrewMode ? Crew?.Playing==true : duo.Playing;
         public bool Waiting => InRoom && !Playing;
         public bool GuestReady => duo.Ready;
-        public bool CanStart => InRoom && HasPeer && duo.CanStart;
+        public bool CanStart => InRoom && (CrewMode ? hosting && Crew?.CanStart==true : HasPeer && duo.CanStart);
         public string HostName => hosting ? selfName : peerName;
         public string GuestName => hosting ? peerName : selfName;
         internal bool SoloRace { get; set; }
         const string SeatKey = "seat", RunKey = "run";
-        const string VersionHint = "Sürüm farklı • İki PC'de aynı tam oyun paketini açın";
+        const string VersionHint = "Sürüm veya mod farklı • Aynı paketi ve oda modunu kullanın";
         string selfName, peerName;
         bool differentBuild;
         /// <summary>Packets from the other mechanic are arriving, not just the lobby seat.</summary>
@@ -96,7 +97,8 @@ namespace BoxBoxBox
         void Awake()
         {
             background=Application.runInBackground;
-            stateEnabled=Array.IndexOf(Environment.GetCommandLineArgs(),"-bbb-pit-state")>=0;
+            CrewMode=Array.IndexOf(Environment.GetCommandLineArgs(),"-bbb-crew4")>=0;
+            stateEnabled=!CrewMode && Array.IndexOf(Environment.GetCommandLineArgs(),"-bbb-pit-state")>=0;
         }
 
         void Start()
@@ -123,6 +125,7 @@ namespace BoxBoxBox
                 roomData=Callback<LobbyDataUpdate_t>.Create(RoomData);
                 overlay=Callback<GameOverlayActivated_t>.Create(e=>SetOverlay(e.m_bActive!=0));
                 request=Callback<SteamNetworkingMessagesSessionRequest_t>.Create(e=>{
+                    if(CrewMode) { AcceptCrew(e.m_identityRemote); return; }
                     RefreshPeer();
                     if (peer.IsValid() && e.m_identityRemote.GetSteamID()==peer)
                         SteamNetworkingMessages.AcceptSessionWithUser(ref remote);
@@ -134,6 +137,7 @@ namespace BoxBoxBox
                     Tell("Bağlantı koptu • Yeniden deneniyor");
                 });
                 invitation=Callback<GameLobbyJoinRequested_t>.Create(Invited);
+                if(CrewMode) return true;
                 Voice=new VoiceLink(new SteamMicrophone(),
                     b=>Send(b,Constants.k_nSteamNetworkingSend_UnreliableNoDelay,VoiceChannel));
                 speaker=VoiceSpeaker.Create(transform,Voice.Buffer);
@@ -178,21 +182,21 @@ namespace BoxBoxBox
             bool invite = id == invited;
             string protocol=SteamMatchmaking.GetLobbyData(room,Key);
             if (e.m_bSuccess!=0 && !string.IsNullOrEmpty(protocol) &&
-                protocol.StartsWith("pit-duo-",StringComparison.Ordinal) && !Compatible(room))
+                (protocol.StartsWith("pit-duo-",StringComparison.Ordinal) || protocol.StartsWith("pit-crew-",StringComparison.Ordinal)) && !Compatible(room))
             {
                 differentBuild=true;
                 if(invite) invited=0;
                 RoomStatus();
                 return;
             }
-            if (invite)
+            if (invite || CrewMode)
             {
                 // The sender is not always the host, so go by the room's owner
                 // and only when that is a friend. Enter checks it once more.
-                invited = 0;
+                if(invite) invited = 0;
                 if (!ulong.TryParse(SteamMatchmaking.GetLobbyData(room,"owner"),out var raw) ||
                     !SteamFriends.HasFriend(new CSteamID(raw),EFriendFlags.k_EFriendFlagImmediate))
-                { Tell("Davet edilen odaya katılınamıyor"); return; }
+                { if(invite) Tell("Davet edilen odaya katılınamıyor"); else RoomStatus(); return; }
                 candidates[id] = new CSteamID(raw);
             }
             var owner = candidates[id];
@@ -209,7 +213,8 @@ namespace BoxBoxBox
 
         public void InviteFriend()
         {
-            if (hosting && lobby.IsValid() && !peer.IsValid()) SteamFriends.ActivateGameOverlayInviteDialog(lobby);
+            if (hosting && InRoom && !Playing && (CrewMode ? CrewCount<4 : !HasPeer))
+                SteamFriends.ActivateGameOverlayInviteDialog(lobby);
         }
 
         // An invitation or "Join game" accepted in Steam while the game is open.
@@ -261,7 +266,7 @@ namespace BoxBoxBox
             creating=true;
             deadline=Now+15;
             Tell("Arkadaş odası açılıyor…");
-            AwaitRoom<LobbyCreated_t>(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly,2),
+            AwaitRoom<LobbyCreated_t>(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly,Capacity),
                 e=>e.m_eResult==EResult.k_EResultOK ? e.m_ulSteamIDLobby : 0,Created);
         }
 
@@ -291,13 +296,14 @@ namespace BoxBoxBox
             lobby=id;
             hosting=true;
             Application.runInBackground=true;
-            SteamMatchmaking.SetLobbyData(lobby,Key,Protocol);
+            SteamMatchmaking.SetLobbyData(lobby,Key,RoomProtocol);
             SteamMatchmaking.SetLobbyData(lobby,"build",BuildId);
             SteamMatchmaking.SetLobbyData(lobby,"owner",SteamUser.GetSteamID().m_SteamID.ToString());
             SteamMatchmaking.SetLobbyData(lobby,"open","1");
             SteamMatchmaking.SetLobbyData(lobby,RunKey,"-");
             Tell("Oda açık • Arkadaş bekleniyor");
             Rooms.Clear();
+            if(CrewMode) OpenCrew(SteamUser.GetSteamID());
         }
 
         void Enter(LobbyEnter_t e)
@@ -313,7 +319,7 @@ namespace BoxBoxBox
             }
             bool compatible=Compatible(id);
             if (!compatible ||
-                SteamMatchmaking.GetLobbyMemberLimit(id)!=2 || SteamMatchmaking.GetLobbyOwner(id)!=expectedHost ||
+                SteamMatchmaking.GetLobbyMemberLimit(id)!=Capacity || SteamMatchmaking.GetLobbyOwner(id)!=expectedHost ||
                 !SteamFriends.HasFriend(expectedHost, EFriendFlags.k_EFriendFlagImmediate))
             {
                 SteamMatchmaking.LeaveLobby(id);
@@ -323,6 +329,7 @@ namespace BoxBoxBox
             lobby=id;
             Application.runInBackground=true;
             Rooms.Clear();
+            if(CrewMode) { OpenCrew(expectedHost); return; }
             RefreshPeer();
         }
 
@@ -356,6 +363,7 @@ namespace BoxBoxBox
 
         public void ToggleReady()
         {
+            if(CrewMode) { if(Crew?.ToggleReady()==true) PublishCrew(); return; }
             if(Guest && HasPeer && duo.Toggle())
                 SteamMatchmaking.SetLobbyMemberData(lobby,SeatKey,duo.MemberData);
         }
@@ -379,6 +387,7 @@ namespace BoxBoxBox
         public void StartMatch()
         {
             if(!CanStart) return;
+            if(CrewMode) { StartCrew(); return; }
             RefreshPeer();
             if(!CanStart) return;
             if(!duo.Start(Now,ticket=>SteamMatchmaking.SetLobbyData(lobby,RunKey,ticket)))
@@ -445,6 +454,7 @@ namespace BoxBoxBox
             if (!ready) return;
             SteamAPI.RunCallbacks();
             Step();
+            if(CrewMode) return;
             // Runs without a room too: a closing microphone still has to be emptied.
             VoicePrefs.Apply(Voice);
             var key = Keyboard.current?[VoicePrefs.TalkKey];
@@ -464,6 +474,7 @@ namespace BoxBoxBox
             if(k!=null && k.f8Key.wasPressedThisFrame && !covered && (InRoom || Busy))
             { Leave(); Tell("Tek oyuncu"); return; }
             if(!lobby.IsValid()) return;
+            if(CrewMode) { StepCrew(); return; }
             if(duo.PollDue(Now)) RefreshPeer();
             if(!peer.IsValid() || !Playing) return;
             if(replica!=null) ReceiveState();
@@ -707,7 +718,7 @@ namespace BoxBoxBox
 
         void OnGUI()
         {
-            if(Guest && Playing)
+            if(!CrewMode && Guest && Playing)
             {
                 GUI.depth=-100;
                 if(Local) DrawLocalStatus();
@@ -850,6 +861,7 @@ namespace BoxBoxBox
             candidates.Clear();
             invited=0;
             bool guest=Guest;
+            if(CrewMode) CloseCrew();
             EndPeer();
             if(lobby.IsValid()) SteamMatchmaking.LeaveLobby(lobby);
             pending=lobby=CSteamID.Nil;
