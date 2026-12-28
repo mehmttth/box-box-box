@@ -44,6 +44,7 @@ namespace BoxBoxBox
             PrimaryAction.SnapJack or PrimaryAction.ReleaseJack => GrabbedJack,
             PrimaryAction.DropGun => Gun,
             PrimaryAction.DropFuel => HeldFuel,
+            PrimaryAction.ReturnPressure => HeldPressure,
             PrimaryAction.Target when Target is WingSocket socket => socket.Wing ? socket.Wing : HeldWing,
             PrimaryAction.Target when Target is WheelHub hub => hub.Tire ? hub.Tire : stack.Top,
             PrimaryAction.Target when Target is RackSlot rack => rack.Tire ? rack.Tire : stack.Top,
@@ -338,7 +339,7 @@ namespace BoxBoxBox
             // hysteresis: a target that slips off the crosshair for a moment (edges,
             // thin parts, bob) is kept briefly so prompts and outlines don't flicker
             if (found != null) { _lastFound = found; _lastFoundTime = Time.time; }
-            else if (_lastFound != null && Time.time - _lastFoundTime < 0.18f && _lastFound is Component lc && lc
+            else if (_lastFound != null && _lastFound is not Teammate && Time.time - _lastFoundTime < 0.18f && _lastFound is Component lc && lc
                      && Vector3.Angle(dir, lc.transform.position - origin) < 14f && Vector3.Distance(origin, lc.transform.position) < reach + 0.6f)
                 found = _lastFound;
 

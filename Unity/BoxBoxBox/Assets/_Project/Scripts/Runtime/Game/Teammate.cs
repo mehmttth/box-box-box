@@ -70,42 +70,46 @@ namespace BoxBoxBox
                 && (helper.cam.cam.transform.position - wearer.motor.head.position).sqrMagnitude < 2.5f*2.5f;
         }
 
+        internal MechanicAction ActionFor(PlayerHands helper)
+        {
+            if (!Partner(helper) || !helper.HandsFree) return MechanicAction.None;
+            if (helmet.Occupied) return MechanicAction.Helmet;
+            if (wearer.motor.Fallen) return MechanicAction.Recover;
+            if (wearer.Gun && wearer.Gun.Overheated) return MechanicAction.CoolGun;
+            if (wearer.HeldPressure && wearer.HeldPressure.Tangled) return MechanicAction.Untangle;
+            if (wearer.HeldWing && !wearer.HeldWing.Moving)
+                return Assistant ? MechanicAction.StopSupport : MechanicAction.Support;
+            if (wearer.GrabbedJack && !wearer.GrabbedJack.DockedAt && Time.time >= nextPush)
+                return MechanicAction.PushJack;
+            if (wearer.HandsFree && Time.time >= nextPush) return MechanicAction.Push;
+            return MechanicAction.None;
+        }
+
         public Prompt GetInteractPrompt(PlayerHands helper)
         {
-            if (!Partner(helper) || !helper.HandsFree) return Prompt.None;
-            if (helmet.Occupied) return new Prompt("E","KASKTAKİ LASTİĞİ ÇIKAR");
-            if (wearer.motor.Fallen) return new Prompt("E","ARKADAŞINI KALDIR");
-            if (wearer.Gun && wearer.Gun.Overheated) return new Prompt("E","TABANCAYI KURTAR");
-            if (wearer.HeldPressure && wearer.HeldPressure.Tangled) return new Prompt("E","HORTUMU AÇ");
-            if (wearer.HeldWing && !wearer.HeldWing.Moving)
-                return new Prompt("E", Assistant ? "DESTEĞİ BIRAK" : "KANADA DESTEK OL");
-            if (wearer.GrabbedJack && !wearer.GrabbedJack.DockedAt && Time.time >= nextPush)
-                return new Prompt("E","KRİKOYU İT");
-            if (wearer.HandsFree && Time.time >= nextPush) return new Prompt("E","HAFİFÇE İT");
-            return Prompt.None;
+            var action = ActionFor(helper);
+            return action == MechanicAction.None ? Prompt.None : new Prompt("E", PitLayout.Label(action));
         }
 
         public void Interact(PlayerHands helper)
         {
-            if (!GetInteractPrompt(helper).enabled) return;
-            if (helmet.Occupied)
+            var action = ActionFor(helper);
+            if (action == MechanicAction.None) return;
+            if (action == MechanicAction.Helmet)
             {
                 helmet.Release();
                 PitStopSession.I.Feedback("KASK KURTARILDI");
             }
-            else if (wearer.motor.Fallen) wearer.motor.Recover();
-            else if (wearer.Gun && wearer.Gun.Overheated) wearer.Gun.ResetHeat();
-            else if (wearer.HeldPressure && wearer.HeldPressure.Tangled) wearer.HeldPressure.Untangle();
-            else if (wearer.HeldWing)
+            else if (action == MechanicAction.Recover) wearer.motor.Recover();
+            else if (action == MechanicAction.CoolGun) wearer.Gun.ResetHeat();
+            else if (action == MechanicAction.Untangle) wearer.HeldPressure.Untangle();
+            else if (action == MechanicAction.StopSupport) Assistant.Unlink();
+            else if (action == MechanicAction.Support)
             {
-                if (Assistant) Assistant.Unlink();
-                else
-                {
-                    Assistant = helper.GetComponent<Teammate>();
-                    Assistant.Supporting = wearer;
-                }
+                Assistant = helper.GetComponent<Teammate>();
+                Assistant.Supporting = wearer;
             }
-            else
+            else if (action == MechanicAction.Push || action == MechanicAction.PushJack)
             {
                 nextPush = Time.time + 1.35f;
                 wearer.motor.Nudge(wearer.transform.position-helper.transform.position,wearer.GrabbedJack ? 4f : 3f);

@@ -73,6 +73,49 @@ namespace BoxBoxBox
             wire.NextFrame();
             Check(!wire.Consume(100,9),"pause clears interaction");
             Check(!wire.Accept(b,first,57,false,out _),"sender mismatch");
+
+            // The two player records carry versioned actions without changing
+            // their owners or the visual grip bits. Feed the actual input stream.
+            foreach(MechanicAction action in Enum.GetValues(typeof(MechanicAction)))
+            {
+                foreach(HoldMode grip in Enum.GetValues(typeof(HoldMode)))
+                {
+                    int packed=PitLayout.MechanicFlags(grip,action);
+                    if((packed&PitFocus.Highlight)!=0 || PitLayout.Grip(packed)!=grip ||
+                       PitLayout.ReadAction(packed|PitFocus.Highlight)!=action)
+                        throw new InvalidOperationException("Mechanic flags: "+action+" "+grip);
+                }
+                Check((PitLayout.Label(action)==null)==(action==MechanicAction.None),"prompt "+action);
+            }
+            uint Sequence(ushort id, MechanicAction action) => v.Observe(id,2,id==PitLayout.Players?host:a,
+                PitLayout.MechanicFlags(HoldMode.Empty,action));
+            uint tick=1;
+            void Queue(ushort id,MechanicAction action)
+            {
+                var state=new PitObjectState{Id=id,Owner=id==PitLayout.Players?host:a,Qw=1,
+                    Revision=Sequence(id,action),Flags=(byte)(PitLayout.MechanicFlags(HoldMode.Empty,action)|PitFocus.Highlight)};
+                if(!view.Apply(host,PitSnapshot.Encode(run+1,tick++,new[]{state})) || !Take(view.Input(keys)))
+                    throw new InvalidOperationException("action round trip "+action);
+                wire.NextFrame();
+            }
+            const ushort friend=PitLayout.Players, self=PitLayout.Players+1;
+            Queue(friend,MechanicAction.Recover);
+            Check(!wire.Consume(friend,Sequence(friend,MechanicAction.Push)),"old rescue cannot push");
+            Queue(friend,MechanicAction.Helmet);
+            Check(!wire.Consume(friend,Sequence(friend,MechanicAction.Recover)),"helmet gone");
+            Queue(friend,MechanicAction.Support);
+            Check(!wire.Consume(friend,Sequence(friend,MechanicAction.StopSupport)),"no accidental toggle");
+            Queue(self,MechanicAction.TakeFoam);
+            Check(!wire.Consume(self,Sequence(self,MechanicAction.TakeAir)),"different pressure tool");
+            Queue(self,MechanicAction.TakeAir);
+            Check(!wire.Consume(self,Sequence(self,MechanicAction.ReturnAir)),"no pickup as return");
+            Queue(friend,MechanicAction.Untangle);
+            Check(!wire.Consume(0,0),"help cannot become untracked interaction");
+            Queue(friend,MechanicAction.CoolGun);
+            uint rescue=Sequence(friend,MechanicAction.CoolGun);
+            Check(wire.Consume(friend,rescue) && !wire.Consume(friend,rescue),"help once only");
+            Queue(self,MechanicAction.ReturnFoam);
+            Check(wire.Consume(self,Sequence(self,MechanicAction.ReturnFoam)),"return held extinguisher");
             return n;
         }
     }

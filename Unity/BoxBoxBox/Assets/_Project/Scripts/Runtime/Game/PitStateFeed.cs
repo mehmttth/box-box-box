@@ -54,14 +54,38 @@ namespace BoxBoxBox
 
         bool AllowAction()
         {
-            var item=guest.ActionItem;
+            var item=FocusItem(out var action);
             ushort id=ItemId(item);
-            return stream.Consume(id,id==0?0:Sample(item,id,false).Revision);
+            return stream.Consume(id,id==0?0:Sample(item,id,false,action:action).Revision);
+        }
+
+        // A rescue must never turn into a push after automatic recovery.
+        // Sample the action at both publication and consumption. PitVersions
+        // invalidates the old request on a change without adding wire records.
+        Component FocusItem(out MechanicAction action)
+        {
+            var item=guest.ActionItem;
+            action=MechanicAction.None;
+            if(item is Teammate mate)
+            {
+                action=mate.ActionFor(guest);
+                return partner;
+            }
+            if(item is PressureTool tool)
+            {
+                action=guest.HeldPressure==tool
+                    ? (tool.IsFoam ? MechanicAction.ReturnFoam : MechanicAction.ReturnAir)
+                    : (tool.IsFoam ? MechanicAction.TakeFoam : MechanicAction.TakeAir);
+                return guest;
+            }
+            return item;
         }
 
         ushort ItemId(Component item)
         {
             if(!item) return 0;
+            if(item==partner) return Players;
+            if(item==guest) return Players+1;
             if(item==session.gun) return Gun;
             if(item==session.car.Fuel) return Can;
             if(item is PitWing)
@@ -85,7 +109,7 @@ namespace BoxBoxBox
         internal static PitWing Wing(PitCar car,int index) =>
             (index<3 ? car.FrontWing : car.RearWing).Part(index%3);
 
-        PitObjectState Sample(Component item,ushort id,bool focused,int extra=0)
+        PitObjectState Sample(Component item,ushort id,bool focused,int extra=0,MechanicAction action=MechanicAction.None)
         {
             ulong owner=Holds(partner,item)?host:Holds(guest,item)?remote:0;
             int flags=item switch
@@ -94,7 +118,7 @@ namespace BoxBoxBox
                     (t.MountedOn && t.MountedOn.NutTight?16:0) | (t.MountedOn && t.MountedOn.Fitting?32:0),
                 FloorJack j => (j.DockedAt?1:0) | (j.Down?2:0),
                 WheelGun g => g.Working?1:0,
-                PlayerHands player => (int)player.VisibleMode,
+                PlayerHands player => MechanicFlags(player.VisibleMode,action),
                 PitWing w => (!w.gameObject.activeInHierarchy?Hidden:0) | (w.Damaged?1:0) |
                     (w.Moving?2:0) | (session.car.WingStop && (w.Damaged ||
                         session.car.RearWing.Wing==w || session.car.FrontWing.Wing==w)?4:0),
@@ -133,10 +157,11 @@ namespace BoxBoxBox
             int count=Records+(session.Air.Shared?1:0);
             var objects=new PitObjectState[count];
             int n=0;
-            var focus=guest.ActionItem;
+            var focus=FocusItem(out var action);
             void Add(Component item,int id,int extra=0)
             {
-                if(item) objects[n++]=Sample(item,(ushort)id,item==focus,extra);
+                if(item) objects[n++]=Sample(item,(ushort)id,item==focus,extra,
+                    item==focus ? action : MechanicAction.None);
             }
             Add(partner,Players);
             Add(guest,Players+1);

@@ -536,7 +536,7 @@ namespace BoxBoxBox
             if (hands.motor.IsSlipping) message = "YAĞDA KAYDIN · YAVAŞLA";
             else if (hands.motor.Fallen) message = "DÜŞTÜN · ARKADAŞIN E İLE KALDIRABİLİR";
             else if (hands.PlacementMessage != null) message = hands.PlacementMessage;
-            else if (hands.HeldPressure && hands.HeldPressure.Tangled) message = "HORTUM DOLAŞTI · DESTEK İSTE";
+            else if (hands.HeldPressure && hands.HeldPressure.Tangled) message = "2 SN BEKLE · ARKADAŞIN E İLE AÇABİLİR";
             else if (buddy && (buddy.Assistant || buddy.Supporting)) message = "KANAT DESTEĞİ · YAKIN KAL";
             else if (session.Air.Tripped) message = gun ? "TABANCAYI BIRAK  /  SİGORTAYI AÇ" : "KOMPRESÖRDE SİGORTAYI AÇ";
             else if (gun && gun.Overheated) message = $"TABANCA SOĞUYOR · {gun.CooldownSeconds:0.0} sn";

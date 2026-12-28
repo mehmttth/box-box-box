@@ -10,7 +10,8 @@ namespace BoxBoxBox
         public bool Spraying { get; private set; }
         public Highlight Highlight { get; private set; }
         public Transform PromptAnchor => transform;
-        public Prompt UsePrompt => new("SOL TIK", IsFoam ? "BASILI TUT · KÖPÜK SIK" : "BASILI TUT · HAVA ÜFLE");
+        public Prompt UsePrompt => Tangled ? new Prompt("SOL TIK", "HORTUM DOLAŞTI", false)
+            : new Prompt("SOL TIK", IsFoam ? "BASILI TUT · KÖPÜK SIK" : "BASILI TUT · HAVA ÜFLE");
 
         const float Range = 5f;
         PlayerHands _owner;
@@ -37,7 +38,7 @@ namespace BoxBoxBox
         }
 
         public Prompt GetInteractPrompt(PlayerHands hands) => !hands.HandsFree || _owner
-            ? Prompt.None : new Prompt("E", IsFoam ? "YANGIN TÜPÜNÜ AL" : "HAVA TABANCASINI AL");
+            ? Prompt.None : new Prompt("E", PitLayout.Label(IsFoam ? MechanicAction.TakeFoam : MechanicAction.TakeAir));
 
         public void Interact(PlayerHands hands)
         {

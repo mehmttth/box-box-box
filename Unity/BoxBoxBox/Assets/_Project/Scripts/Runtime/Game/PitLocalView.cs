@@ -208,7 +208,7 @@ namespace BoxBoxBox
             var velocity=Vector3.ClampMagnitude((nodes[Players].position-previous)/Mathf.Max(.001f,dt),8);
             phase+=velocity.magnitude*dt*3;
             teammate.Pose(new MechanicPose(nodes[Players],nodes[HostEye],nodes[Arms],nodes[Arms+1],
-                flags[Players]==0,velocity,phase));
+                Grip(flags[Players])==HoldMode.Empty,velocity,phase));
         }
 
         internal void Suspend()

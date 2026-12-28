@@ -784,6 +784,15 @@ namespace BoxBoxBox
             float x=Screen.width*.5f,y=Screen.height*.5f;
             GUI.DrawTexture(new Rect(x-2,y-2,4,4),Texture2D.whiteTexture);
             var focus=PitFocus.From(replica);
+            if(focus.Id==PitLayout.Players || focus.Id==PitLayout.Players+1)
+            {
+                if(replica.TryGet(focus.Id,out var mechanic))
+                {
+                    string help=PitLayout.Label(PitLayout.ReadAction(mechanic.Flags));
+                    if(help!=null) GUI.Box(new Rect(x-128,y+26,256,32),"E    /    "+help);
+                }
+                return;
+            }
             if(focus.Id!=0)
             {
                 string item=focus.Id>=PitLayout.Tires?"LASTİK":focus.Id>=PitLayout.Wings?"KANAT":

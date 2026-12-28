@@ -1,5 +1,13 @@
 namespace BoxBoxBox
 {
+    // Actions on a mechanic use that mechanic's existing snapshot record.
+    // Bits 0..2 keep the visible grip, 3..6 distinguish E actions, 7 is focus.
+    internal enum MechanicAction : byte
+    {
+        None, Helmet, Recover, CoolGun, Untangle, Support, StopSupport, PushJack, Push,
+        TakeFoam, TakeAir, ReturnFoam, ReturnAir
+    }
+
     // Wire IDs for the current classic garage only. Presentation records (eyes,
     // grips and moving submeshes) do not carry an independent physics owner.
     internal static class PitLayout
@@ -8,6 +16,26 @@ namespace BoxBoxBox
             Body=30, Can=31, Port=32, Wings=40, Arms=50, JackParts=60, Hubs=70, Tires=100, Nuts=140;
         internal const int TireCount=14, JackCount=2, Hidden=64;
         internal const int Records=60;
+
+        internal static byte MechanicFlags(HoldMode mode, MechanicAction action) =>
+            (byte)((int)mode | (int)action << 3);
+        internal static HoldMode Grip(int flags) => (HoldMode)(flags & 7);
+        internal static MechanicAction ReadAction(int flags) => (MechanicAction)((flags >> 3) & 15);
+        internal static string Label(MechanicAction action) => action switch
+        {
+            MechanicAction.Helmet => "KASKTAKİ LASTİĞİ ÇIKAR",
+            MechanicAction.Recover => "ARKADAŞINI KALDIR",
+            MechanicAction.CoolGun => "TABANCAYI KURTAR",
+            MechanicAction.Untangle => "HORTUMU AÇ",
+            MechanicAction.Support => "KANADA DESTEK OL",
+            MechanicAction.StopSupport => "DESTEĞİ BIRAK",
+            MechanicAction.PushJack => "KRİKOYU İT",
+            MechanicAction.Push => "HAFİFÇE İT",
+            MechanicAction.TakeFoam => "YANGIN TÜPÜNÜ AL",
+            MechanicAction.TakeAir => "HAVA TABANCASINI AL",
+            MechanicAction.ReturnFoam or MechanicAction.ReturnAir => "TEZGÂHA KOY",
+            _ => null
+        };
 
         internal static bool Complete(PitReplica view,ulong host,ulong guest)
         {
