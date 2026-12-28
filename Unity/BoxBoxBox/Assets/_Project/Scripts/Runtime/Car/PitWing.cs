@@ -16,6 +16,7 @@ namespace BoxBoxBox
         internal MeshRenderer Model { get; private set; }
         internal Mesh Shape => _loose.sharedMesh;
         public bool Moving => _travel < 1f;
+        internal bool BeingLifted => Moving && _motion==Motion.Lift;
         public bool Loose => _loose.enabled;
 
         MeshCollider _loose;

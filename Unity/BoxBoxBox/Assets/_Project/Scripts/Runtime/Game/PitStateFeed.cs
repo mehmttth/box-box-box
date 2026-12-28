@@ -94,7 +94,7 @@ namespace BoxBoxBox
                     (t.MountedOn && t.MountedOn.NutTight?16:0) | (t.MountedOn && t.MountedOn.Fitting?32:0),
                 FloorJack j => (j.DockedAt?1:0) | (j.Down?2:0),
                 WheelGun g => g.Working?1:0,
-                PlayerHands player => (int)player.Mode,
+                PlayerHands player => (int)player.VisibleMode,
                 PitWing w => (!w.gameObject.activeInHierarchy?Hidden:0) | (w.Damaged?1:0) |
                     (w.Moving?2:0) | (session.car.WingStop && (w.Damaged ||
                         session.car.RearWing.Wing==w || session.car.FrontWing.Wing==w)?4:0),

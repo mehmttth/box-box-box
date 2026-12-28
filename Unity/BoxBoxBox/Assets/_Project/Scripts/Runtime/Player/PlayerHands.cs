@@ -3,8 +3,6 @@ using UnityEngine;
 
 namespace BoxBoxBox
 {
-    public enum HoldMode { Empty, Tires, Gun, Jack, Wing, Fuel, Pressure }
-
     /// <summary>
     /// What the player is holding and what the crosshair points at.
     /// Routes E / LMB / Q / RMB to the right object and publishes the
@@ -74,12 +72,14 @@ namespace BoxBoxBox
         // Gameplay ownership transfers immediately. Keep the visual grips on the
         // moving part until its actual seat frame, even with a tire left in the stack.
         internal Component Placement { get; private set; }
-        bool _seated;
+        PlacementContact _contact;
+        internal HoldMode VisibleMode => _contact.Visible(Mode);
         bool _throwCancelled, _useBlocked;
 
         void BeginPickup(Vector3 point, bool dip = true)
         {
             Placement = null;
+            _contact=default;
             _lastFound = null;
             _useBlocked = motor.Controls && motor.Controls.UseHeld;
             ReachPoint = point;
@@ -90,29 +90,46 @@ namespace BoxBoxBox
         void FollowPlacement(Component part)
         {
             Placement = part;
-            _seated = false;
+            _contact.Begin(part switch
+            {
+                PitWing => HoldMode.Wing,
+                FuelCan => HoldMode.Fuel,
+                Tire => HoldMode.Tires,
+                _ => HoldMode.Empty
+            });
             ReachPoint = part.transform.position;
             ReachTime = Time.time;
         }
 
         void TrackPlacement()
         {
-            if (!Placement) return;
-            if (_seated)
+            if (!Placement)
+            {
+                _contact=default;
+                return;
+            }
+            bool moving = Placement switch
+            {
+                PitWing wing => wing.Moving,
+                FuelCan can => can.Lowering,
+                Tire tire when tire.MountedOn => tire.MountedOn.Fitting,
+                Tire tire when tire.Rack => tire.transform.localPosition != Vector3.zero,
+                _ => false
+            };
+            bool reclaimed = Placement switch
+            {
+                PitWing wing => wing.BeingLifted,
+                FuelCan can => can.transform.parent != null,
+                Tire tire => tire.State==TireState.Carried || tire.State==TireState.OnHelmet,
+                _ => false
+            };
+            if (!_contact.Sample(moving,reclaimed))
             {
                 Placement = null;
                 return;
             }
             ReachPoint = Placement.transform.position;
             ReachTime = Time.time;
-            _seated = Placement switch
-            {
-                PitWing wing => !wing.Moving,
-                FuelCan can => !can.Lowering,
-                Tire tire when tire.MountedOn => !tire.MountedOn.Fitting,
-                Tire tire when tire.Rack => tire.transform.localPosition == Vector3.zero,
-                _ => true
-            };
         }
 
         /// <summary>Where the hands want the jack handle to be.</summary>
@@ -182,7 +199,7 @@ namespace BoxBoxBox
                     else if (PitStopSession.I) PitStopSession.I.Warn("KANAT İÇİN YER AÇ");
                 }
             }
-            else if (stack.Count > 0 && input.UseDown && !winding && !interacting)
+            else if (stack.Count > 0 && !_contact.Busy && input.UseDown && !winding && !interacting)
             {
                 DropTopTire();
             }
@@ -270,6 +287,15 @@ namespace BoxBoxBox
         // ------------------------------------------------------------ targeting
         void FindTarget()
         {
+            if (_contact.Busy)
+            {
+                // Don't replace the in-flight grip with a second E action.
+                if (_lit) _lit.Set(false);
+                _lit=null;
+                _lastFound=Target=null;
+                GunTarget=null;
+                return;
+            }
             IInteractable found = null;
             Vector3 origin = _camT.position, dir = _camT.forward;
 
@@ -395,6 +421,13 @@ namespace BoxBoxBox
 
         void BuildPrompts()
         {
+            if (_contact.Busy)
+            {
+                _primary=PrimaryAction.None;
+                PrimaryPrompt=MainPrompt=UsePrompt=ExtraPrompt=Prompt.None;
+                HintCount=0;
+                return;
+            }
             PrimaryPrompt = Target != null ? Target.GetInteractPrompt(this) : Prompt.None;
             // The hands are still seating a part: no refusals about something else.
             if (Placement && !PrimaryPrompt.enabled) PrimaryPrompt = Prompt.None;
@@ -843,6 +876,7 @@ namespace BoxBoxBox
             _dropWing = false;
             _lastFound = null;
             Placement = null;
+            _contact=default;
             _throwCancelled = false;
             stack.ThrowPull = 0f;
             cam.FovOffset = 0f;
