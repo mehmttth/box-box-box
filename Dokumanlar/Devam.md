@@ -90,7 +90,7 @@ Lobi, yeniden katılma, rol devri, kamera ve bas-konuş yönlendirmesi kaynakta 
 [SteamCrewRun](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/SteamCrewRun.cs) odayı yarışa bağlar. Ev sahibi pilottur, katılım sırasına göre mühendis ve iki mekaniker gelir. Dört kopya da aynı paketten `-bbb-crew4` ile açılır. Argümansız açılış eski iki kişilik modu kullanır.
 
 - Protokol `pit-crew-01`, kanallar 48241 (girdi), 48242 (telemetri), 48243 (garaj durumu), 48244 (isteğe bağlı takım sesi). Sürüm eşleşmesi aynı `Application.buildGUID` ister.
-- Mühendis `B` ile pite çağırır. Pilot kutuda durunca mekanikerler yerel görüntüyle servise geçer. Pilot bu sırada takım ekranını görür. Servis bitince kokpite döner.
+- Mühendis `B` ile plan önerir. Pilot `B` ile kabul eder veya `Enter` ile bu girişi geçeceğini bildirir. Pite giriş ve park elle yapılır. Pilot kutuda durunca mekanikerler yerel görüntüyle servise geçer. Pilot bu sırada takım ekranını görür. Servis bitince kokpite döner.
 - JPEG yedeği yok. Kamera açılamazsa veya servis sırasında 20 saniyeden uzun süre eksiksiz garaj durumu gelmezse ilgili mekaniker odadan çıkar. Üyelik değişince yarış sıfırlanır.
 - `6f2c4bc` ile Steam üyelik bildirimi koltuk kontrolünü öne alır. Doğrudan bağlantı hatası o eşin verisini geçersiz kılar. Mühendis bağlantısı kesilirse pit çağrısı silinir. Yalnızca yeni, doğrulanmış oyun verisi bağlantıyı geri getirir. Ses paketleri süreyi uzatmaz.
 - Ev sahibi herhangi bir misafirden 20 saniyeden uzun süre girdi alamazsa yarışı kapatıp lobiye döner. Pilottan 25 saniyeden uzun süre telemetri alamayan misafir odadan çıkar. Pilotta Esc yarışı bırakır, F8 odadan ayrılır. Kalıcı kopma sonrası oyuncu yeniden katılır, ekip yeniden hazır olur. Yarım yarış geri yüklenmez.
@@ -108,6 +108,15 @@ Sessiz canlı test için dört ayrı PC, dört Steam hesabı ve aynı yeni tam p
 
 <a id="faz-6"></a>
 ### Faz 6 · Takım yarışı · `2317d2d`
+
+**Servis önerisi ve pilot kararı · `c5ea21d`**
+
+- Mehmet'in seçimiyle mühendis önerir, pilot karar verir. Dört kişilik sabit ve devirli yarışta mühendisin ekranında sürüş sırasında bir sonraki giriş için önizleme var. `B` öneriyi iki mekanikere ve pilota iletir. Tekrar `B` öneriyi geri alır. İki kişilik garaj ve solo akışı değişmedi.
+- Pilot ana ekranda kısa çağrıyı, giriş mesafesini ve yaklaşınca fren uyarısını görür. `Tab` ile önerinin lastik, kanat ve yakıt ayrıntılarını açar. `B` pite gireceğini, `Enter` bu girişi geçeceğini bildirir. Ekip yanıtı görür. Pilot kararını girişe kadar değiştirebilir. Yanıt aracı yönlendirmez, pilot değişimini onaylamaz ve zorunlu servisi kaldırmaz. Önerisiz giriş de mümkün.
+- Giriş kaçarsa öneri bir sonraki giriş için açık kalır ve pilot yanıtı sıfırlanır. Geri çekme, kopma, mühendis verisinin 1,5 saniye eskimesi veya pit yoluna giriş yanıtı da kapatır. Önceki önerinin tuşu yeni öneriyi onaylayamaz.
+- [CrewServiceBrief](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/CrewRaceState.cs) ev sahibinin telemetrisindeki hız ve pist virajlarından giriş süresini, değişmesi beklenen tekerleri, mevcut kanat hasarını ve tahmini dolum yüzdesini çıkarır. Süre giriş çizgisine kadardır. Pit yolunda hedef kutu olur. Durunca veya kutudan uzaklaşınca süre yerine çizgi görünür. Tahmin sabit hız ve tam sayıya yuvarlanmış veriye dayanır. Yeni temas, fren veya hız değişimi sonucu değiştirebilir. Pit yolunda tüketim ve aşınma durur. Parkta gerçek iş emri kullanılır. %75 ve üstü aşınma değişim, %60 altı yakıt tam dolum gerektirir. Pilotun kararı girişle ilgilidir. Tek tek iş seçimi ve kısmi dolum eklenmedi.
+- Ağda ev sahibi pilotun yanıtı telemetrinin 17. bayt ofsetindeki iki üst bitte taşınır. Paket boyutları 55 ve 93 bayt kalır. Eski okuyucular bu bitleri reddeder. Dört bilgisayarda aynı güncel tam paket ve aynı `buildGUID` gerekir. Eski ZIP uygun değil.
+- [ ] Gerçek kabulde her iki modda öneri, geri çekme, kabul, erteleme, kaçırma ve çağrısız girişi dene. İki mekanikerin aynı planı ve yanıtı gördüğünü, ekranda uzun teker adlarının sığdığını, parkta işlerin araçla eşleştiğini ve devirden sonra eski çağrının dönmediğini kontrol et. Oturarak serbest bakış, pistin şeklini gösteren harita ve gerçek ses testi açık. Şu an pist konumu dört doğrusal mesafe çubuğunda gösteriliyor.
 
 **Kaynak denetimi · `b836818`**
 
@@ -162,7 +171,7 @@ Sessiz canlı test için dört ayrı PC, dört Steam hesabı ve aynı yeni tam p
 | 6 · Yarış | 3B yol ve yedek perspektif çizimi, üç bot, solo üç tur, takım on tur, manuel park, tek servis, ayrı mühendis koltuğu | Dört kişilik gerçek yarış, süre, sürüş hissi, ekran oranları ve pit geçişi doğrulanmalı. 3B pist ve pilot değişiminin canlı testi açık |
 | 7 · İlerleme · `1c1e178`, `2a122cd` | Kuru, yağmurlu veya değişken hava, su birikintileri, tutuş ve hız farkı, puan, beş kokpit rengi, son ve en iyi pit süresi | Kayıt ve denge kontrolü. Kıyafet, ekipman geliştirme, yerleşim, farklı pistler ve takım ekonomisi açık |
 
-Faz 6 denetiminde 77 çalışma zamanı kaynağı Roslyn ile Editör ve Windows Player tanımlarında ayrı ayrı derlendi. Unity, Play Mode, EXE, Steam, ses ve mikrofon açılmadı. Önceki `BOX-BOX-BOX-Online-Test-82ee4ef.zip` korundu. Eski derleme günlüğü sıfır hata gösteriyor. ZIP son bağlantı, takım sesi, yarış, devir, 3B pist, el teması, pit güvenliği, ekip yardımı, garaj göstergesi, ağ girdisi, geç devir iptali ve pit çağrısı değişikliklerini içermiyor. Yeni paket üretilmedi.
+Faz 6 mühendis önerisi sonrasında 77 çalışma zamanı kaynağı Roslyn ile Editör ve Windows Player tanımlarında ayrı ayrı derlendi. Unity, Play Mode, EXE, Steam, ses ve mikrofon açılmadı. Önceki `BOX-BOX-BOX-Online-Test-82ee4ef.zip` korundu. Eski derleme günlüğü sıfır hata gösteriyor. ZIP son bağlantı, takım sesi, yarış, devir, 3B pist, el teması, pit güvenliği, ekip yardımı, garaj göstergesi, ağ girdisi, geç devir iptali, servis önerisi ve pilot yanıtı değişikliklerini içermiyor. Yeni paket üretilmedi.
 
 Önceki `1dcd679` raporunda 70/70 çevrimdışı co-op, 49/49 sentetik ses, 152/152 garaj ve 183/183 ek ön teker kontrolü var. Bunlar eski sürüme ait. Eski genel bot senaryosunda ayrıca 90 geçen, 40 başarısız ve 2 atlanan kontrol bildirildi. `2a08d87` görünmez iç bariyer değişikliği de iki oyuncu ile doğrulanmalı.
 
@@ -198,14 +207,14 @@ Repo kökünde yeni bir PowerShell 7 oturumunda [Run.ps1](../Unity/Tools/NetChec
 | Dört koltuk | 24 | Pilot, mühendis ve iki mekanikerin yetkileri, mesaj türleri, tekrar, kopma, ayrılma ve yeni oturum |
 | Pist | 9 | Eski kayıtlar, hava geçişi, puanlar, su birikintisi, hız ve şerit etkisi, tur ölçeği |
 | Koltuk ve üyelik | 27 | Roster, hazır onayı ve yeni yarış |
-| Yarış paketi | 44 | Telemetri kodlama, sıra ve geçerlilik |
-| Takım bağlantısı | 53 | Rol, girdi, bağlantı kesilmesi, yenilenme, çağrının kapanması ve veri kesintisi sonrası dönüşü ve garaj zaman aşımı |
+| Yarış paketi | 65 | Telemetri kodlama, sıra, geçerlilik, servis tahmini ve yanıt bitleri |
+| Takım bağlantısı | 63 | Rol, girdi, bağlantı kesilmesi, öneri ve pilot yanıtı, yeni giriş, zaman aşımı |
 | Takım sesi | 65 | Sentetik baytlar, tercih, odak, rol, yarış, gönderen, sıra, sınırlar ve mesafe |
 | Yarış döngüsü | 49 | Solo ve takım kuralları, giriş, park, servis, botlar, ek tur ve süre örnekleri |
 | Pist geometrisi | 24 | Kesit uzunluğu, yön, şerit, tur geçişi, rakipler, kutu ve giriş boyası, su, yüzey sınırları, kamera geçişi ve yedek çizim kararı |
-| Pilot değişimi | 127 | Üretim paketleri, onay, pit yoluna geciken iptal, iki mekaniker, rol, kamera, telsiz yetkileri, girdi, kopma, normal mod |
+| Pilot değişimi | 137 | Üretim paketleri, onay, pit yoluna geciken iptal, iki mekaniker, rol, kamera, telsiz yetkileri, girdi, kopma, öneriyle birlikte devir, normal mod |
 
-`82ee4ef` tabanında 287, `fcadf8b` sürümünde 363 kontrol geçti. `d667a22` sürümündeki 17 tasarım kontrolünün yerini üretim koduna bağlı 116 kontrol aldı. `27a4d93` sürümündeki 531 kontrole 24 pist kontrolü eklendi. `8e201a1` tabanındaki 555 kontrole 27 el teması kontrolü eklendi. `f0bf799` sonrasında 47 pit servisi kontrolü eklendi. `2e03767` tabanındaki 629 kontrole 21 yetki ve 12 lastik kontrolü eklendi. `0332968` sonrasında 20 garaj göstergesi kontrolü eklendi. `b49bba2` sonrasında 15 ağ girdisi kontrolü eklendi. `95d6a04` sonrasında devir senaryolarına 11, takım bağlantısına 4 kontrol eklendi. **712/712** sentetik kontrol geçti. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantıları, yakıt ve kanat FBX başlıkları ve ekip arkadaşı prefabı için geçti. `CheckHands.ps1` her iki elde 22 eklem, 6 poz klibi, boş tutuş işaretçisi, 16 bilek ve 1 ön kol parçasını kayıtlı verilerde doğruladı. Gerçek Steam teslimatı ve ekrandaki görüntü açık.
+`82ee4ef` tabanında 287, `fcadf8b` sürümünde 363 kontrol geçti. `d667a22` sürümündeki 17 tasarım kontrolünün yerini üretim koduna bağlı 116 kontrol aldı. `27a4d93` sürümündeki 531 kontrole 24 pist kontrolü eklendi. `8e201a1` tabanındaki 555 kontrole 27 el teması kontrolü eklendi. `f0bf799` sonrasında 47 pit servisi kontrolü eklendi. `2e03767` tabanındaki 629 kontrole 21 yetki ve 12 lastik kontrolü eklendi. `0332968` sonrasında 20 garaj göstergesi kontrolü eklendi. `b49bba2` sonrasında 15 ağ girdisi kontrolü eklendi. `95d6a04` sonrasında devir senaryolarına 11, takım bağlantısına 4 kontrol eklendi. `9889498` ardından servis önerisi için 21 paket ve tahmin, 10 bağlantı ve 10 devir kontrolü eklendi. **753/753** sentetik kontrol geçti. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantıları, yakıt ve kanat FBX başlıkları ve ekip arkadaşı prefabı için geçti. `CheckHands.ps1` her iki elde 22 eklem, 6 poz klibi, boş tutuş işaretçisi, 16 bilek ve 1 ön kol parçasını kayıtlı verilerde doğruladı. Gerçek Steam teslimatı ve ekrandaki görüntü açık.
 
 ## İki kişilik deneysel durum aktarımı
 
