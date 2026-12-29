@@ -28,6 +28,10 @@ namespace BoxBoxBox
             Check(RaceLoop.ToEntry(0)==1360 && RaceLoop.ToEntry(1360)==1600 &&
                 RaceLoop.ToEntry(2*1600+1359)==1,"entry distance wraps");
             Check(!loop.Resume(5) && loop.AccountService(10)==0,"cannot skip stop");
+            Check(!RaceLoop.NearGate(1045,5) && RaceLoop.NearGate(1046,5),"approach information limited to last 315 metres");
+            Check(!RaceLoop.NearGate(1359,3.64f) && RaceLoop.NearGate(1359,3.65f) &&
+                RaceLoop.NearGate(1359,7.45f) && !RaceLoop.NearGate(1359,7.46f),"only physical entry lane gets a gate sign");
+            Check(!RaceLoop.NearGate(1360,5) && RaceLoop.NearGate(2959,5),"gate clears at line and returns next lap");
             Check(loop.Cross(1359,1360,5,28)==RaceEvent.Missed,"speed limit");
             Check(loop.Cross(2959,2960,3.64f,14)==RaceEvent.Missed,"manual lane");
             Check(loop.Cross(2960,2961,5,14)==RaceEvent.None,"no late magnet");

@@ -18,7 +18,6 @@ namespace BoxBoxBox
         Mode mode => remoteView ? (team.State.Stage==CrewStage.Finish?Mode.Finish:Mode.Driving) : loop.Mode;
         bool serviced => remoteView || loop.Serviced;
         int Laps => loop.Laps;
-        bool PitDue => team==null || team.Box || Lap>=5 || front || rear || wearMax>=75;
         CrewLink team;
         Action<ServicePlan> enter;
         Action<bool> finish;
@@ -56,9 +55,19 @@ namespace BoxBoxBox
                 labelTime=0;
         }
 
+        internal void SetPitNote(bool reading)
+        {
+            if(team==null || remoteView) return;
+            bool open=reading && mode==Mode.Driving && !serviced;
+            if(!open) shownCall=0;
+            if(open==monitoring) return;
+            monitoring=open;
+            labelTime=0;
+        }
+
         internal bool AnswerShownCall(PitReply choice,float now)
         {
-            if(remoteView || mode!=Mode.Driving || serviced || team==null || shownCall==0) return false;
+            if(!monitoring || remoteView || mode!=Mode.Driving || serviced || team==null || shownCall==0) return false;
             int entry=Lap+(CircuitMap.Wrap(progress)>=Entry?1:0);
             if(!team.AnswerPit(shownCall,entry,choice,now)) return false;
             labelTime=0;
@@ -264,7 +273,7 @@ namespace BoxBoxBox
                 return;
             }
             if (mode==Mode.Finish) return;
-            if (!delegated && k.tabKey.wasPressedThisFrame)
+            if (team==null && k.tabKey.wasPressedThisFrame)
             {
                 monitoring=!monitoring;
                 labelTime=0;
@@ -378,13 +387,14 @@ namespace BoxBoxBox
                 switch(loop.Cross(before,progress,side,speed))
                 {
                     case RaceEvent.Entered:
+                        SetPitNote(false);
                         side=Mathf.Min(7.15f,side);
                         speed=Mathf.Min(speed,17);
                         drift=0;
                         messageTime=0;
                         break;
                     case RaceEvent.Missed:
-                        if(PitDue) Notify("PİT KAÇTI    ·    SONRAKİ TURDA TEKRAR DENE");
+                        if(team==null || RaceLoop.EntryLane(side)) Notify("PİT KAÇTI    ·    SONRAKİ TURDA TEKRAR DENE");
                         break;
                     case RaceEvent.ExtraLap:
                         Notify("EK TUR    ·    SERVİS ZORUNLU");
@@ -428,6 +438,25 @@ namespace BoxBoxBox
 
         void EngineerReport()
         {
+            if(team!=null)
+            {
+                sectors.enabled=false;
+                shownCall=team.WrittenCall(monitoring && !remoteView && mode==Mode.Driving && !serviced,Time.realtimeSinceStartup);
+                engineer.enabled=advice.enabled=monitoring && mode==Mode.Driving && !serviced;
+                if(!engineer.enabled) return;
+                engineer.text="YAZILI PİT NOTU";
+                advice.text="Paylaşılan not yok.";
+                if(shownCall==0) return;
+                var note=new CrewServiceBrief(team.State);
+                engineer.text=team.State.Reply switch
+                {
+                    PitReply.BoxThisLap=>"Pite giriyorum    ·    Enter  Pistte kal",
+                    PitReply.StayOut=>"Pistte kalıyorum    ·    B  Pite gir",
+                    _=>"YAZILI NOT    /    B  Pite giriyorum    ·    Enter  Pistte kalıyorum"
+                };
+                advice.text=$"Tahmin    /    Lastik  {note.TireText}    ·    Kanat  {note.WingText}    ·    Yakıt  {note.FuelText}";
+                return;
+            }
             sectors.enabled=engineer.enabled=advice.enabled=monitoring && mode!=Mode.Finish;
             if(!engineer.enabled) return;
             sectors.text=$"S{1+(int)(LapFraction*3)}    ·    {LapFraction*Length:0} m    /    1600 m";
@@ -436,21 +465,14 @@ namespace BoxBoxBox
             float braking=Mathf.Max(0,speed*speed-100*100/12.96f)/
                 (64*CircuitConditions.Grip(wet,progress,side,speed)*(1-.002f*wearMax)*(rear?.88f:1));
             int pool=CircuitConditions.Pool(wet,progress+100);
-            bool brakingNow=!serviced && PitDue && distance<braking+speed*.8f && SpeedKph>100;
+            bool brakingNow=!serviced && distance<braking+speed*.8f && SpeedKph>100;
             string tip=mode==Mode.Parking ? "Kutuda tam dur" :
                 brakingNow ? "Şimdi frenle" :
                 pool!=0 ? (pool<0?"Solda su var, sağa geç":"Sağda su var, sola geç") :
                 weather==RaceWeather.Changing && !wet ? $"Yağmura {CircuitConditions.RainAt-progress:0} m" :
                 HeatC>109 ? "Motor sıcak, gaz kes" :
-                serviced ? "Finişe devam" : !PitDue ? "Önerilen pit 5–6. tur" :
+                serviced ? "Finişe devam" :
                 Lap>=Laps || front || rear || wearMax>=75 ? "Bu tur pite gir" : "Sağdaki yeşil şeridi izle";
-            if(team!=null && team.Box && team.State.Box && mode==Mode.Driving)
-            {
-                var forecast=new CrewServiceBrief(team.State);
-                string prefix=brakingNow && team.State.Reply!=PitReply.StayOut?"FREN  ·  TAHMİN":"TAHMİN";
-                advice.text=$"{prefix}    /    Lastik  {forecast.TireText}    ·    Kanat  {forecast.WingText}    ·    Yakıt  {forecast.FuelText}";
-                return;
-            }
             var plan=WorkOrder();
             advice.text=serviced ? tip : tip+"    /    "+(plan.Jobs>0 ? plan.Summary() : "Servis ihtiyacı yok");
         }
@@ -524,6 +546,7 @@ namespace BoxBoxBox
             status.text=$"MOTOR {HeatC}°    ·    AŞINMA %{Mathf.FloorToInt(wearMax)}    ·    HASAR  {Damage}";
             status.color=front || rear || heat>112 || wearMax>=75 ? new Color(1,.68f,.28f) : Color.white;
             help.text="W  Gaz      S  Fren      A / D  Yön      Boşluk  Sert fren      Tab  Mühendis      Esc  Ayrıl";
+            if(team!=null) help.text="W  Gaz      S  Fren      A / D  Yön      Boşluk  Sert fren      Tab basılı  Yazılı not      Esc  Ayrıl";
             if(remoteView) help.text="W  Gaz      S  Fren      A / D  Yön      Boşluk  Sert fren      F8  Odadan ayrıl";
             if(team?.Transfer!=null && !remoteView)
             {
@@ -533,7 +556,6 @@ namespace BoxBoxBox
                     help.text=$"M{shownSeat-1} pilot olmak istiyor    ·    {team.Roles.EntryLap}. tur    ·    Y  {(team.Roles.Agreed?"Onayı geri al":"Kutuda yer değiştir")}";
             }
             EngineerReport();
-            shownCall=0;
             instruction.color=new Color(.5f,1,.79f);
             if (mode==Mode.Finish)
             {
@@ -556,22 +578,12 @@ namespace BoxBoxBox
                 if (remoteView && !team.Roles.Armed) instruction.text="DEVİR    ·    SÜRÜŞ TUŞLARINI BIRAK";
                 else if (messageTime>0) instruction.text=message;
                 else if (serviced) instruction.text="SERVİS TAMAM    ·    FİNİŞE DEVAM";
-                else if(team?.Box==true && team.State.Box)
+                else if(team!=null)
                 {
-                    shownCall=team.CallTicket;
-                    string decision=team.State.Reply switch
-                    {
-                        PitReply.BoxThisLap=>"PİTE GİRİYORUZ   ·   Enter  Vazgeç",
-                        PitReply.StayOut=>"PİSTTE KAL   ·   B  Pite gir",
-                        _=>"BOX?   B  Kabul   /   Enter  Pistte kal"
-                    };
-                    bool warn=toEntry<315 && team.State.Reply!=PitReply.StayOut;
-                    bool brake=warn && speed*3.6f>100;
-                    if(brake) instruction.color=new Color(1,.68f,.22f);
-                    string hint=brake?"FREN  ·  SAĞ  100 km/sa":warn?"SAĞ  100 km/sa sınır":"Tab  Plan";
-                    instruction.text=decision+$"   ·   {toEntry:0} m   ·   {hint}";
+                    bool near=RaceLoop.NearGate(progress,side);
+                    if(near && speed*3.6f>100) instruction.color=new Color(1,.68f,.22f);
+                    instruction.text=near?$"PİT GİRİŞİ   {toEntry:0} m    ·    SINIR 100 km/sa":"";
                 }
-                else if (!PitDue) instruction.text="PİT PLANI    ·    5–6. TUR";
                 else if (toEntry<315)
                 {
                     bool fast=speed*3.6f>100;
@@ -729,13 +741,13 @@ namespace BoxBoxBox
             g.Rect(268,610,744,50,ink);
             g.Rect(0,672,1280,48,Hex(0x0a1524));
             g.Rect(18,16,294,60,ink);
-            g.Rect(320,16,640,60,ink);
+            if(!string.IsNullOrEmpty(instruction.text)) g.Rect(320,16,640,60,ink);
             g.Rect(968,16,294,60,ink);
             if(monitoring && mode!=Mode.Finish)
             {
                 g.Rect(296,88,688,76,ink);
                 g.Rect(296,88,5,76,mint);
-                DrawCircuit(g,ink,mint);
+                if(team==null) DrawCircuit(g,ink,mint);
             }
             g.Rect(18,73,294*(mode==Mode.Finish?1:LapFraction),4,paint);
         }

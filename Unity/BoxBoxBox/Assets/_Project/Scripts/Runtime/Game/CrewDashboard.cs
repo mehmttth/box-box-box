@@ -46,7 +46,7 @@ namespace BoxBoxBox
             return $"{tenths/600:00}:{tenths/10%60:00}.{tenths%10}";
         }
 
-        internal void Draw(Font font,int localSlot,bool hasData,CrewRaceState state,bool requested,CrewLink run)
+        internal void Draw(Font font,int localSlot,bool hasData,CrewRaceState state,bool requested,CrewLink run,string radioKey)
         {
             if(Event.current.type!=EventType.Repaint) return;
             int depth=GUI.depth;
@@ -82,7 +82,7 @@ namespace BoxBoxBox
                 else Track(state);
                 Vehicle(state);
                 Pit(state,localSlot==1,requested);
-                Brief(state,localSlot,run);
+                Brief(state,localSlot,run,radioKey);
             }
             finally
             {
@@ -243,7 +243,7 @@ namespace BoxBoxBox
             string title=finished?"YARIŞ BİTTİ":s.Serviced?"SERVİS TAMAM":parking?"PİT YOLU":
                 s.Reply==PitReply.StayOut?"PİLOT PİSTTE KALIYOR":
                 s.Reply==PitReply.BoxThisLap?"PİLOT PİTE GİRİYOR":
-                s.Box?"PİLOT YANITI BEKLENİYOR":"ZORUNLU PİT";
+                s.Box?"HAZIRLIK PAYLAŞILDI":"ZORUNLU PİT";
             string detail=finished?$"Finiş sırası   P{s.Position}":s.Serviced?"Pilot finişe gidiyor.":parking?
                 "Pilot kutuya yanaşıyor.":$"Girişe {remaining} m"+(offset>=Entry?"   ·   Sonraki tur":"");
             Text(70,442,398,48,title,s.Box?23:29,s.Serviced || s.Reply==PitReply.BoxThisLap?Mint:Orange,italic:true);
@@ -251,10 +251,10 @@ namespace BoxBoxBox
             if(!canCall) return;
             Fill(473,465,48,48,Orange);
             Text(487,465,35,48,"B",26,Ink);
-            Text(536,465,240,48,requested!=s.Box?"GÖNDERİLİYOR":requested?"ÖNERİYİ GERİ AL":"PLANI ÖNER",19,White);
+            Text(536,465,240,48,requested!=s.Box?"GÖNDERİLİYOR":requested?"NOTU GERİ AL":"HAZIRLIĞI PAYLAŞ",19,White);
         }
 
-        void Brief(CrewRaceState s,int slot,CrewLink run)
+        void Brief(CrewRaceState s,int slot,CrewLink run,string radioKey)
         {
             string text;
             if(s.Paused && run.Roles.Driver!=0) text="Araç durdu. Pilot devri için ekip bağlantıları doğrulanıyor.";
@@ -271,7 +271,7 @@ namespace BoxBoxBox
                 ?"Ekip aracı hazırlıyor. Servis bitince kokpite döneceksin."
                 :"İş sayısını takip et. Çıkış için krikolar inmeli ve araç önü boşalmalı.";
             else if(s.Serviced) text="Zorunlu servis tamamlandı. Kalan turlarda pilotun sırasını takip et.";
-            else if(slot==1) text="Yarış başladığında planı kontrol et. B ile önerini pilot ve garaja ilet.";
+            else if(slot==1) text="Planı ekrandan takip et. Pilota telsizle anlat. B ile garaj hazırlığını ve yazılı notu paylaş.";
             else if(slot==2) text="Pilot durunca garaja geçeceksin. Krikoyu E ile tut, hizala ve sol tuşu basılı tutarak kaldır.";
             else text="Pilot durunca garaja geçeceksin. E ile ekipman al. Bijon ve yakıt için sol tuşu basılı tut.";
             Fill(48,578,1184,108,Panel);
@@ -285,7 +285,7 @@ namespace BoxBoxBox
                     planSequence=s.Sequence;
                 }
                 string title=plan.InLane?"PİT YOLU":!s.Box?"ÖNİZLEME":
-                    s.Reply==PitReply.StayOut?"ERTELENDİ":s.Reply==PitReply.BoxThisLap?"ONAYLANDI":"ÖNERİ";
+                    s.Reply==PitReply.StayOut?"ERTELENDİ":s.Reply==PitReply.BoxThisLap?"ONAYLANDI":"HAZIRLIK";
                 string eta=plan.HasEta?$"~{plan.Seconds:0.0} sn":"—";
                 Text(70,584,290,28,$"{title}   /   TUR {plan.Lap}",16,Orange);
                 Text(368,584,376,28,plan.InLane?"LASTİK":"LASTİK TAHMİNİ",16,Pale);
@@ -295,8 +295,10 @@ namespace BoxBoxBox
                 Text(368,609,376,32,plan.TireText,19,White);
                 Text(756,609,203,32,plan.WingText,19,White);
                 Text(976,609,232,32,plan.FuelText,19,White);
+                string channel=radioKey==null?"Telsiz kapalı. B ile paylaş, pilot Tab ile okur.":
+                    $"[{radioKey}] basılı tut, pilota telsizle anlat.";
                 string note=slot==1 && !plan.InLane
-                    ?$"{PitAdvice(s)}    ·    Sabit hız tahmini. Sağ şerit, girişte en fazla 100 km/sa."
+                    ?$"{PitAdvice(s)}    ·    Sabit hız tahmini    ·    {channel}"
                     :plan.InLane?"Pilot durunca servis başlayacak. İş listesini araçta doğrulayın."
                     :run.Transfer!=null?text:"Tahmin hız ve hasarla değişir. Pilot sağ şeride girip kutuda durmalı.";
                 Text(70,646,1140,32,note,17,Pale);

@@ -12,6 +12,8 @@ namespace BoxBoxBox
         internal const int TeamLaps=10, SoloLaps=3;
         internal const float Length=CircuitConditions.LapLength, Entry=1360, Box=1430, PitSide=5.35f;
         internal const float StopTolerance=2.6f, SideTolerance=1.15f;
+        internal static bool EntryLane(float side) => side>=3.65f && side<=7.45f;
+        internal static bool NearGate(float progress,float side) => EntryLane(side) && ToEntry(progress)<315;
         internal bool Team { get; private set; }
         internal int Laps => Team?TeamLaps:SoloLaps;
         internal float InitialFuel => Team?66:72;
@@ -69,7 +71,7 @@ namespace BoxBoxBox
             }
             float origin=(float)Math.Floor(before/Length)*Length;
             if(Serviced || before>=origin+Entry || after<origin+Entry) return RaceEvent.None;
-            if(!(side>=3.65f && side<=7.45f && speed>=0 && speed<=100f/3.6f)) return RaceEvent.Missed;
+            if(!(EntryLane(side) && speed>=0 && speed<=100f/3.6f)) return RaceEvent.Missed;
             Mode=RaceMode.Parking;
             PitOrigin=origin;
             return RaceEvent.Entered;

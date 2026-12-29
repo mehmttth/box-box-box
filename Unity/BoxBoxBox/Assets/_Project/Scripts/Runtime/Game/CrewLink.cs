@@ -111,12 +111,17 @@ namespace BoxBoxBox
             if(active) ++CallTicket;
         }
 
+        // Radio is the normal path. No call is exposed to the cockpit unless
+        // the local driver explicitly opens the written alternative.
+        internal uint WrittenCall(bool reading,float now) =>
+            reading && Slot==0 && Roles.Driver==0 && Box && State.Box && State.CanCall &&
+            FreshPeer(1,now) ? CallTicket : 0;
+
         // Only the local driver can answer a visible call. After a swap the
         // mandatory stop is already complete. A reply never moves the car.
         internal bool AnswerPit(uint ticket,int entryLap,PitReply choice,float now)
         {
-            if(Slot!=0 || Roles.Driver!=0 || !Box || !State.Box || !State.CanCall ||
-                !FreshPeer(1,now) || ticket==0 || ticket!=CallTicket ||
+            if(ticket==0 || ticket!=WrittenCall(true,now) ||
                 entryLap!=DriverFrame.NextEntry(State) ||
                 (choice!=PitReply.BoxThisLap && choice!=PitReply.StayOut)) return false;
             reply=choice;

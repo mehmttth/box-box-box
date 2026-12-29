@@ -58,7 +58,9 @@ namespace BoxBoxBox
                 }
                 if(SwapMode && CrewKeys && Keyboard.current.yKey.wasPressedThisFrame)
                     pilot.ConfirmShownTransfer(Now);
-                if(CrewKeys && run.Box)
+                bool reading=CrewKeys && Keyboard.current.tabKey.isPressed;
+                pilot.SetPitNote(reading);
+                if(reading && run.Box)
                 {
                     var k=Keyboard.current;
                     bool accept=k.bKey.wasPressedThisFrame, defer=k.enterKey.wasPressedThisFrame;
@@ -350,7 +352,8 @@ namespace BoxBoxBox
             }
             else
             {
-                dashboard.Draw(dashboardFont,run.LocalRole,run.Fresh(Now) && run.State.Sequence!=0,run.State,requested,run);
+                string radioKey=run.LocalRole==1 && VoicePrefs.CrewEnabled?VoicePrefs.Label(VoicePrefs.TeamKey(SwapMode)):null;
+                dashboard.Draw(dashboardFont,run.LocalRole,run.Fresh(Now) && run.State.Sequence!=0,run.State,requested,run,radioKey);
                 if(run.LocalRole>=2 && run.State.Stage==CrewStage.Service && !run.State.Paused)
                     GUI.Box(new Rect(Screen.width*.5f-180,12,360,34),"Garaj görüntüsü bekleniyor…");
             }

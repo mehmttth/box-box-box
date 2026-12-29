@@ -53,6 +53,10 @@ namespace BoxBoxBox
                 "valid host telemetry reconnects guest");
             Check(link[2].Receive(ids[0],status,4) && link[2].State.Box,"mechanic sees call");
             uint firstCall=host.CallTicket;
+            Check(firstCall!=0 && host.WrittenCall(false,4)==0,"radio-first cockpit stays quiet on a shared plan");
+            Check(host.WrittenCall(true,4)==firstCall && host.WrittenCall(false,4)==0,"explicit written alternative closes on release");
+            Check(engineer.WrittenCall(true,4)==0 && link[2].WrittenCall(true,4)==0,"written pilot controls never appear on crew terminals");
+            Check(host.WrittenCall(true,4.5f)==0,"note expires even before next broadcast");
             Check(!engineer.AnswerPit(firstCall,1,PitReply.BoxThisLap,4) &&
                 !link[2].AnswerPit(firstCall,1,PitReply.StayOut,4),"engineer and mechanic cannot decide");
             Check(!host.AnswerPit(firstCall,2,PitReply.BoxThisLap,4) &&
@@ -91,6 +95,7 @@ namespace BoxBoxBox
             race.Stage=CrewStage.Parking; race.Progress=2960;
             frame=host.Publish(race,5.7f);
             Check(!host.Box && engineer.Receive(ids[0],frame,5.7f) && !engineer.State.CanCall,"parking closes engineer call");
+            Check(host.WrittenCall(true,5.7f)==0,"parking retires optional note");
             Check(host.Route(ids[1],engineer.GuestCommand(true,null,default),5.7f,out _) && !host.Box,
                 "old call during parking cannot rearm");
             race.Stage=CrewStage.Service; race.Jobs=1;
