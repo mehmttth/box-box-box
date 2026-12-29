@@ -93,6 +93,80 @@ namespace BoxBoxBox
         }
     }
 
+    // The driving model repeats a local road at the line. Its endpoints do
+    // not meet in world space. Rotate the actual start-to-finish chord onto
+    // the dashboard X axis without stretching bends or inventing a connector.
+    internal sealed class EngineerMap
+    {
+        internal const int Width=660, Stride=32;
+        internal readonly struct Point
+        {
+            internal readonly float X,Y;
+            internal Point(float x,float y) { X=x; Y=y; }
+        }
+        readonly CircuitMap map=new();
+        readonly float dx,dz,scale,top;
+        internal readonly Point[] Road=new Point[CircuitMap.Length/Stride+1];
+        internal readonly Point Entry,Box;
+        internal readonly Point[] Pins=new Point[4], Tags=new Point[4];
+        internal readonly bool[] Finished=new bool[4];
+        internal readonly float[] Distances=new float[4];
+
+        internal EngineerMap()
+        {
+            var finish=map.Sample(RaceLoop.Length);
+            dx=finish.X; dz=finish.Z;
+            scale=Width/(dx*dx+dz*dz);
+            for(int d=0;d<=CircuitMap.Length;d+=CircuitMap.Step)
+            {
+                var p=map.Sample(d);
+                top=Math.Min(top,(p.X*dz-p.Z*dx)*scale);
+            }
+            for(int i=0;i<Road.Length;i++) Road[i]=At(i*Stride);
+            Entry=At(RaceLoop.Entry,RaceLoop.PitSide);
+            Box=At(RaceLoop.Box,RaceLoop.PitSide);
+        }
+
+        Point At(float offset,float side=0)
+        {
+            var p=map.Sample(offset).At(side);
+            return new Point((p.X*dx+p.Z*dz)*scale,(p.X*dz-p.Z*dx)*scale-top);
+        }
+
+        internal void Locate(CrewRaceState state)
+        {
+            Distances[0]=state.Progress; Distances[1]=state.BotA;
+            Distances[2]=state.BotB; Distances[3]=state.BotC;
+            for(int i=0;i<4;i++)
+            {
+                // A missed mandatory stop can put the pilot on an extra lap.
+                Finished[i]=i==0?state.Stage==CrewStage.Finish:Distances[i]>=RaceLoop.TeamLaps*RaceLoop.Length;
+                bool inPit=i==0 && (state.Stage==CrewStage.Parking || state.Stage==CrewStage.Service);
+                Pins[i]=At(Finished[i]?RaceLoop.Length:CircuitMap.Wrap(Distances[i]),inPit?RaceLoop.PitSide:0);
+                Tags[i]=Label(i);
+            }
+        }
+
+        // Keep the true road positions even for cars on top of each other.
+        // Shift only their letter tags. Each earlier tag excludes at most
+        // two 24 px positions, even at the start and finish boundaries.
+        Point Label(int index)
+        {
+            Point pin=Pins[index];
+            float y=pin.Y<20?pin.Y+20:pin.Y-20;
+            for(int n=0;n<=index*4;n++)
+            {
+                float x=pin.X+(n%2==0?1:-1)*((n+1)/2)*24;
+                if(x<0 || x>Width) continue;
+                bool free=true;
+                for(int j=0;j<index;j++)
+                    if(Math.Abs(Tags[j].X-x)<23 && Math.Abs(Tags[j].Y-y)<23) free=false;
+                if(free) return new Point(x,y);
+            }
+            return new Point(pin.X,y);
+        }
+    }
+
     // Faces are generated once. Tests inspect the same geometry Unity receives.
     internal readonly struct TrackFace
     {

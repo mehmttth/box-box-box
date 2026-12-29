@@ -16,6 +16,9 @@ namespace BoxBoxBox
         static readonly Color Blue = new(.29f,.73f,1f);
         static readonly Color White = Color.white;
         GUIStyle style;
+        EngineerMap overview;
+        static readonly string[] Legend={"P","A","B","C"};
+        static readonly Color[] CarColors={Orange,Blue,Mint,new Color(1,.77f,.94f)};
         CrewServiceBrief plan;
         ulong planRace;
         uint planSequence;
@@ -75,7 +78,8 @@ namespace BoxBoxBox
                     return;
                 }
                 Overview(state);
-                Track(state);
+                if(localSlot==1) EngineerTrack(state);
+                else Track(state);
                 Vehicle(state);
                 Pit(state,localSlot==1,requested);
                 Brief(state,localSlot,run);
@@ -108,6 +112,59 @@ namespace BoxBoxBox
             Stat(631,155,"HIZ   /   km/sa",s.Speed.ToString(),White);
             Stat(800,150,"ZEMİN",s.Wet?"ISLAK":"KURU",s.Wet?Blue:White);
             Stat(961,262,"DURUM",phase,s.Paused?Orange:Mint);
+        }
+
+        static void Segment(EngineerMap.Point a,EngineerMap.Point b,float width,Color color)
+        {
+            float dx=b.X-a.X,dy=b.Y-a.Y;
+            var saved=GUI.matrix;
+            GUI.matrix=saved*Matrix4x4.TRS(new Vector3(a.X,a.Y,0),
+                Quaternion.Euler(0,0,Mathf.Atan2(dy,dx)*Mathf.Rad2Deg),Vector3.one);
+            Fill(-.5f,-width*.5f,Mathf.Sqrt(dx*dx+dy*dy)+1,width,color);
+            GUI.matrix=saved;
+        }
+
+        void EngineerTrack(CrewRaceState s)
+        {
+            overview??=new EngineerMap();
+            var map=overview;
+            map.Locate(s);
+            Fill(48,196,740,216,Panel);
+            Text(70,205,266,32,"PİST   /   1.600 m",19,White);
+            Text(337,205,429,32,"GİRİŞ   1.360 m      /      KUTU   1.430 m",16,Pale,true);
+            var saved=GUI.matrix;
+            GUI.matrix=saved*Matrix4x4.Translate(new Vector3(88,254,0));
+            for(int i=1;i<map.Road.Length;i++) Segment(map.Road[i-1],map.Road[i],5,Pale);
+            Segment(map.Entry,map.Box,5,Mint);
+            void Gate(EngineerMap.Point p,float x,string label,Color color)
+            {
+                Segment(p,new EngineerMap.Point(x,91),2,color);
+                Fill(p.X-2,p.Y-7,4,14,color);
+                Text(x-23,91,56,23,label,13,color);
+            }
+            Gate(map.Road[0],4,"START",Pale);
+            Gate(map.Entry,map.Entry.X-18,"GİRİŞ",Mint);
+            Gate(map.Box,map.Box.X+15,"KUTU",Mint);
+            Gate(map.Road[map.Road.Length-1],EngineerMap.Width-4,"FİNİŞ",Pale);
+            for(int i=3;i>=0;i--) Segment(map.Pins[i],map.Tags[i],2,CarColors[i]);
+            for(int i=3;i>=0;i--)
+            {
+                var p=map.Pins[i]; var tag=map.Tags[i]; var color=CarColors[i];
+                Fill(p.X-6,p.Y-6,12,12,Ink);
+                Fill(p.X-4,p.Y-4,8,8,color);
+                Fill(tag.X-10,tag.Y-10,20,20,color);
+                Text(tag.X-5,tag.Y-10,16,20,Legend[i],14,Ink);
+            }
+            GUI.matrix=saved;
+            for(int i=0;i<4;i++)
+            {
+                float x=68+i*176;
+                float d=map.Distances[i];
+                int lap=i==0?s.Lap:1+Mathf.FloorToInt(d/LapLength);
+                string position=map.Finished[i]?"FİNİŞ":$"T{lap}   {Mathf.FloorToInt(CircuitMap.Wrap(d))} m";
+                Text(x,371,49,33,i==0?"PİLOT":Legend[i],15,CarColors[i]);
+                Text(x+51,371,124,33,position,16,White);
+            }
         }
 
         void Track(CrewRaceState s)

@@ -50,6 +50,68 @@ namespace BoxBoxBox
             var pit=entry.At(RaceLoop.PitSide,0,70);
             var center=box.At(RaceLoop.PitSide);
             Check(Close(pit.X,center.X) && Close(pit.Z,center.Z),"box centre and entry alignment");
+            var panel=new EngineerMap();
+            var road=panel.Road;
+            float chord=MathF.Sqrt(finish.X*finish.X+finish.Z*finish.Z);
+            float scale=EngineerMap.Width/chord;
+            float PixelDistance(EngineerMap.Point a,EngineerMap.Point b) =>
+                MathF.Sqrt((a.X-b.X)*(a.X-b.X)+(a.Y-b.Y)*(a.Y-b.Y));
+            Check(Close(road[0].X,0) && Close(road[road.Length-1].X,EngineerMap.Width) &&
+                Close(road[0].Y,road[road.Length-1].Y),"open local track has distinct line endpoints");
+            bool shape=true;
+            for(int i=1;i<road.Length;i++)
+            {
+                var a=map.Sample((i-1)*EngineerMap.Stride);
+                var b=map.Sample(i*EngineerMap.Stride);
+                float length=MathF.Sqrt((b.X-a.X)*(b.X-a.X)+(b.Z-a.Z)*(b.Z-a.Z));
+                shape&=Close(PixelDistance(road[i-1],road[i]),scale*length);
+            }
+            Check(shape && road[9].Y<road[0].Y && road[35].Y>road[0].Y,"uniform map scale and bend orientation");
+            Check(Close(PixelDistance(panel.Entry,panel.Box),scale*(RaceLoop.Box-RaceLoop.Entry)) &&
+                panel.Entry.X<panel.Box.X,"pit gate and stop have true separation");
+            var state=new CrewRaceState {Stage=CrewStage.Driving,Lap=2, Progress=1600,
+                BotA=1599,BotB=3200,BotC=RaceLoop.TeamLaps*RaceLoop.Length};
+            panel.Locate(state);
+            Check(Close(panel.Pins[0].X,0) && panel.Pins[1].X>659 && Close(panel.Pins[2].X,0) &&
+                !panel.Finished[2] && panel.Finished[3] && Close(panel.Pins[3].X,660),"independent laps and finished bot");
+            state.Progress=RaceLoop.TeamLaps*RaceLoop.Length; state.Lap=11;
+            panel.Locate(state);
+            Check(!panel.Finished[0] && Close(panel.Pins[0].X,0),"extra lap is not the flag");
+            state.Stage=CrewStage.Parking; state.Progress+=RaceLoop.Entry;
+            panel.Locate(state);
+            Check(PixelDistance(panel.Pins[0],panel.Entry)<.001f,"extra-lap pit entry");
+            state.Stage=CrewStage.Service; state.Progress+=RaceLoop.Box-RaceLoop.Entry;
+            panel.Locate(state);
+            Check(PixelDistance(panel.Pins[0],panel.Box)<.001f,"parked pilot on pit lane");
+            bool SafeTags()
+            {
+                for(int i=0;i<4;i++)
+                {
+                    var t=panel.Tags[i]; var p=panel.Pins[i];
+                    if(!(t.X>=0 && t.X<=660 && t.Y>=0 && t.Y<=80 && p.X>=0 && p.X<=660 && p.Y>=0 && p.Y<90))
+                        throw new InvalidOperationException($"Off map at {panel.Distances[i]} tag {t.X},{t.Y} pin {p.X},{p.Y}");
+                    for(int j=0;j<i;j++)
+                        if(Math.Abs(panel.Tags[j].X-t.X)<22 && Math.Abs(panel.Tags[j].Y-t.Y)<22) return false;
+                }
+                return true;
+            }
+            state.Stage=CrewStage.Driving;
+            bool stacks=true,groups=true;
+            for(int d=0;d<CircuitMap.Length;d+=CircuitMap.Step)
+            {
+                state.Progress=state.BotA=state.BotB=state.BotC=d;
+                panel.Locate(state);
+                stacks&=SafeTags() && PixelDistance(panel.Pins[0],panel.Pins[3])==0;
+                state.BotA=d+14; state.BotB=d+27; state.BotC=d+40;
+                panel.Locate(state);
+                groups&=SafeTags();
+            }
+            Check(stacks,"all 400 coincident positions retain four legible tags and unshifted pins");
+            Check(groups,"grid spacing stays in panel through all bends and the lap boundary");
+            state.Stage=CrewStage.Finish; state.Progress=17600;
+            state.BotA=state.BotB=state.BotC=16000;
+            panel.Locate(state);
+            Check(SafeTags() && panel.Finished[0] && Close(panel.Pins[0].X,660),"all four at the flag");
             var geo=new CircuitGeometry(map);
             int count=0;
             bool valid=true, fits=true;
