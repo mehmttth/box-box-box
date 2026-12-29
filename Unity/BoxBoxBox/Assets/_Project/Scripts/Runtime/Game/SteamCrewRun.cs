@@ -35,6 +35,7 @@ namespace BoxBoxBox
                 dashboardFont=FindAnyObjectByType<PitHUD>()?.fontBlack;
                 nextTelemetry=nextPulse=nextInput=0;
                 previous=crewJobs=0;
+                throwGate=default;
                 turn=Vector2.zero;
                 crewSeconds=0;
                 requested=false;
@@ -149,8 +150,9 @@ namespace BoxBoxBox
             bool service=run.LocalRole>=2 && run.State.Stage==CrewStage.Service && !run.State.Paused && run.Fresh(Now);
             bool driver=run.LocalRole==0;
             byte buttons=driver ? DriverKeys() : (byte)0;
-            if(!service && !call && buttons!=DriverTransfer.Finish && Now<nextPulse) return;
-            byte[] controls=service ? ReadControls(Local) : idleKeys;
+            bool cancelCharge=!service && run.LocalRole>=2 && (previous & RemoteThrowGate.Throw)!=0;
+            if(!service && !cancelCharge && !call && buttons!=DriverTransfer.Finish && Now<nextPulse) return;
+            byte[] controls=service || cancelCharge ? ReadControls(service && Local) : idleKeys;
             if(controls==null) return;
             var bytes=run.GuestCommand(requested,controls,service?PitFocus.From(replica):default,buttons);
             bool wheel=driver && run.Roles.Phase==2;
@@ -222,6 +224,7 @@ namespace BoxBoxBox
                         {
                             nextInput=nextPulse=0;
                             previous=0; turn=Vector2.zero;
+                            throwGate=default;
                             GameInput.I.Flush();
                         }
                     }

@@ -148,19 +148,49 @@ namespace BoxBoxBox
         {
             controls=null;
             if(sender!=remote || roster==null || !roster.Playing || roster.Find(sender)?.Role!=PitRole.Mechanic || packet==null) return false;
-            if(packet.Length==18 && !Negotiated) { controls=packet; return true; }
+            if(packet.Length==18 && !Negotiated && PitCommand.ValidInput(packet,0)) { controls=packet; return true; }
             if(!roster.Receive(sender,packet,now,out controls,out var focus)) return false;
             Negotiated=true;
             if((controls[0]&8)!=0 && !paused) queued=focus;
             return true;
         }
 
+        // Discard pending interactions without reopening the replay window.
+        internal void Interrupt() { sampled=queued=null; }
         internal void NextFrame() { sampled=queued; queued=null; }
         internal bool Consume(ushort id,uint revision)
         {
             var request=sampled;
             sampled=null;
             return request.HasValue && request.Value.Matches(id,revision);
+        }
+    }
+
+    // A focus/transport break is not a physical Q release. Use the existing
+    // cancel bit and wait for a real key-up before allowing another charge.
+    internal struct RemoteThrowGate
+    {
+        internal const int Throw=32, Cancel=64;
+        bool waitForRelease;
+
+        internal void Interrupt(int held)
+        {
+            if((held & Throw)!=0) waitForRelease=true;
+        }
+
+        internal int Filter(int held,int lastSent,bool active)
+        {
+            if(!active)
+            {
+                Interrupt(lastSent);
+                held=0;
+            }
+            if(!waitForRelease) return held;
+            // Keep sending cancel until the transport accepts it. Zero input
+            // while inactive says nothing about the physical button.
+            if((lastSent & Throw)!=0) return Cancel;
+            if(active && (held & Throw)==0) waitForRelease=false;
+            return held & ~Throw;
         }
     }
 

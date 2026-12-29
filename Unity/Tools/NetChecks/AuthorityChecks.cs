@@ -57,6 +57,15 @@ namespace BoxBoxBox
             var wire=new PitInputStream(rejoin,a);
             var view=new PitReplica(host,run+1);
             bool Take(byte[] bytes,bool paused=false) => wire.Accept(a,bytes,56,paused,out _);
+            var badKeys=new byte[18];
+            badKeys[0]=128;
+            Check(!Take(badKeys),"legacy reserved bit");
+            badKeys[0]=0;
+            badKeys[1]=8;
+            Check(!Take(badKeys),"legacy E edge without button");
+            badKeys[1]=0;
+            BitConverter.TryWriteBytes(badKeys.AsSpan(10),float.NaN);
+            Check(!Take(badKeys),"legacy invalid look");
             Check(view.Input(keys)==keys && Take(keys) && !wire.Negotiated,"legacy controls until first snapshot");
             Check(!view.Apply(b,snapshot) && !view.Apply(host,snapshot) && view.Input(keys)==keys,"stale snapshot cannot upgrade");
             Check(view.Apply(host,PitSnapshot.Encode(run+1,0,new[]{new PitObjectState{
@@ -116,6 +125,42 @@ namespace BoxBoxBox
             Check(wire.Consume(friend,rescue) && !wire.Consume(friend,rescue),"help once only");
             Queue(self,MechanicAction.ReturnFoam);
             Check(wire.Consume(self,Sequence(self,MechanicAction.ReturnFoam)),"return held extinguisher");
+            Queue(friend,MechanicAction.Recover);
+            var pending=view.Input(keys);
+            Check(Take(pending),"second help request queued");
+            wire.Interrupt();
+            uint help=Sequence(friend,MechanicAction.Recover);
+            Check(!wire.Consume(friend,help),"disconnect clears current rescue");
+            wire.NextFrame();
+            Check(!wire.Consume(friend,help) && !Take(pending) && !Take(keys),"disconnect clears queued rescue but retains sequence and protocol");
+            Queue(friend,MechanicAction.Recover);
+            Check(wire.Consume(friend,help),"new rescue after interruption");
+
+            RemoteThrowGate gate=default;
+            int last=0;
+            int Send(int buttons,bool active=true,bool delivered=true)
+            {
+                int held=gate.Filter(buttons,last,active);
+                var raw=new byte[18];
+                raw[0]=(byte)held;
+                raw[1]=(byte)(held & ~last);
+                if(!delivered) return held;
+                if(!wire.Accept(a,view.Input(raw),56,false,out var received))
+                    throw new InvalidOperationException("filtered controls rejected");
+                last=received[0];
+                return last;
+            }
+            Check(Send(32)==32 && Send(0)==0,"ordinary throw releases without cancel");
+            Check(Send(32)==32 && Send(0,false,false)==64 && Send(0,false)==64,"retry dropped cancel");
+            Check(Send(0,false)==0 && Send(33)==1,"overlay idle is not physical Q-up, sprint works");
+            Check(Send(0)==0 && Send(32)==32,"release rearms Q");
+            gate.Interrupt(last);
+            Check(Send(32)==64 && Send(32)==0,"focus break between two sends");
+            Check(Send(0)==0 && Send(96)==96,"explicit cancel still available");
+            RemoteThrowGate hostGate=default, partnerGate=default;
+            hostGate.Interrupt(32);
+            Check(hostGate.Filter(32,0,true)==0 && partnerGate.Filter(32,0,true)==32,"timeout suppresses only interrupted mechanic");
+            Check(hostGate.Filter(0,0,true)==0 && hostGate.Filter(32,0,true)==32,"fresh charge after timeout");
             return n;
         }
     }

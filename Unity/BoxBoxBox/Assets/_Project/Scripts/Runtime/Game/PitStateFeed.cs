@@ -44,6 +44,15 @@ namespace BoxBoxBox
             guest.CheckRemoteAction=AllowAction;
         }
 
+        internal bool Interrupt(ulong sender)
+        {
+            if(remote!=sender) return false;
+            stream?.Interrupt();
+            if(!guest || !guest.motor.Controls) return false;
+            guest.motor.Controls.InterruptRemote();
+            return true;
+        }
+
         internal void Feed(CrewLink link,PitCrewAction action)
         {
             if(crew!=link || !guest || !stream.Stage(link,action,session.Paused)) return;

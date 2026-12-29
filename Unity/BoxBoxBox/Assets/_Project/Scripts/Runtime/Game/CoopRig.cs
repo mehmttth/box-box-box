@@ -106,6 +106,11 @@ namespace BoxBoxBox
             _input.Feed(move, look, held, pressed);
         }
 
+        internal void InterruptGuest()
+        {
+            if (_session.Guest && _input) _input.InterruptRemote();
+        }
+
         public void Disconnect()
         {
             if (!_session || !_session.Guest) return;

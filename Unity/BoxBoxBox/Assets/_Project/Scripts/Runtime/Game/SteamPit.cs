@@ -136,6 +136,12 @@ namespace BoxBoxBox
                     {
                         if(run?.Interrupt(e.m_info.m_identityRemote.GetSteamID().m_SteamID)==true)
                         {
+                            if(hosting)
+                            {
+                                ulong failedPeer=e.m_info.m_identityRemote.GetSteamID().m_SteamID;
+                                foreach(var feed in feeds) if(feed) feed.Interrupt(failedPeer);
+                            }
+                            else throwGate.Interrupt(previous);
                             // A newer heartbeat may arrive later in this same
                             // frame. Do not resume a held key across that break.
                             if(!hosting || e.m_info.m_identityRemote.GetSteamID().m_SteamID==Crew.Member(1))
@@ -149,6 +155,12 @@ namespace BoxBoxBox
                         return;
                     }
                     if (!peer.IsValid() || e.m_info.m_identityRemote.GetSteamID()!=peer) return;
+                    if(hosting)
+                    {
+                        bool interrupted=stateFeed && stateFeed.Interrupt(peer.m_SteamID);
+                        if(!interrupted && rigActive && rig) rig.InterruptGuest();
+                    }
+                    else throwGate.Interrupt(previous);
                     alive=false;
                     Voice?.Reset();
                     Tell("Bağlantı koptu • Yeniden deneniyor");
@@ -469,6 +481,7 @@ namespace BoxBoxBox
                 }
             }
             sequence=received=previous=0;
+            throwGate=default;
             nextDraw=nextInput=0;
             turn=Vector2.zero;
         }
@@ -516,11 +529,18 @@ namespace BoxBoxBox
         internal void SetOverlay(bool active)
         {
             covered = active;
-            if (active) Voice?.StopTalking();
+            if (active) SuspendLocalInput();
         }
 
-        void OnApplicationFocus(bool focused) { if (!focused) Voice?.StopTalking(); }
-        void OnApplicationPause(bool paused) { if (paused) Voice?.StopTalking(); }
+        void SuspendLocalInput()
+        {
+            throwGate.Interrupt(previous);
+            turn=Vector2.zero;
+            Voice?.StopTalking();
+        }
+
+        void OnApplicationFocus(bool focused) { if (!focused) SuspendLocalInput(); }
+        void OnApplicationPause(bool paused) { if (paused) SuspendLocalInput(); }
         void OnDisable()
         {
             localView?.Suspend();
@@ -570,13 +590,15 @@ namespace BoxBoxBox
         }
 
         Vector2 turn;
+        RemoteThrowGate throwGate;
         byte[] ReadControls(bool visible)
         {
             var input=GameInput.I;
             if (!input) return null;
-            bool active=!covered && Application.isFocused && visible;
+            bool active=!covered && Application.isFocused && visible && !input.Blocked;
             int held=active ? (input.Sprint?1:0)|(input.JumpDown?2:0)|(input.Crouch?4:0)|
                 (input.InteractDown?8:0)|(input.UseHeld?16:0)|(input.ThrowHeld?32:0)|(input.CancelDown?64:0) : 0;
+            held=throwGate.Filter(held,previous,active);
             turn=active?turn+input.Look:Vector2.zero;
             if (Now<nextInput && held==previous) return null;
             nextInput=Now+1f/60;
@@ -686,10 +708,9 @@ namespace BoxBoxBox
 
         internal void ApplyInput(byte[] b)
         {
-            if ((ready && !duo.SendFrames) || b == null || b.Length != 18) return;
+            if ((ready && !duo.SendFrames) || b == null || b.Length != 18 || !PitCommand.ValidInput(b,0)) return;
             Vector2 move=new(BitConverter.ToSingle(b,2),BitConverter.ToSingle(b,6));
             Vector2 look=new(BitConverter.ToSingle(b,10),BitConverter.ToSingle(b,14));
-            if(!(move.sqrMagnitude<=1.01f && look.sqrMagnitude<=360f*360f)) return;
             if(!rigActive)
             {
                 rig=GetComponent<CoopRig>();
@@ -890,6 +911,7 @@ namespace BoxBoxBox
             if (rigActive && rig) rig.Disconnect();
             rigActive=gotImage=false;
             received=previous=sequence=0;
+            throwGate=default;
             turn=Vector2.zero;
             if(target) { target.Release(); Destroy(target); }
             if(frame) Destroy(frame);

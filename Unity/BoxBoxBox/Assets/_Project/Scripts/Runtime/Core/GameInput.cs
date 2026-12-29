@@ -29,17 +29,35 @@ namespace BoxBoxBox
         int _held, _pressed, _previous, _down;
         Vector2 _moveRemote, _lookPending, _lookRemote;
         float _lastPacket;
+        RemoteThrowGate _remoteThrow;
 
         internal void Feed(Vector2 move, Vector2 look, int held, int pressed)
         {
             _moveRemote = Vector2.ClampMagnitude(move, 1f);
             _lookPending += look;
-            _pressed |= pressed;
+            held = _remoteThrow.Filter(held, 0, true);
+            _pressed |= pressed & held;
             _held = held;
             _lastPacket = Time.unscaledTime;
         }
 
         internal void Flush()
+        {
+            _remoteThrow = default;
+            ClearRemote();
+        }
+
+        internal void InterruptRemote()
+        {
+            if (!Remote) return;
+            int buttons = _previous | _held;
+            bool cancel = _eThrowUp || (buttons & RemoteThrowGate.Throw) != 0;
+            _remoteThrow.Interrupt(buttons);
+            ClearRemote();
+            _eCancel = cancel;
+        }
+
+        void ClearRemote()
         {
             _held = _previous = _pressed = _down = 0;
             _moveRemote = _lookPending = _lookRemote = Vector2.zero;
@@ -50,10 +68,9 @@ namespace BoxBoxBox
         {
             if (Time.unscaledTime - _lastPacket > .4f)
             {
-                // A lost connection must cancel an armed Q rather than throwing it.
-                if ((_previous & 32) != 0) _pressed |= 64;
-                _held = 0;
-                _moveRemote = Vector2.zero;
+                // Never replay buffered clicks or aim after a long frame.
+                InterruptRemote();
+                return;
             }
             _down = _pressed | (_held & ~_previous);
             int up = _previous & ~_held;
