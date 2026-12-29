@@ -16,6 +16,9 @@ namespace BoxBoxBox
         static readonly Color Blue = new(.29f,.73f,1f);
         static readonly Color White = Color.white;
         GUIStyle style;
+        CrewServiceBrief plan;
+        ulong planRace;
+        uint planSequence;
 
         static void Fill(float x,float y,float w,float h,Color color)
         {
@@ -181,15 +184,17 @@ namespace BoxBoxBox
             float offset=Mathf.Repeat(s.Progress,LapLength);
             int remaining=Mathf.CeilToInt(RaceLoop.ToEntry(s.Progress));
             string title=finished?"YARIŞ BİTTİ":s.Serviced?"SERVİS TAMAM":parking?"PİT YOLU":
-                s.Box?"PİT ÇAĞRISI AKTİF":"ZORUNLU PİT";
+                s.Reply==PitReply.StayOut?"PİLOT PİSTTE KALIYOR":
+                s.Reply==PitReply.BoxThisLap?"PİLOT PİTE GİRİYOR":
+                s.Box?"PİLOT YANITI BEKLENİYOR":"ZORUNLU PİT";
             string detail=finished?$"Finiş sırası   P{s.Position}":s.Serviced?"Pilot finişe gidiyor.":parking?
                 "Pilot kutuya yanaşıyor.":$"Girişe {remaining} m"+(offset>=Entry?"   ·   Sonraki tur":"");
-            Text(70,442,413,48,title,29,s.Serviced?Mint:Orange,italic:true);
+            Text(70,442,398,48,title,s.Box?23:29,s.Serviced || s.Reply==PitReply.BoxThisLap?Mint:Orange,italic:true);
             Text(70,491,413,48,detail,21,White);
             if(!canCall) return;
             Fill(473,465,48,48,Orange);
             Text(487,465,35,48,"B",26,Ink);
-            Text(536,465,240,48,requested!=s.Box?"GÖNDERİLİYOR":requested?"ÇAĞRIYI GERİ AL":"PİTE ÇAĞIR",19,White);
+            Text(536,465,240,48,requested!=s.Box?"GÖNDERİLİYOR":requested?"ÖNERİYİ GERİ AL":"PLANI ÖNER",19,White);
         }
 
         void Brief(CrewRaceState s,int slot,CrewLink run)
@@ -209,21 +214,45 @@ namespace BoxBoxBox
                 ?"Ekip aracı hazırlıyor. Servis bitince kokpite döneceksin."
                 :"İş sayısını takip et. Çıkış için krikolar inmeli ve araç önü boşalmalı.";
             else if(s.Serviced) text="Zorunlu servis tamamlandı. Kalan turlarda pilotun sırasını takip et.";
-            else if(slot==1) text=s.Stage==CrewStage.Parking
-                ?"Pilot kutuda durduğunda mekanikerler servise geçecek."
-                :s.Speed>0 && s.Stage==CrewStage.Driving
-                    ?$"Sabit hızla girişe {RaceLoop.ToEntry(s.Progress)*3.6f/s.Speed:0.0} sn    ·    Sağ şerit, en fazla 100 km/sa    ·    {PitAdvice(s)}"
-                    :"Pilota sağ şeridi ve 100 km/sa giriş sınırını hatırlat. Pite kendisi girecek.";
+            else if(slot==1) text="Yarış başladığında planı kontrol et. B ile önerini pilot ve garaja ilet.";
             else if(slot==2) text="Pilot durunca garaja geçeceksin. Krikoyu E ile tut, hizala ve sol tuşu basılı tutarak kaldır.";
             else text="Pilot durunca garaja geçeceksin. E ile ekipman al. Bijon ve yakıt için sol tuşu basılı tut.";
             Fill(48,578,1184,108,Panel);
             Fill(48,578,5,108,Orange);
+            if(CrewServiceBrief.Available(s,slot))
+            {
+                if(planRace!=s.Epoch || planSequence!=s.Sequence)
+                {
+                    plan=new CrewServiceBrief(s);
+                    planRace=s.Epoch;
+                    planSequence=s.Sequence;
+                }
+                string title=plan.InLane?"PİT YOLU":!s.Box?"ÖNİZLEME":
+                    s.Reply==PitReply.StayOut?"ERTELENDİ":s.Reply==PitReply.BoxThisLap?"ONAYLANDI":"ÖNERİ";
+                string eta=plan.HasEta?$"~{plan.Seconds:0.0} sn":"—";
+                Text(70,584,290,28,$"{title}   /   TUR {plan.Lap}",16,Orange);
+                Text(368,584,376,28,plan.InLane?"LASTİK":"LASTİK TAHMİNİ",16,Pale);
+                Text(756,584,203,28,"KANAT",16,Pale);
+                Text(976,584,232,28,plan.InLane?"YAKIT":"YAKIT TAHMİNİ",16,Pale);
+                Text(70,609,290,32,(plan.InLane?"Kutu":"Giriş")+"   "+eta,20,White);
+                Text(368,609,376,32,plan.TireText,19,White);
+                Text(756,609,203,32,plan.WingText,19,White);
+                Text(976,609,232,32,plan.FuelText,19,White);
+                string note=slot==1 && !plan.InLane
+                    ?$"{PitAdvice(s)}    ·    Sabit hız tahmini. Sağ şerit, girişte en fazla 100 km/sa."
+                    :plan.InLane?"Pilot durunca servis başlayacak. İş listesini araçta doğrulayın."
+                    :run.Transfer!=null?text:"Tahmin hız ve hasarla değişir. Pilot sağ şeride girip kutuda durmalı.";
+                Text(70,646,1140,32,note,17,Pale);
+                return;
+            }
             Text(70,590,1140,32,slot==0?"PİT EKİBİ":slot==1?"MÜHENDİS NOTU":"MEKANİKER NOTU",16,Orange);
             Text(70,623,1140,46,text,21,White);
         }
 
         static string PitAdvice(CrewRaceState s)
         {
+            if(s.Reply==PitReply.StayOut) return "Pilot bu girişi geçecek";
+            if(s.Reply==PitReply.BoxThisLap) return "Ekip hazırlansın";
             if(s.Front || s.Rear) return "Kanat hasarı var";
             if(Mathf.Max(Mathf.Max(s.LF,s.RF),Mathf.Max(s.LR,s.RR))>=ServicePlan.WearLimit) return "Lastik değişimi gerekli";
             if(s.Fuel<=20 || s.Lap>=Laps) return "Bu tur pite çağır";

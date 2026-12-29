@@ -7,6 +7,10 @@ namespace BoxBoxBox
 
     internal static class PitServiceRules
     {
+        internal const int WearLimit=75, FuelLimit=60;
+        internal static bool NeedsTire(int wear) => wear>=WearLimit;
+        internal static bool NeedsFuel(int fuel) => fuel<FuelLimit;
+
         // The checklist measures work. Only the car's release checks can
         // confirm that the axles are down, the jacks out and the lane clear.
         internal static BaySignal Signal(SessionPhase phase, bool serviced, bool blocked, string reason)

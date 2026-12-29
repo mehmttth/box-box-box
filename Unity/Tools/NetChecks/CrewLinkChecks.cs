@@ -52,25 +52,53 @@ namespace BoxBoxBox
             Check(!engineer.Receive(ids[0],status,float.NaN) && engineer.Receive(ids[0],status,4) && engineer.Fresh(4),
                 "valid host telemetry reconnects guest");
             Check(link[2].Receive(ids[0],status,4) && link[2].State.Box,"mechanic sees call");
-            Check(link[2].Receive(ids[0],host.Publish(race,4.49f),4.49f) && link[2].State.Box,
+            uint firstCall=host.CallTicket;
+            Check(!engineer.AnswerPit(firstCall,1,PitReply.BoxThisLap,4) &&
+                !link[2].AnswerPit(firstCall,1,PitReply.StayOut,4),"engineer and mechanic cannot decide");
+            Check(!host.AnswerPit(firstCall,2,PitReply.BoxThisLap,4) &&
+                !host.AnswerPit(firstCall,1,PitReply.Pending,4),"wrong entry and invalid choice");
+            Check(host.AnswerPit(firstCall,1,PitReply.StayOut,4),"driver may defer");
+            var defer=host.Publish(race,4);
+            Check(engineer.Receive(ids[0],defer,4) && engineer.State.Reply==PitReply.StayOut &&
+                link[3].Receive(ids[0],defer,4) && link[3].State.Reply==PitReply.StayOut,"deferral shared with engineer and garage");
+            Check(host.AnswerPit(firstCall,1,PitReply.BoxThisLap,4) &&
+                host.Route(ids[1],engineer.GuestCommand(true,null,default),4,out _),"pilot can revise choice");
+            var accepted=host.Publish(race,4);
+            Check(link[3].Receive(ids[0],accepted,4) && link[3].State.Reply==PitReply.BoxThisLap &&
+                !link[3].Receive(ids[0],defer,4),"heartbeat preserves decision and replay cannot change it");
+            var missed=race; missed.Progress=1370;
+            var retry=host.Publish(missed,4);
+            Check(link[3].Receive(ids[0],retry,4) && link[3].State.Box &&
+                link[3].State.Reply==PitReply.Pending && !host.AnswerPit(firstCall,2,PitReply.BoxThisLap,4),
+                "miss keeps advice but clears the prior commitment");
+            Check(host.AnswerPit(host.CallTicket,2,PitReply.BoxThisLap,4),"new entry can be approved");
+            uint cancelled=host.CallTicket;
+            Check(host.Route(ids[1],engineer.GuestCommand(false,null,default),4,out _) &&
+                host.Route(ids[1],engineer.GuestCommand(true,null,default),4,out _) &&
+                !host.AnswerPit(cancelled,2,PitReply.BoxThisLap,4),"same-frame recall invalidates the displayed call");
+            race.Progress=1620; race.Lap=2;
+            host.Publish(race,4);
+            Check(host.State.Reply==PitReply.Pending && host.AnswerPit(host.CallTicket,2,PitReply.BoxThisLap,4),
+                "fresh recommendation starts undecided");
+            Check(link[2].Receive(ids[0],host.Publish(race,5.49f),5.49f) && link[2].State.Box,
                 "short engineer jitter preserves the call");
-            Check(link[2].Receive(ids[0],host.Publish(race,4.5f),4.5f) && !link[2].State.Box &&
-                !host.Box && !host.Expired(4.5f),"silent engineer expires the call before room timeout");
-            Check(!host.Route(ids[1],call,4.5f,out _) && !host.Box,"stale call cannot reopen box");
-            Check(host.Route(ids[1],engineer.GuestCommand(true,null,default),4.6f,out _) &&
-                link[2].Receive(ids[0],host.Publish(race,4.6f),4.6f) && link[2].State.Box,
+            Check(link[2].Receive(ids[0],host.Publish(race,5.5f),5.5f) && !link[2].State.Box &&
+                link[2].State.Reply==PitReply.Pending && !host.Box && !host.Expired(5.5f),"silent engineer expires the call before room timeout");
+            Check(!host.Route(ids[1],call,5.5f,out _) && !host.Box,"stale call cannot reopen box");
+            Check(host.Route(ids[1],engineer.GuestCommand(true,null,default),5.6f,out _) &&
+                link[2].Receive(ids[0],host.Publish(race,5.6f),5.6f) && link[2].State.Box,
                 "new engineer packet restores current request");
-            race.Stage=CrewStage.Parking;
-            frame=host.Publish(race,4.7f);
-            Check(!host.Box && engineer.Receive(ids[0],frame,4.7f) && !engineer.State.CanCall,"parking closes engineer call");
-            Check(host.Route(ids[1],engineer.GuestCommand(true,null,default),4.7f,out _) && !host.Box,
+            race.Stage=CrewStage.Parking; race.Progress=2960;
+            frame=host.Publish(race,5.7f);
+            Check(!host.Box && engineer.Receive(ids[0],frame,5.7f) && !engineer.State.CanCall,"parking closes engineer call");
+            Check(host.Route(ids[1],engineer.GuestCommand(true,null,default),5.7f,out _) && !host.Box,
                 "old call during parking cannot rearm");
             race.Stage=CrewStage.Service; race.Jobs=1;
-            frame=host.Publish(race,5);
-            Check(!host.Box && link[2].Receive(ids[0],frame,5) && link[3].Receive(ids[0],frame,5),"service transfer");
-            Check(!link[3].GarageExpired(25) && link[3].GarageExpired(25.1f),"first frame timeout independent of telemetry");
-            link[3].GarageFrame(5.5f);
-            Check(!link[3].GarageExpired(25.1f) && link[3].GarageExpired(26),"complete garage frame extends camera deadline");
+            frame=host.Publish(race,5.8f);
+            Check(!host.Box && link[2].Receive(ids[0],frame,5.8f) && link[3].Receive(ids[0],frame,5.8f),"service transfer");
+            Check(!link[3].GarageExpired(25.8f) && link[3].GarageExpired(25.9f),"first frame timeout independent of telemetry");
+            link[3].GarageFrame(6);
+            Check(!link[3].GarageExpired(26) && link[3].GarageExpired(26.1f),"complete garage frame extends camera deadline");
             Check(!engineer.GarageExpired(100) && !host.GarageExpired(100),"camera timer is mechanic-only");
             var controls=new byte[18]; controls[0]=controls[1]=8;
             for(int i=2;i<4;i++)
@@ -97,7 +125,7 @@ namespace BoxBoxBox
             frame=host.Publish(race,6);
             Check(engineer.Receive(ids[0],frame,6) && engineer.State.Stage==CrewStage.Finish,"engineer sees finish");
             // Last valid heartbeat is at t=6 even though its late box request was ignored.
-            Check(!host.Expired(26) && host.Expired(26.1f) && !link[3].Fresh(7),"per-peer timeouts");
+            Check(!host.Expired(26) && host.Expired(26.1f) && link[3].Fresh(7.29f) && !link[3].Fresh(7.3f),"per-peer timeouts");
             seats[0].ResetRun();
             Check(!host.Current && !host.Route(ids[1],call,25,out _),"host reset");
             for(int i=1;i<4;i++) Check(Join(i) && !link[i].Current && !link[i].Receive(ids[0],frame,25),"guest reset");

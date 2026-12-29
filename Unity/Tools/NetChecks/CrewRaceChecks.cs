@@ -46,6 +46,20 @@ namespace BoxBoxBox
             state.LF = 100; state.RF = 79; state.LR = 23; state.RR = 8;
             state.Front = state.Wet = state.Box = true;
             RoundTrip(state, "new lap at speed");
+            state.Reply=PitReply.BoxThisLap;
+            RoundTrip(state,"driver accepts on 55-byte telemetry");
+            state.Reply=PitReply.StayOut;
+            RoundTrip(state,"driver defers on 55-byte telemetry");
+            var bad=state;
+            bad.Reply=(PitReply)3;
+            Invalid(bad,"unknown driver reply");
+            bad=state; bad.Box=false;
+            Invalid(bad,"reply without an engineer");
+            bad=state; bad.Serviced=true;
+            Invalid(bad,"reply after service");
+            bad=state; bad.Paused=true;
+            Invalid(bad,"reply during pause");
+            state.Reply=PitReply.Pending;
             state.Stage = CrewStage.Parking;
             state.Progress = 3034.25f;
             state.Speed = -18;
@@ -80,7 +94,8 @@ namespace BoxBoxBox
             Corrupt(3, 2, "version");
             Corrupt(12, 0, "zero sequence");
             Corrupt(16, 5, "stage");
-            Corrupt(17, 0x80, "reserved flags");
+            Corrupt(17, 0x80, "no driver reply in service");
+            Corrupt(17, 0xc8, "invalid reply bits");
             Corrupt(18, 3, "wrong lap for distance");
             Corrupt(20, 0, "position zero");
             Corrupt(20, 5, "position outside field");
@@ -114,6 +129,40 @@ namespace BoxBoxBox
             invalid = state; invalid.Elapsed = float.PositiveInfinity; Invalid(invalid, "infinite time");
             invalid = state; invalid.PitTime = -1; Invalid(invalid, "negative pit time");
             invalid = state; invalid.BotB = -1; Invalid(invalid, "negative bot distance");
+
+            var car=new CrewRaceState {Stage=CrewStage.Driving,Lap=1,Progress=1260,Speed=180,
+                Fuel=59,LF=74,RF=73,LR=75,RR=0,Front=true};
+            Check(CrewServiceBrief.Available(car,1) && !CrewServiceBrief.Available(car,2) &&
+                !CrewServiceBrief.Available(car,3),"preview restricted to engineer");
+            car.Box=true;
+            var plan=new CrewServiceBrief(car);
+            Check(CrewServiceBrief.Available(car,2) && CrewServiceBrief.Available(car,3) &&
+                !CrewServiceBrief.Available(car,0),"shared mechanic brief and minimal cockpit");
+            Check(plan.Lap==1 && plan.HasEta && Math.Abs(plan.Seconds-2)<.001f,"straight 100 m at 180 km/h");
+            Check(plan.Tires==5 && plan.Front && !plan.Rear && plan.FuelToAdd==42,"straight crossing and fuel forecast");
+            Check(car.LF==74 && car.Fuel==59 && car.Jobs==0,"forecast never assigns jobs");
+            car.Progress=1360; car.Speed=0; car.Fuel=66;
+            plan=new CrewServiceBrief(car);
+            Check(plan.Lap==2 && !plan.HasEta && plan.FuelToAdd>40,"missed entry at rest targets next lap without ETA");
+            car.Stage=CrewStage.Parking; car.Box=false; car.Speed=36;
+            car.Fuel=60; car.RR=75; car.Rear=true;
+            plan=new CrewServiceBrief(car);
+            Check(CrewServiceBrief.Available(car,2) && plan.InLane && plan.Lap==1 && plan.Seconds==7,
+                "manual entry switches target to box without an engineer call");
+            Check(plan.Tires==12 && plan.FuelToAdd==0 && plan.Front && plan.Rear,"actual 74/75 wear and 60 fuel at entry");
+            car.Progress=1435; car.Speed=-18; car.Fuel=59;
+            plan=new CrewServiceBrief(car);
+            Check(plan.Seconds==1 && plan.FuelToAdd==41,"reverse toward box at 5 m/s");
+            car.Speed=18;
+            Check(!new CrewServiceBrief(car).HasEta,"moving away cannot promise arrival");
+            car.Progress=1430; car.Speed=0;
+            Check(new CrewServiceBrief(car).Seconds==0,"at box");
+            car.Paused=true;
+            Check(!CrewServiceBrief.Available(car,1),"paused hides brief");
+            car.Paused=false; car.Stage=CrewStage.Service;
+            Check(!CrewServiceBrief.Available(car,3),"real service replaces brief");
+            car.Stage=CrewStage.Driving; car.Serviced=true;
+            Check(!CrewServiceBrief.Available(car,1),"no second forecast after service");
             return count;
         }
     }

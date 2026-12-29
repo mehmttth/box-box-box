@@ -84,6 +84,14 @@ namespace BoxBoxBox
                 Check(Send(driver) && swap.Confirm(driver,host.Roles.Ticket,1) &&
                     swap.Confirm(driver,host.Roles.Ticket,1) && !host.Roles.Agreed,"pilot can withdraw");
                 Check(swap.Confirm(driver,host.Roles.Ticket,1),"pilot agrees");
+                Check(host.Route(ids[1],links[1].GuestCommand(true,null,default),1,out _),"engineer can advise during handoff vote");
+                Deliver(Emit());
+                uint proposal=host.CallTicket;
+                Check(host.AnswerPit(proposal,2,PitReply.BoxThisLap,1),"accept proposal in extended mode");
+                var agreed=Emit();
+                Deliver(agreed);
+                Check(agreed.Length==93 && mech.State.Reply==PitReply.BoxThisLap &&
+                    pilot.State.Reply==PitReply.BoxThisLap && host.Roles.Agreed,"answer preserves driver agreement and extended layout");
                 var oldCommand=Input(driver);
                 var oldRadio=new CrewRadio(seats[0],host);
                 var oldVoice=new CrewRadio(seats[other],mech).Uplink(new byte[]{71,1,0,1},1);
@@ -92,6 +100,8 @@ namespace BoxBoxBox
                 loop.Cross(2959,2960,5,16);
                 race.Stage=CrewStage.Parking; race.Progress=2960;
                 Deliver(Emit());
+                Check(!host.Box && pilot.State.Reply==PitReply.Pending && host.Roles.Agreed,
+                    "entry retires call without losing swap agreement");
                 Check(!swap.Park(loop,1),"cannot switch while rolling");
                 for(int n=0;n<4;n++) loop.Park(3030,5.35f,0,.1f);
                 Check(swap.Park(loop,1) && !swap.Park(loop,1) && !host.Drive(0,1,0,1,out _),"one transfer, former pilot loses drive");
@@ -105,6 +115,8 @@ namespace BoxBoxBox
                 Check(!pilot.Receive(30,forged,1),"driver checks own ticket");
                 Check(!swap.AllReady(1) && swap.Failed(8),"no start without acknowledgements");
                 Deliver(stopped);
+                Check(!host.AnswerPit(proposal,2,PitReply.StayOut,1) && !pilot.AnswerPit(proposal,2,PitReply.BoxThisLap,1),
+                    "neither driver can answer a retired proposal after swapping");
                 Check(host.LocalRole==driver && pilot.LocalRole==0 && mech.LocalRole==other &&
                     host.Pilot==30 && pilot.Pilot==30 && mech.Partner==30 && host.Partner==ids[other],"host and roles");
                 Check(!host.Route(ids[driver],oldCommand,1,out _) && !Send(driver,DriverTransfer.Gas),"old keys rejected");

@@ -58,6 +58,13 @@ namespace BoxBoxBox
                 }
                 if(SwapMode && CrewKeys && Keyboard.current.yKey.wasPressedThisFrame)
                     pilot.ConfirmShownTransfer(Now);
+                if(CrewKeys && run.Box)
+                {
+                    var k=Keyboard.current;
+                    bool accept=k.bKey.wasPressedThisFrame, defer=k.enterKey.wasPressedThisFrame;
+                    if(accept!=defer && pilot.AnswerShownCall(accept?PitReply.BoxThisLap:PitReply.StayOut,Now))
+                        nextTelemetry=0;
+                }
                 if(parkedPlan!=null)
                 {
                     if(Keyboard.current?.escapeKey.wasPressedThisFrame==true)
@@ -129,7 +136,9 @@ namespace BoxBoxBox
             var state=pilot.Telemetry(crewJobs,done,crewService?s.PitTime:crewSeconds);
             state.Paused=parkedPlan!=null;
             bool transition=run.State.Sequence==0 || run.State.Stage!=state.Stage || run.State.Paused!=state.Paused;
+            var previousState=run.State;
             var bytes=run.Publish(state,Now,SwapMode?pilot.View:default);
+            transition|=previousState.Box!=run.State.Box || previousState.Reply!=run.State.Reply;
             for(int i=1;i<4;i++) SendCrew(Crew.Member(i),CrewLink.Telemetry,bytes,transition);
             nextTelemetry=Now+(run.Roles.Phase==2?1f/30:.1f);
         }

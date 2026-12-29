@@ -15,8 +15,12 @@ namespace BoxBoxBox
         internal bool Team { get; private set; }
         internal int Laps => Team?TeamLaps:SoloLaps;
         internal float InitialFuel => Team?66:72;
-        internal float WearScale => Team?.58f:1f;
-        internal float FuelRate(float load) => (Team?.5f:1f)*(.011f+.002f*load);
+        internal const float TeamWearScale=.58f;
+        internal float WearScale => Team?TeamWearScale:1f;
+        internal float FuelRate(float load) => FuelRate(Team,load);
+        internal static float FuelRate(bool team,float load) => (team?.5f:1f)*(.011f+.002f*load);
+        internal static float WearRate(float load,float outside) =>
+            .012f+load*.014f+Math.Max(0,outside)*.006f;
         internal RaceMode Mode { get; private set; }
         internal bool Serviced { get; private set; }
         internal float FinishAt { get; private set; }

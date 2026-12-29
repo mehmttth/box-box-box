@@ -9,7 +9,7 @@ namespace BoxBoxBox
     // Values at pit entry. Drafts in the menu are copied before a run begins.
     internal sealed class ServicePlan
     {
-        internal const int WearLimit = 75, FuelLimit = 60;
+        internal const int WearLimit = PitServiceRules.WearLimit, FuelLimit = PitServiceRules.FuelLimit;
         internal static readonly string[] Corners = { "SOL ÖN", "SAĞ ÖN", "SOL ARKA", "SAĞ ARKA" };
         internal readonly int[] Wear = new int[4];
         internal bool Front, Rear;
@@ -19,8 +19,8 @@ namespace BoxBoxBox
         internal bool NeedsInspection => Has(BayOptions.Inspect) && !Diagnosed;
         internal bool PrepareTires => TireCount > 0 && Has(BayOptions.Heater | BayOptions.Gauge);
         internal int Fuel = 100;
-        internal bool Refuel => Fuel < FuelLimit;
-        internal bool Replace(int index) => Wear[index] >= WearLimit;
+        internal bool Refuel => PitServiceRules.NeedsFuel(Fuel);
+        internal bool Replace(int index) => PitServiceRules.NeedsTire(Wear[index]);
         internal int TireCount
         {
             get

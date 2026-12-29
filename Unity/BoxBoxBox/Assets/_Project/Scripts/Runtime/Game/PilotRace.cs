@@ -13,7 +13,7 @@ namespace BoxBoxBox
         const float Length=RaceLoop.Length, Entry=RaceLoop.Entry, Box=RaceLoop.Box, PitSide=RaceLoop.PitSide;
         readonly RaceLoop loop=new();
         bool remoteView;
-        uint rendered, shownTicket;
+        uint rendered, shownTicket, shownCall;
         int shownSeat;
         Mode mode => remoteView ? (team.State.Stage==CrewStage.Finish?Mode.Finish:Mode.Driving) : loop.Mode;
         bool serviced => remoteView || loop.Serviced;
@@ -54,6 +54,15 @@ namespace BoxBoxBox
         {
             if(!remoteView && shownTicket!=0 && team?.Transfer?.Confirm(shownSeat,shownTicket,now)==true)
                 labelTime=0;
+        }
+
+        internal bool AnswerShownCall(PitReply choice,float now)
+        {
+            if(remoteView || mode!=Mode.Driving || serviced || team==null || shownCall==0) return false;
+            int entry=Lap+(CircuitMap.Wrap(progress)>=Entry?1:0);
+            if(!team.AnswerPit(shownCall,entry,choice,now)) return false;
+            labelTime=0;
+            return true;
         }
 
         // Create the overlay before acknowledging the parked transfer. This
@@ -176,7 +185,7 @@ namespace BoxBoxBox
         {
             SuspendCircuit();
             remoteView=false;
-            rendered=shownTicket=0;
+            rendered=shownTicket=shownCall=0;
             shownSeat=0;
             team=null;
             loop.Cancel();
@@ -363,7 +372,7 @@ namespace BoxBoxBox
                 for (int i=0;i<4;i++)
                 {
                     float outside=(i%2==0?1:-1)*Bend(progress);
-                    wear[i]=Mathf.Min(100,wear[i]+step*loop.WearScale*(.012f+load*.014f+Mathf.Max(0,outside)*.006f));
+                    wear[i]=Mathf.Min(100,wear[i]+step*loop.WearScale*RaceLoop.WearRate(load,outside));
                     wearMax=Mathf.Max(wearMax,wear[i]);
                 }
                 switch(loop.Cross(before,progress,side,speed))
@@ -422,19 +431,27 @@ namespace BoxBoxBox
             sectors.enabled=engineer.enabled=advice.enabled=monitoring && mode!=Mode.Finish;
             if(!engineer.enabled) return;
             sectors.text=$"S{1+(int)(LapFraction*3)}    ·    {LapFraction*Length:0} m    /    1600 m";
-            var plan=WorkOrder();
             engineer.text=$"MÜHENDİS    /    YAKIT %{FuelPercent}      ÖN  %{WearAt(0)}  %{WearAt(1)}      ARKA  %{WearAt(2)}  %{WearAt(3)}";
             float distance=RaceLoop.ToEntry(progress);
             float braking=Mathf.Max(0,speed*speed-100*100/12.96f)/
                 (64*CircuitConditions.Grip(wet,progress,side,speed)*(1-.002f*wearMax)*(rear?.88f:1));
             int pool=CircuitConditions.Pool(wet,progress+100);
+            bool brakingNow=!serviced && PitDue && distance<braking+speed*.8f && SpeedKph>100;
             string tip=mode==Mode.Parking ? "Kutuda tam dur" :
-                !serviced && PitDue && distance<braking+speed*.8f && SpeedKph>100 ? "Şimdi frenle" :
+                brakingNow ? "Şimdi frenle" :
                 pool!=0 ? (pool<0?"Solda su var, sağa geç":"Sağda su var, sola geç") :
                 weather==RaceWeather.Changing && !wet ? $"Yağmura {CircuitConditions.RainAt-progress:0} m" :
                 HeatC>109 ? "Motor sıcak, gaz kes" :
                 serviced ? "Finişe devam" : !PitDue ? "Önerilen pit 5–6. tur" :
                 Lap>=Laps || front || rear || wearMax>=75 ? "Bu tur pite gir" : "Sağdaki yeşil şeridi izle";
+            if(team!=null && team.Box && team.State.Box && mode==Mode.Driving)
+            {
+                var forecast=new CrewServiceBrief(team.State);
+                string prefix=brakingNow && team.State.Reply!=PitReply.StayOut?"FREN  ·  TAHMİN":"TAHMİN";
+                advice.text=$"{prefix}    /    Lastik  {forecast.TireText}    ·    Kanat  {forecast.WingText}    ·    Yakıt  {forecast.FuelText}";
+                return;
+            }
+            var plan=WorkOrder();
             advice.text=serviced ? tip : tip+"    /    "+(plan.Jobs>0 ? plan.Summary() : "Servis ihtiyacı yok");
         }
 
@@ -516,6 +533,7 @@ namespace BoxBoxBox
                     help.text=$"M{shownSeat-1} pilot olmak istiyor    ·    {team.Roles.EntryLap}. tur    ·    Y  {(team.Roles.Agreed?"Onayı geri al":"Kutuda yer değiştir")}";
             }
             EngineerReport();
+            shownCall=0;
             instruction.color=new Color(.5f,1,.79f);
             if (mode==Mode.Finish)
             {
@@ -538,14 +556,28 @@ namespace BoxBoxBox
                 if (remoteView && !team.Roles.Armed) instruction.text="DEVİR    ·    SÜRÜŞ TUŞLARINI BIRAK";
                 else if (messageTime>0) instruction.text=message;
                 else if (serviced) instruction.text="SERVİS TAMAM    ·    FİNİŞE DEVAM";
+                else if(team?.Box==true && team.State.Box)
+                {
+                    shownCall=team.CallTicket;
+                    string decision=team.State.Reply switch
+                    {
+                        PitReply.BoxThisLap=>"PİTE GİRİYORUZ   ·   Enter  Vazgeç",
+                        PitReply.StayOut=>"PİSTTE KAL   ·   B  Pite gir",
+                        _=>"BOX?   B  Kabul   /   Enter  Pistte kal"
+                    };
+                    bool warn=toEntry<315 && team.State.Reply!=PitReply.StayOut;
+                    bool brake=warn && speed*3.6f>100;
+                    if(brake) instruction.color=new Color(1,.68f,.22f);
+                    string hint=brake?"FREN  ·  SAĞ  100 km/sa":warn?"SAĞ  100 km/sa sınır":"Tab  Plan";
+                    instruction.text=decision+$"   ·   {toEntry:0} m   ·   {hint}";
+                }
                 else if (!PitDue) instruction.text="PİT PLANI    ·    5–6. TUR";
                 else if (toEntry<315)
                 {
                     bool fast=speed*3.6f>100;
                     if (fast) instruction.color=new Color(1,.68f,.22f);
-                    instruction.text=$"{(team?.Box==true?"BOX!":"PİT")}   {toEntry:0} m    ·    SAĞ ŞERİT    ·    {(fast?"FREN  ":"")}100 km/sa SINIR";
+                    instruction.text=$"PİT   {toEntry:0} m    ·    SAĞ ŞERİT    ·    {(fast?"FREN  ":"")}100 km/sa SINIR";
                 }
-                else if(team?.Box==true) instruction.text=$"MÜHENDİS    /    BOX BOX BOX!    ·    {toEntry:0} m";
                 else instruction.text=$"ZORUNLU PİT   ·   {toEntry:0} m   ·   SAĞ ŞERİT";
             }
         }

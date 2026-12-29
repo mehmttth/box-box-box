@@ -22,6 +22,8 @@ namespace BoxBoxBox
         internal bool Connected => Slot==0 ? heard[1] && heard[2] && heard[3] : heard[0];
         internal CrewRaceState State { get; private set; }
         internal bool Box { get; private set; }
+        internal uint CallTicket { get; private set; }
+        PitReply reply;
         uint sequence;
 
         internal CrewLink(CrewSeats seats,float now,bool transfers=false)
@@ -56,7 +58,7 @@ namespace BoxBoxBox
                 if(seats.Member(i)!=sender) continue;
                 interrupted[i]=true;
                 Transfer?.Interrupt(i);
-                if(i==1) Box=false;
+                if(i==1) SetCall(false);
                 return true;
             }
             return false;
@@ -89,11 +91,35 @@ namespace BoxBoxBox
                 if(seat<1 || !(now>=seen[seat]) || !Transfer.Route(sender,bytes,now,out action)) return false;
             }
             else if(!seats.Room.Route(sender,bytes,now,out action)) return false;
+            if(action.Slot==1)
+            {
+                // A heartbeat can resume between two publications after a gap.
+                if(!FreshPeer(1,now)) SetCall(false);
+                SetCall(State.CanCall && action.Box);
+            }
             seen[action.Slot]=now;
             heard[action.Slot]=true;
             interrupted[action.Slot]=false;
-            if(action.Slot==1 && State.CanCall)
-                Box=action.Box;
+            return true;
+        }
+
+        void SetCall(bool active)
+        {
+            if(Box==active) return;
+            Box=active;
+            reply=PitReply.Pending;
+            if(active) ++CallTicket;
+        }
+
+        // Only the local driver can answer a visible call. After a swap the
+        // mandatory stop is already complete. A reply never moves the car.
+        internal bool AnswerPit(uint ticket,int entryLap,PitReply choice,float now)
+        {
+            if(Slot!=0 || Roles.Driver!=0 || !Box || !State.Box || !State.CanCall ||
+                !FreshPeer(1,now) || ticket==0 || ticket!=CallTicket ||
+                entryLap!=DriverFrame.NextEntry(State) ||
+                (choice!=PitReply.BoxThisLap && choice!=PitReply.StayOut)) return false;
+            reply=choice;
             return true;
         }
 
@@ -109,8 +135,16 @@ namespace BoxBoxBox
             if(!Current || Slot!=0) return null;
             // The engineer repeats the current request in each heartbeat.
             // A silent route does not always raise a Steam failure callback.
-            if(!state.CanCall || !FreshPeer(1,now)) Box=false;
+            if(!state.CanCall || !FreshPeer(1,now)) SetCall(false);
+            else if(Box && State.Box && DriverFrame.NextEntry(state)!=DriverFrame.NextEntry(State))
+            {
+                // Missed or declined this entry. The engineer's advice can
+                // remain active, but the driver did not commit to another lap.
+                ++CallTicket;
+                reply=PitReply.Pending;
+            }
             state.Epoch=Epoch; state.Sequence=State.Sequence+1; state.Box=Box;
+            state.Reply=reply;
             var data=state.Encode();
             if(Transfer!=null)
             {
