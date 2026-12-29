@@ -73,6 +73,18 @@ Kaynak ve mevcut `GarageChecks.cs` senaryoları incelendi. Aşınma eşiği %75 
 - [ ] Üç araçta ve sonsuz seride en az bir geçiş dene. Her geçişte görevler, iki eldeki eşyalar, raf ve arıza durumu yenilenmeli. Seri süresi ile iş toplamları korunmalı. R ile sıfırdan başlamalı.
 - [ ] İki mekanikerli garaj sınamasında iki tabancayı kullan. Sigortayı açıp kesilen işe dön. Son bijondan sonra bir krikoyu bağlı tut. Ardından krikoyu ve oyuncuyu sırayla yolda bırakıp çek. Göstergeler erken hazır olmamalı. Çıkış başlayınca hâlâ yolu açma talimatı kalmamalı. Özel antrenman ayarları standart Steam odasına bağlanmış sayılmıyor.
 
+<a id="faz-5"></a>
+## Faz 5 · Misafir girdisi ve ortak servis
+
+`81980f3` ile iki kişilik görüntü aktarımında, yerel kamera modunda ve dört kişilik deneysel serviste misafirin Q basılıyken odağı veya kontrolü kaybetmesi iptal gönderir. Gönderim kabul edilmezse tekrar denenir. Kontrol geri geldiğinde Q bırakılıp yeniden basılmalıdır. Ev sahibinde 0,4 saniyeyi aşan girdi sessizliği birikmiş tuşları ve kamera hareketini temizler. Steam bağlantı hatası bildirildiğinde ilgili mekanikerin bekleyen E hedefi de silinir. Paket sıra numarası korunur. Eski 18 baytlık akış artık geçersiz tuş bitlerini, tuş basılı olmadan gelen basma olayını ve bozuk hareket verisini reddeder.
+
+Lobi, yeniden katılma, rol devri, kamera ve bas-konuş yönlendirmesi kaynakta incelendi. Ses kanalları, fizik yetkisi ve paket biçimi değişmedi. Sentetik testler girdi filtresini, paket kabulünü ve yardım komutu sırasını kapsar. Unity olay sırası ile gerçek bağlantı gecikmesi oyuncu kabulüne kaldı.
+
+- [ ] Aynı tam paketi ve aynı `Application.buildGUID` değerini kullanan ayrı Steam hesaplarıyla iki bilgisayarda standart ve yerel kamera modlarını, dört bilgisayarda takım servisini dene. Lobide 20 saniyeden uzun bekle. Yeniden katılanın hazır durumu sıfırlansın ve yalnız ev sahibi başlatabilsin.
+- [ ] Misafir tek lastikle normal Q bırakışını ve sağ tıkla iptali denesin. Sonra Q basılıyken Alt+Tab veya Steam kaplamasını açsın. Geri dönünce lastik elde kalsın. Q bırakılıp tekrar basıldıktan sonra normal atış yapılabilsin.
+- [ ] İki mekaniker aynı eşyayı alsın. Tek sahip görünmeli. Yardım sırasında bağlantıyı kesip yeniden katılınca eski E isteği itmeye dönüşmemeli. Diğer mekanikerin servisi ve kamera kontrolü etkilenmemeli. Devirli odada eski ve yeni pilotun kamera ve rol yetkilerini tekrar dene.
+- [ ] Ses testi yalnız ayrıca onaylandığında yapılacak. Varsayılan kapalı durum, bas-konuş bırakışı, mesafe, rol, kaplama ve kopuşta yönlendirmeyi ayrı ayrı kontrol et.
+
 ## Dört kişilik takım yarışı (deneysel)
 
 [SteamCrewRun](../Unity/BoxBoxBox/Assets/_Project/Scripts/Runtime/Game/SteamCrewRun.cs) odayı yarışa bağlar. Ev sahibi pilottur, katılım sırasına göre mühendis ve iki mekaniker gelir. Dört kopya da aynı paketten `-bbb-crew4` ile açılır. Argümansız açılış eski iki kişilik modu kullanır.
@@ -140,7 +152,7 @@ Sessiz canlı test için dört ayrı PC, dört Steam hesabı ve aynı yeni tam p
 | 6 · Yarış | 3B yol ve yedek perspektif çizimi, üç bot, solo üç tur, takım on tur, manuel park, tek servis, ayrı mühendis koltuğu | Dört kişilik gerçek yarış, süre, sürüş hissi, ekran oranları ve pit geçişi doğrulanmalı. 3B pist ve pilot değişiminin canlı testi açık |
 | 7 · İlerleme · `1c1e178`, `2a122cd` | Kuru, yağmurlu veya değişken hava, su birikintileri, tutuş ve hız farkı, puan, beş kokpit rengi, son ve en iyi pit süresi | Kayıt ve denge kontrolü. Kıyafet, ekipman geliştirme, yerleşim, farklı pistler ve takım ekonomisi açık |
 
-Faz 4 denetiminde 77 çalışma zamanı kaynağı Roslyn ile Editör ve Windows Player tanımlarında ayrı ayrı derlendi. Unity, Play Mode, EXE, Steam, ses ve mikrofon açılmadı. Önceki `BOX-BOX-BOX-Online-Test-82ee4ef.zip` korundu. Eski derleme günlüğü sıfır hata gösteriyor. ZIP son bağlantı, takım sesi, yarış, devir, 3B pist, el teması, pit güvenliği, ekip yardımı ve garaj göstergesi değişikliklerini içermiyor. Yeni paket üretilmedi.
+Faz 5 denetiminde 77 çalışma zamanı kaynağı Roslyn ile Editör ve Windows Player tanımlarında ayrı ayrı derlendi. Unity, Play Mode, EXE, Steam, ses ve mikrofon açılmadı. Önceki `BOX-BOX-BOX-Online-Test-82ee4ef.zip` korundu. Eski derleme günlüğü sıfır hata gösteriyor. ZIP son bağlantı, takım sesi, yarış, devir, 3B pist, el teması, pit güvenliği, ekip yardımı, garaj göstergesi ve ağ girdisi değişikliklerini içermiyor. Yeni paket üretilmedi.
 
 Önceki `1dcd679` raporunda 70/70 çevrimdışı co-op, 49/49 sentetik ses, 152/152 garaj ve 183/183 ek ön teker kontrolü var. Bunlar eski sürüme ait. Eski genel bot senaryosunda ayrıca 90 geçen, 40 başarısız ve 2 atlanan kontrol bildirildi. `2a08d87` görünmez iç bariyer değişikliği de iki oyuncu ile doğrulanmalı.
 
@@ -169,7 +181,7 @@ Repo kökünde yeni bir PowerShell 7 oturumunda [Run.ps1](../Unity/Tools/NetChec
 | Pit servisi | 47 | Hizalama toleransı, aks ve çıkış koşulları, kısmi yakıt, bijon yaklaşma sınırları ve kişi başına uyarı |
 | Lobi | 23 | 45 saniye bekleme, üye verisi okuma aralığı, hazır olma ve iptal, yayın hatası, başlangıç, ilk paketten önceki bekleme, 20 saniyelik oyun bağlantısı sınırı, yeniden katılma ve abonelik |
 | Durum paketi | 26 | Gönderen, oturum kimliği, sıra, bütünlük, geçersiz koordinatlar, hatalı kayıtta eski durumun korunması ve tam yenileme |
-| Yetki ve komut | 53 | Dört sanal katılımcı, rol ve koltuk kuralları, kişi başına sıra, eşzamanlı istek, tekrar, yeni araç, standart biçimden geçiş ve E tuşunun sonraki karede bir kez tüketilmesi, yardım ve alet komutlarının sürümü |
+| Yetki ve komut | 68 | Dört sanal katılımcı, rol ve koltuk kuralları, kişi başına sıra, eşzamanlı istek, tekrar, yeni araç, standart biçimden geçiş ve E tuşunun sonraki karede bir kez tüketilmesi, yardım ve alet komutlarının sürümü, girdi kesintisi ve geçersiz paketler |
 | Lastik fırlatma | 12 | Tek ve çift istif, yerleştirme, fırlatma sonrası bekleme, tepe noktası, zemin ve sekme |
 | Garaj göstergeleri | 20 | Teşhis, eksik işler, iki kriko, bijon işlemi, çıkış engelleri, yolun tekrar kapanması ve yeni araç |
 | Yerel görüntü | 67 | Her zorunlu kaydın sırayla eksilmesi, iki oyuncu kimliği, görüş açısı, ikinci tabanca ve görüntü zaman aşımı |
@@ -183,7 +195,7 @@ Repo kökünde yeni bir PowerShell 7 oturumunda [Run.ps1](../Unity/Tools/NetChec
 | Pist geometrisi | 24 | Kesit uzunluğu, yön, şerit, tur geçişi, rakipler, kutu ve giriş boyası, su, yüzey sınırları, kamera geçişi ve yedek çizim kararı |
 | Pilot değişimi | 116 | Üretim paketleri, onay, iki mekaniker, rol, kamera, telsiz yetkileri, girdi, kopma, normal mod |
 
-`82ee4ef` tabanında 287, `fcadf8b` sürümünde 363 kontrol geçti. `d667a22` sürümündeki 17 tasarım kontrolünün yerini üretim koduna bağlı 116 kontrol aldı. `27a4d93` sürümündeki 531 kontrole 24 pist kontrolü eklendi. `8e201a1` tabanındaki 555 kontrole 27 el teması kontrolü eklendi. `f0bf799` sonrasında 47 pit servisi kontrolü eklendi. `2e03767` tabanındaki 629 kontrole 21 yetki ve 12 lastik kontrolü eklendi. `0332968` sonrasında 20 garaj göstergesi kontrolü eklendi. **682/682** sentetik kontrol geçti. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantıları, yakıt ve kanat FBX başlıkları ve ekip arkadaşı prefabı için geçti. `CheckHands.ps1` her iki elde 22 eklem, 6 poz klibi, boş tutuş işaretçisi, 16 bilek ve 1 ön kol parçasını kayıtlı verilerde doğruladı. Gerçek Steam teslimatı ve ekrandaki görüntü açık.
+`82ee4ef` tabanında 287, `fcadf8b` sürümünde 363 kontrol geçti. `d667a22` sürümündeki 17 tasarım kontrolünün yerini üretim koduna bağlı 116 kontrol aldı. `27a4d93` sürümündeki 531 kontrole 24 pist kontrolü eklendi. `8e201a1` tabanındaki 555 kontrole 27 el teması kontrolü eklendi. `f0bf799` sonrasında 47 pit servisi kontrolü eklendi. `2e03767` tabanındaki 629 kontrole 21 yetki ve 12 lastik kontrolü eklendi. `0332968` sonrasında 20 garaj göstergesi kontrolü eklendi. `b49bba2` sonrasında 15 ağ girdisi kontrolü eklendi. **697/697** sentetik kontrol geçti. Ayrı sahne kontrolü 4 teker yuvası, 10 raf konumu, 2 kriko, kamera, el, lastik ve araç bağlantıları, yakıt ve kanat FBX başlıkları ve ekip arkadaşı prefabı için geçti. `CheckHands.ps1` her iki elde 22 eklem, 6 poz klibi, boş tutuş işaretçisi, 16 bilek ve 1 ön kol parçasını kayıtlı verilerde doğruladı. Gerçek Steam teslimatı ve ekrandaki görüntü açık.
 
 ## İki kişilik deneysel durum aktarımı
 
