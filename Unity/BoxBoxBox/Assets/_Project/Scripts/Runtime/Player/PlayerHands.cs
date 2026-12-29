@@ -577,6 +577,21 @@ namespace BoxBoxBox
             Sfx.Play(SfxId.WingRelease, ReachPoint, .39f, part.End == Axle.Front ? 1.04f : .93f);
         }
 
+        internal void RetireDamagedWing()
+        {
+            if (HeldWing && HeldWing.Damaged)
+            {
+                HeldWing=null;
+                _dropWing=false;
+                ReachTime=-9f;
+            }
+            if (Placement is PitWing part && part.Damaged)
+            {
+                Placement=null;
+                _contact=default;
+            }
+        }
+
         internal PitWing ReleaseWing()
         {
             var part = HeldWing;

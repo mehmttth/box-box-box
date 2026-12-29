@@ -36,8 +36,6 @@ namespace BoxBoxBox
         }
     }
 
-    public enum TireState { Free, Carried, Mounted, Racked, OnHelmet }
-
     /// <summary>
     /// A complete wheel (tire + rim + centre lock). Rolls, bounces and can be
     /// carried, thrown, caught, mounted on a hub or put into a rack slot.

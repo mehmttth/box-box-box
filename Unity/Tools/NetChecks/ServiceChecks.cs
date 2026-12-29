@@ -78,6 +78,66 @@ namespace BoxBoxBox
             return count;
         }
 
+        public static int Series()
+        {
+            int n=0;
+            void Check(bool ok,string name)
+            {
+                if(!ok) throw new InvalidOperationException("Series bay: "+name);
+                n++;
+            }
+            Check(!SeriesBay.Persistent(false,0) && !SeriesBay.HasNext(false,0,1),"classic two-car path remains separate");
+            Check(!SeriesBay.Persistent(true,1) && !SeriesBay.HasNext(true,1,1),"single solo or crew service");
+            Check(SeriesBay.Persistent(true,3) && SeriesBay.HasNext(true,3,1) &&
+                SeriesBay.HasNext(true,3,2) && !SeriesBay.HasNext(true,3,3),"three orders then results");
+            Check(SeriesBay.Persistent(true,0) && SeriesBay.HasNext(true,0,500),"endless order");
+            Check(SeriesBay.EquipForTires(true,0) && !SeriesBay.EquipForTires(false,0) &&
+                SeriesBay.EquipForTires(false,2),"equipment can be prepared on fuel-only opening stop");
+            Check(!SeriesBay.CanChange(true,SessionPhase.Service,false,0) &&
+                !SeriesBay.CanChange(true,SessionPhase.Leaving,false,0),"blocked exit cannot roll order");
+            Check(!SeriesBay.CanChange(true,SessionPhase.Results,false,-1) &&
+                !SeriesBay.CanChange(true,SessionPhase.Results,true,.001f),"wait for lane and intermission");
+            Check(SeriesBay.CanChange(true,SessionPhase.Results,true,0) &&
+                !SeriesBay.CanChange(true,SessionPhase.WaitingForCar,true,-1),"one transition only");
+            Check(!SeriesBay.CanChange(false,SessionPhase.Results,true,-1),"terminal car stays in results");
+            foreach(TireState state in Enum.GetValues(typeof(TireState)))
+                Check(SeriesBay.Restock(state,false,false,true,false,0,true)==StockAction.Keep,
+                    "preserve prepared wheel "+state);
+            foreach(var protectedState in new[]{TireState.Carried,TireState.OnHelmet,TireState.Mounted})
+                Check(SeriesBay.Restock(protectedState,true,false,true,true,0,true)==StockAction.Keep,
+                    "never reclaim "+protectedState);
+            Check(SeriesBay.Restock(TireState.Free,true,false,false,false,0,true)==StockAction.Keep,"mid-flight");
+            Check(SeriesBay.Restock(TireState.Free,true,false,true,false,4,true)==StockAction.Keep,"safe loose clutter");
+            Check(SeriesBay.Restock(TireState.Free,true,false,true,true,7,true)==StockAction.ReturnToRack,"lost used wheel");
+            Check(SeriesBay.Restock(TireState.Free,true,false,true,false,3,true)==StockAction.ReturnToRack,
+                "settled wheel after release or disconnect restores minimum supply");
+            Check(SeriesBay.Restock(TireState.Racked,true,false,true,false,6,true)==StockAction.ReturnToRack,
+                "salvage feeds vacant cradle");
+            Check(SeriesBay.Restock(TireState.Racked,true,true,true,false,2,false)==StockAction.RefreshRack,
+                "old stock on main rack stays in its own cradle");
+            Check(SeriesBay.Restock(TireState.Racked,true,false,true,false,0,false)==StockAction.Keep &&
+                SeriesBay.Restock(TireState.Free,true,false,true,true,0,false)==StockAction.Keep,"never overwrite occupied cradle");
+            // Repeated maximum-size jobs, no new identities, empty shelf at
+            // the handoff and six protected/loose wheels in the bay.
+            int ready=10,used=0;
+            for(int order=1;order<=30;order++)
+            {
+                if(ready<4 || ready+used+4!=PitLayout.TireCount) throw new InvalidOperationException("stock "+order);
+                ready-=4; used+=4;
+                while(used>0 && SeriesBay.Restock(TireState.Free,true,false,true,false,ready,true)==StockAction.ReturnToRack)
+                { ++ready; --used; }
+            }
+            Check(ready==4 && used==6,"fixed pool remains serviceable without respawning");
+            var versions=new PitVersions();
+            const ushort id=PitLayout.Tires;
+            uint first=versions.Observe(id,1,12,1);
+            var request=new PitFocus(id,first);
+            uint next=versions.Observe(id,2,12,1);
+            Check(!request.Matches(id,next) && next==versions.Observe(id,2,12,1),"new vehicle invalidates pending ownership request once");
+            Check(next!=versions.Observe(id,2,0,0),"disconnect releases ownership revision");
+            return n;
+        }
+
         public static int GarageSignals()
         {
             int n = 0;

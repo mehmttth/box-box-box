@@ -438,6 +438,8 @@ namespace BoxBoxBox
             first.Wear[1] = 100;
             first.Wear[2] = 80;
             menu.StartRun(first,3);
+            var pool=s.SpawnedTires.ToArray();
+            uint generation=s.BayGeneration;
             int total = 0;
             float seconds = 0;
             for (int n=1; n<=3; n++)
@@ -446,6 +448,11 @@ namespace BoxBoxBox
                 var jobs = car.Plan;
                 Debug.Log("[NIGHT] order " + n + " " + jobs.Summary());
                 Check(s.CarNumber == n && s.hands.HandsFree && s.rackSlots.All(slot => slot.Tire),"stock and next car " + n);
+                Check(s.BayGeneration==generation+n-1 && pool.SequenceEqual(s.SpawnedTires) &&
+                    pool.Distinct().Count()==PitLayout.TireCount,"stable series IDs and one generation per order "+n);
+                Check(car.hubs.All(h=>h.Tire && h.NutTight && h.Tire.MountedOn==h && !h.Fitting) &&
+                    s.rackSlots.All(r=>r.Tire && !r.Tire.IsWorn && r.Tire.Rack==r),
+                    "secured hubs and recycled stock "+n);
                 if (jobs.Front) yield return Wing(car.FrontWing);
                 if (jobs.Rear) yield return Wing(car.RearWing);
                 if (jobs.Refuel)
@@ -493,7 +500,8 @@ namespace BoxBoxBox
             yield return null;
             yield return null;
             Check(menu.Visible && s.Paused, "menu boot");
-            var plan = new ServicePlan { Fuel = 40 };
+            var plan = new ServicePlan { Fuel = 40, Options=BayOptions.Heater | BayOptions.Gauge |
+                BayOptions.SharedAir | BayOptions.Breaker };
             menu.StartRun(plan, 0);
             AudioListener.volume = 0;
             plan.Front = true;
@@ -515,9 +523,46 @@ namespace BoxBoxBox
             input.use = false;
             yield return WaitPhase(SessionPhase.Results);
             Check(s.SeriesTime > 0 && s.JobsDone == 1 && s.AnotherCar, "fuel result");
+            var pool=s.SpawnedTires.ToArray();
+            var hostPosition=s.player.transform.position;
+            var ready=s.rackSlots[1].Tire;
+            var prep=ready.Preparation;
+            Check(prep!=null && s.Air.Shared && s.Air.Active,"series equipment available before first tire order");
+            prep?.Advance();
+            var partner=s.GetComponent<CoopRig>();
+            var target=new RenderTexture(64,36,16);
+            partner.Connect(target);
+            s.Guest.cam.cam.enabled=false;
+            var wrench=s.Air.Spare;
+            if(wrench) s.Guest.TakeGun(wrench);
+            yield return new WaitForSeconds(3.1f);
+            prep?.Advance(); // slot 1 is already at the target pressure
+            Check(prep!=null && prep.Ready,"prepared during intermission");
+            while(s.Phase==SessionPhase.Results && s.Intermission>.14f) yield return null;
+            var flying=s.rackSlots[0].Tire;
+            flying.SetWorn(true);
+            flying.transform.position=new Vector3(0,1.25f,-2.8f);
+            flying.SetFree(Vector3.up*2.4f,Vector3.zero,true);
+            yield return WaitPhase(SessionPhase.WaitingForCar);
+            Check(flying.State==TireState.Free && flying.IsWorn && !flying.Rack && !s.rackSlots[0].Tire,
+                "airborne wheel keeps its identity and vacated cradle stays empty");
             yield return WaitPhase(SessionPhase.Service);
             Check(s.CarNumber == 2 && (!car.Plan.Refuel || car.Plan.Jobs > 1) &&
-                s.rackSlots.All(slot => slot.Tire) && s.hands.HandsFree, "endless different order and fresh stock");
+                pool.SequenceEqual(s.SpawnedTires) && s.hands.HeldFuel==can && !can.Connected &&
+                Mathf.Abs(can.Level-car.Plan.Fuel*.01f)<.01f, "held can remains, vehicle fuel replaced");
+            Check(ready.Preparation==prep && prep!=null && prep.Ready && s.rackSlots[1].Tire==ready,
+                "heat and measured pressure preserved");
+            Check(Vector3.ProjectOnPlane(s.player.transform.position-hostPosition,Vector3.up).sqrMagnitude<.04f,
+                "no intermission teleport");
+            Check(wrench && s.Air.Spare==wrench && s.Guest.Gun==wrench && wrench.IsHeld,"guest retains shared wrench");
+            partner.Disconnect();
+            Check(!s.Guest && wrench && !wrench.IsHeld && s.hands.HeldFuel==can,"disconnect releases only guest equipment");
+            target.Release();
+            Destroy(target);
+            s.ResetRound();
+            Check(s.CarNumber==1 && s.JobsDone==0 && s.SeriesTime==0 && s.hands.HandsFree &&
+                s.rackSlots.All(r=>r.Tire && r.Tire.Preparation?.Cold==true) && s.Air.Pressure==1 && !s.Air.Tripped,
+                "full reset clears retained preparation and totals");
 
             menu.StartRun(new ServicePlan { Rear = true }, 1);
             yield return WaitPhase(SessionPhase.Service);

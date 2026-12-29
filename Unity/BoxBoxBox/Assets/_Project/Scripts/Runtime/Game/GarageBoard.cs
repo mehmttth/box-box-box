@@ -114,23 +114,24 @@ namespace BoxBoxBox
                     var slot = cart.Find(j == 0 ? "UsedSlot_A" : "UsedSlot_B")
                         .gameObject.AddComponent<RackSlot>();
                     slot.GetComponent<BoxCollider>().enabled = false;
+                    slot.SalvageOnly = true;
                     recycled[2*i+j] = slot;
                 }
             }
         }
 
-        internal void Configure(ServicePlan plan)
+        internal void Configure(ServicePlan plan,bool continuing)
         {
             gameObject.SetActive(plan != null);
             if (plan == null) return;
             foreach (var slot in recycled)
             {
-                if (slot.Tire) slot.Clear(slot.Tire);
+                if (!continuing && slot.Tire) slot.Clear(slot.Tire);
                 slot.GetComponent<BoxCollider>().enabled = false;
             }
             Breaker.gameObject.SetActive(game.Air.Active);
             sparePad.gameObject.SetActive(game.Air.Shared);
-            bool heat = plan.Has(BayOptions.Heater) && plan.PrepareTires;
+            bool heat = plan.Has(BayOptions.Heater) && game.PrepareStock(plan);
             Lower.gameObject.SetActive(heat);
             Upper.gameObject.SetActive(heat);
             nextRefresh = 0;

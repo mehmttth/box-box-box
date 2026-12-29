@@ -3,6 +3,33 @@ using System;
 namespace BoxBoxBox
 {
     public enum SessionPhase { WaitingForCar, Service, Leaving, Results, Paused }
+    public enum TireState { Free, Carried, Mounted, Racked, OnHelmet }
+    internal enum StockAction { Keep, RefreshRack, ReturnToRack }
+
+    // A series owns one fixed set of wheels. Only the four mounted ones
+    // travel with the car. Keep usable loose stock wherever the crew staged it.
+    internal static class SeriesBay
+    {
+        internal static bool HasNext(bool planned,int length,int number) =>
+            planned && (length==0 || number<length);
+        internal static bool Persistent(bool planned,int length) => planned && length!=1;
+        internal static bool EquipForTires(bool series,int tireJobs) => series || tireJobs>0;
+        internal static bool CanChange(bool another,SessionPhase phase,bool away,float remaining) =>
+            another && phase==SessionPhase.Results && away && remaining<=0;
+
+        // Preserve old loose wheels as clutter unless the next order could
+        // strand the team. A used rack or salvage slot can be recycled now.
+        internal static StockAction Restock(TireState state,bool worn,bool mainRack,
+            bool settled,bool lost,int fresh,bool slotAvailable)
+        {
+            if(!worn) return StockAction.Keep;
+            if(state==TireState.Racked && mainRack) return StockAction.RefreshRack;
+            if(!slotAvailable) return StockAction.Keep;
+            if(state==TireState.Racked || (state==TireState.Free && settled && (lost || fresh<4)))
+                return StockAction.ReturnToRack;
+            return StockAction.Keep;
+        }
+    }
     internal enum BaySignal { Incoming, Working, Waiting, Blocked, Ready, Leaving, Clear }
 
     internal static class PitServiceRules

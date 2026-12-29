@@ -15,9 +15,10 @@ namespace BoxBoxBox
         internal static readonly Vector3 Home = new(-.70f,.22f,-1.34f);
         float breakerTime;
 
-        internal void Configure(ServicePlan plan, WheelGun main)
+        internal void Configure(ServicePlan plan, WheelGun main, bool series)
         {
-            Active = plan != null && plan.TireCount > 0 && plan.Has(BayOptions.SharedAir | BayOptions.Breaker);
+            Active = plan != null && SeriesBay.EquipForTires(series,plan.TireCount) &&
+                plan.Has(BayOptions.SharedAir | BayOptions.Breaker);
             Pressure = 1f;
             Tripped = false;
             breakerTime = Active && plan.Has(BayOptions.Breaker) ? .32f : -1f;

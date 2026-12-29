@@ -7,6 +7,7 @@ namespace BoxBoxBox
     public sealed class RackSlot : MonoBehaviour, IInteractable
     {
         public Tire Tire { get; private set; }
+        internal bool SalvageOnly { get; set; }
         public Highlight Highlight => null;
         public Transform PromptAnchor => transform;
 
@@ -48,18 +49,18 @@ namespace BoxBoxBox
 
         public void Clear(Tire t)
         {
-            if (Tire == t) { Tire = null; GetComponent<Collider>().enabled = true; }
+            if (Tire == t) { Tire = null; GetComponent<Collider>().enabled = !SalvageOnly; }
         }
 
         public Prompt GetInteractPrompt(PlayerHands hands)
         {
-            if (Tire != null || hands.TireCount == 0) return Prompt.None;
+            if (SalvageOnly || Tire != null || hands.TireCount == 0) return Prompt.None;
             return new Prompt("E", "RAFA KOY");
         }
 
         public void Interact(PlayerHands hands)
         {
-            if (Tire != null) return;
+            if (SalvageOnly || Tire != null) return;
             var t = hands.TakeTopTireForPlacement();
             if (t) Put(t, false);
         }

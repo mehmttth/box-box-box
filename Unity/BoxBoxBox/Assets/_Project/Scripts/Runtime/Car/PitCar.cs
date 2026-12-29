@@ -253,6 +253,21 @@ namespace BoxBoxBox
             if (Fuel) Fuel.ResetCan();
             if (FrontWing) FrontWing.ResetParts();
             if (RearWing) RearWing.ResetParts();
+            ResetLane();
+        }
+
+        internal void PrepareNextOrder()
+        {
+            // Release already required four tight hubs, two healthy wings,
+            // no connected nozzle and no attached jacks. Keep that assembly.
+            foreach (var hub in hubs) hub.Tire.Preparation=null;
+            FrontWing.PrepareNextOrder();
+            RearWing.PrepareNextOrder();
+            ResetLane();
+        }
+
+        void ResetLane()
+        {
             Phase = CarPhase.Away;
             _speed = 0; _front = _rear = 0; _frontVel = _rearVel = 0; _wait = 0;
             _frontRaised = _rearRaised = false;

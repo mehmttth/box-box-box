@@ -122,6 +122,22 @@ namespace BoxBoxBox
             _solid.enabled = true;
         }
 
+        internal void PrepareNextOrder()
+        {
+            // Reclaim the old bent assembly. If the rack part left on the
+            // car, its hidden counterpart supplies the next spare in place.
+            _damaged.Place(transform,Vector3.zero,Quaternion.identity,false);
+            _damaged.gameObject.SetActive(false);
+            Spare=Wing==_reserve?_original:_reserve;
+            if (!Spare.gameObject.activeSelf)
+            {
+                Spare.Place(_rack,_shelf,Quaternion.identity,true);
+                Spare.gameObject.SetActive(true);
+            }
+            else if (Spare.Loose && PitStopSession.OutsideGarage(Spare.transform.position))
+                Spare.ReturnToBay();
+        }
+
         internal void PrepareDamagedWing()
         {
             // If the first car took the rack part, its removed original is

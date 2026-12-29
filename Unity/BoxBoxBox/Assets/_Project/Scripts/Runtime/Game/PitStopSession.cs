@@ -44,6 +44,7 @@ namespace BoxBoxBox
         public float NoticeTime { get; private set; } = -9f;
 
         readonly List<Tire> _spawned = new();
+        readonly HashSet<Tire> _previousStock = new();
         internal IReadOnlyList<Tire> SpawnedTires => _spawned;
         internal uint BayGeneration { get; private set; }
         Vector3 _playerStart; float _playerYaw;
@@ -58,7 +59,10 @@ namespace BoxBoxBox
         internal int CarNumber { get; private set; }
         internal int JobsDone { get; private set; }
         internal float SeriesTime { get; private set; }
-        internal bool AnotherCar => _first != null && (SeriesLength == 0 || CarNumber < SeriesLength);
+        internal bool AnotherCar => SeriesBay.HasNext(_first!=null,SeriesLength,CarNumber);
+        bool PersistentBay => SeriesBay.Persistent(_first!=null,SeriesLength);
+        internal bool PrepareStock(ServicePlan plan) => plan!=null && SeriesBay.EquipForTires(PersistentBay,plan.TireCount) &&
+            plan.Has(BayOptions.Heater | BayOptions.Gauge);
         internal float Intermission => Mathf.Max(0, _timer);
         internal string SeriesLabel => SeriesLength == 0 ? $"PİT {CarNumber}" : $"PİT {CarNumber}/{SeriesLength}";
 
@@ -128,17 +132,16 @@ namespace BoxBoxBox
             if (Time.time >= _nextRecovery)
             {
                 _nextRecovery = Time.time + .4f;
+                if (_previousStock.Count>0) Restock(car.Plan);
                 RecoverLooseItems();
             }
 
             switch (Phase)
             {
                 case SessionPhase.Results:
-                    if (AnotherCar && (_timer -= Time.deltaTime) <= 0f)
-                    {
-                        CarNumber++;
-                        PrepareBay(ServicePlan.Shuffle(car.Plan));
-                    }
+                    if (AnotherCar) _timer -= Time.deltaTime;
+                    if (SeriesBay.CanChange(AnotherCar,Phase,car.Phase==CarPhase.Away,_timer))
+                        ChangePlannedCar();
                     break;
                 case SessionPhase.WaitingForCar:
                     _timer -= Time.deltaTime;
@@ -225,7 +228,18 @@ namespace BoxBoxBox
             }
             foreach (var t in _spawned)
             {
-                if (!t || t.State != TireState.Free || !Lost(t.body) || !ReturnSpot(out p)) continue;
+                if (!t || t.State != TireState.Free || !Lost(t.body)) continue;
+                if (PersistentBay && !t.IsWorn)
+                {
+                    var empty=System.Array.Find(rackSlots,r=>!r.Tire);
+                    if (empty)
+                    {
+                        empty.Put(t,true);
+                        Feedback("LASTİK RAFA DÖNDÜ");
+                        continue;
+                    }
+                }
+                if (!ReturnSpot(out p)) continue;
                 t.transform.SetPositionAndRotation(p + Vector3.up * .23f, Quaternion.Euler(0, 0, 90));
                 t.SetFree(Vector3.zero, Vector3.zero);
                 Feedback("LASTİK GARAJA DÖNDÜ");
@@ -299,16 +313,19 @@ namespace BoxBoxBox
             PrepareBay(_first?.Copy());
         }
 
-        // A drill starts with a stocked rack and one secured wheel per corner.
-        // Clearing both mechanics first avoids stale held objects on R or a new car.
+        // Full reset only. A series handoff never destroys a shared object.
         void PrepareBay(ServicePlan plan)
         {
-            ++BayGeneration;
+            _previousStock.Clear();
             if (Paused) SetPaused(false);
             hands.ClearHands();
             if (Guest) Guest.ClearHands();
             PressureStation.ResetProps();
-            foreach (var t in _spawned) if (t) Destroy(t.gameObject);
+            foreach (var t in _spawned) if (t)
+            {
+                t.gameObject.SetActive(false);
+                Destroy(t.gameObject);
+            }
             _spawned.Clear();
 
             // car: four old tires, tight
@@ -325,7 +342,7 @@ namespace BoxBoxBox
                 var s = rackSlots[slot];
                 var t = Instantiate(tirePrefab);
                 t.SetWorn(false);
-                if (plan != null && plan.PrepareTires) t.Preparation = new WheelPreparation(plan, slot);
+                if (PrepareStock(plan)) t.Preparation = new WheelPreparation(plan, slot);
                 s.Put(t, true);
                 _spawned.Add(t);
             }
@@ -341,15 +358,67 @@ namespace BoxBoxBox
             playerCamera.SetYawPitch(_playerYaw, 4f);
             if (Guest) _coop.Respawn();
 
-            _nextCar = false;
             car.ResetAway();
+            Air.Configure(plan,gun,PersistentBay);
+            BeginOrder(plan);
+        }
+
+        void ChangePlannedCar()
+        {
+            var next=ServicePlan.Shuffle(car.Plan);
+            // The damaged wing is a unique car part. Detach just that part
+            // from a mechanic before reusing its socket, never a good spare.
+            hands.RetireDamagedWing();
+            if (Guest) Guest.RetireDamagedWing();
+            car.PrepareNextOrder();
+            _previousStock.Clear();
+            foreach (var tire in _spawned)
+                if (tire && tire.State!=TireState.Mounted && tire.IsWorn) _previousStock.Add(tire);
+            Restock(next);
+            RecoverLooseItems();
+            CarNumber++;
+            BeginOrder(next);
+        }
+
+        void Restock(ServicePlan plan)
+        {
+            int fresh=0;
+            foreach (var t in _spawned)
+                if (t && !t.IsWorn && t.State!=TireState.Mounted) fresh++;
+            foreach (var t in _spawned)
+            {
+                if (!t || !_previousStock.Contains(t)) continue;
+                int slot=t.Rack ? System.Array.IndexOf(rackSlots,t.Rack) : -1;
+                bool main=slot>=0;
+                if (!main) slot=System.Array.FindIndex(rackSlots,r=>!r.Tire);
+                bool free=t.State==TireState.Free;
+                bool settled=free && !t.JustThrown &&
+                    (t.body.IsSleeping() || (!t.IsAirborne && !t.ThrowUnlanded && t.body.linearVelocity.sqrMagnitude<.04f &&
+                    t.body.angularVelocity.sqrMagnitude<.25f));
+                var action=SeriesBay.Restock(t.State,t.IsWorn,main,settled,free && Lost(t.body),fresh,slot>=0);
+                if (action==StockAction.Keep) continue;
+                t.SetWorn(false);
+                t.SetNut(0,0);
+                t.Preparation=PrepareStock(plan)?new WheelPreparation(plan,slot):null;
+                if (action==StockAction.ReturnToRack) rackSlots[slot].Put(t,true);
+                _previousStock.Remove(t);
+                fresh++;
+            }
+        }
+
+        void BeginOrder(ServicePlan plan)
+        {
+            // Reject delayed actions even when the same physical wheel,
+            // owner and attachment flags are reused on consecutive cars.
+            ++BayGeneration;
+            _nextCar=false;
+            _exitWarning=_feedback=false;
             if (plan != null)
             {
                 car.ConfigureService(plan);
                 if (!Board) Board = GarageBoard.Create(this);
             }
-            Air.Configure(plan,gun);
-            if (Board) Board.Configure(plan);
+            if (Board) Board.Configure(plan,CarNumber>1);
             Phase = SessionPhase.WaitingForCar;
             // Count the added approach from the circuit as preparation time.
             _timer = Mathf.Max(Mathf.Min(arriveDelay, 0.5f), arriveDelay - car.ApproachLeadTime);
