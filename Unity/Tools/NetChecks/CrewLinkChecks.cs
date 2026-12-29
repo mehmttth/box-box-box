@@ -36,7 +36,7 @@ namespace BoxBoxBox
                     && pulse.Slot==i,"heartbeat");
             Check(host.Connected && host.Drive(.5f,1,0,2,out var drive) && drive.Steer==.5f,"pilot role");
             var race=new CrewRaceState{Stage=CrewStage.Driving,Lap=1,Position=2,Progress=920,Heat=85,Fuel=61};
-            var frame=host.Publish(race);
+            var frame=host.Publish(race,2);
             Check(!engineer.Receive(ids[2],frame,2) && engineer.Receive(ids[0],frame,2)
                 && !engineer.Receive(ids[0],frame,3),"only current pilot packets");
             var call=engineer.GuestCommand(true,null,default);
@@ -48,17 +48,25 @@ namespace BoxBoxBox
             Check(host.Route(ids[1],engineer.GuestCommand(true,null,default),3,out _) && host.FreshPeer(1,3),"fresh heartbeat restores peer");
             Check(!engineer.Interrupt(ids[2]) && engineer.Interrupt(ids[0]) && !engineer.Fresh(2),"guest only observes host");
             Check(link[2].Partner==ids[3] && link[3].Partner==ids[2],"paired views");
-            var status=host.Publish(race);
+            var status=host.Publish(race,4);
             Check(!engineer.Receive(ids[0],status,float.NaN) && engineer.Receive(ids[0],status,4) && engineer.Fresh(4),
                 "valid host telemetry reconnects guest");
             Check(link[2].Receive(ids[0],status,4) && link[2].State.Box,"mechanic sees call");
+            Check(link[2].Receive(ids[0],host.Publish(race,4.49f),4.49f) && link[2].State.Box,
+                "short engineer jitter preserves the call");
+            Check(link[2].Receive(ids[0],host.Publish(race,4.5f),4.5f) && !link[2].State.Box &&
+                !host.Box && !host.Expired(4.5f),"silent engineer expires the call before room timeout");
+            Check(!host.Route(ids[1],call,4.5f,out _) && !host.Box,"stale call cannot reopen box");
+            Check(host.Route(ids[1],engineer.GuestCommand(true,null,default),4.6f,out _) &&
+                link[2].Receive(ids[0],host.Publish(race,4.6f),4.6f) && link[2].State.Box,
+                "new engineer packet restores current request");
             race.Stage=CrewStage.Parking;
-            frame=host.Publish(race);
-            Check(!host.Box && engineer.Receive(ids[0],frame,4) && !engineer.State.CanCall,"parking closes engineer call");
-            Check(host.Route(ids[1],engineer.GuestCommand(true,null,default),4,out _) && !host.Box,
+            frame=host.Publish(race,4.7f);
+            Check(!host.Box && engineer.Receive(ids[0],frame,4.7f) && !engineer.State.CanCall,"parking closes engineer call");
+            Check(host.Route(ids[1],engineer.GuestCommand(true,null,default),4.7f,out _) && !host.Box,
                 "old call during parking cannot rearm");
             race.Stage=CrewStage.Service; race.Jobs=1;
-            frame=host.Publish(race);
+            frame=host.Publish(race,5);
             Check(!host.Box && link[2].Receive(ids[0],frame,5) && link[3].Receive(ids[0],frame,5),"service transfer");
             Check(!link[3].GarageExpired(25) && link[3].GarageExpired(25.1f),"first frame timeout independent of telemetry");
             link[3].GarageFrame(5.5f);
@@ -78,7 +86,7 @@ namespace BoxBoxBox
                 Check(input.Consume((ushort)(100+i),7) && !input.Consume((ushort)(100+i),7),"execute once");
             }
             race.Stage=CrewStage.Driving; race.Done=1; race.Serviced=true; race.PitTime=16;
-            frame=host.Publish(race);
+            frame=host.Publish(race,6);
             Check(link[2].Receive(ids[0],frame,6) && link[2].State.Serviced && link[2].State.Done==1,"back to track");
             Check(!link[2].GarageExpired(100),"no camera required after service");
             Check(host.Route(ids[3],link[3].GuestCommand(false,controls,default),6,out var late)
@@ -86,7 +94,7 @@ namespace BoxBoxBox
             Check(!host.State.CanCall && host.Route(ids[1],engineer.GuestCommand(true,null,default),6,out _) &&
                 !host.Box,"already serviced");
             race.Stage=CrewStage.Finish; race.Lap=RaceLoop.TeamLaps; race.Progress=RaceLoop.TeamLaps*RaceLoop.Length;
-            frame=host.Publish(race);
+            frame=host.Publish(race,6);
             Check(engineer.Receive(ids[0],frame,6) && engineer.State.Stage==CrewStage.Finish,"engineer sees finish");
             // Last valid heartbeat is at t=6 even though its late box request was ignored.
             Check(!host.Expired(26) && host.Expired(26.1f) && !link[3].Fresh(7),"per-peer timeouts");

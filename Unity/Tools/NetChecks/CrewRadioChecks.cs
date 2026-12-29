@@ -41,7 +41,7 @@ namespace BoxBoxBox
             var state=new CrewRaceState{Stage=CrewStage.Driving,Lap=1,Position=1};
             void Publish()
             {
-                var data=links[0].Publish(state);
+                var data=links[0].Publish(state,1);
                 for(int i=1;i<4;i++)
                     if(!links[i].Receive(ids[0],data,1)) throw new InvalidOperationException("telemetry");
             }

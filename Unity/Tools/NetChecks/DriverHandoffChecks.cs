@@ -164,8 +164,9 @@ namespace BoxBoxBox
             }
             // Repeat an opt-in race without swapping, including both camera
             // recipients, then verify the ordinary non-extended crew path.
-            foreach(bool swap in new[]{true,false})
+            foreach(int scenario in new[]{0,1,2})
             {
+                bool swap=scenario!=0;
                 ulong[] ids={101,102,103,104};
                 var seats=Array.ConvertAll(ids,id=>new CrewSeats(101,id));
                 bool Poll() => seats[0].Poll(ids,id=>seats[(int)id-101].LocalData,null);
@@ -195,6 +196,20 @@ namespace BoxBoxBox
                 Check(owner.Box && owner.Drive(0,1,0,1,out _),"ordinary box call");
                 if(swap) peers[2].Transfer.ToggleVote();
                 Sync();
+                if(scenario==2)
+                {
+                    Check(owner.Transfer.Confirm(2,owner.Roles.Ticket,1) && owner.Roles.Agreed,"agreement before entry");
+                    peers[2].Transfer.ToggleVote();
+                    var withdrawal=peers[2].GuestCommand(false,new byte[18],default);
+                    // The driver crosses the line before the cancellation reaches the host.
+                    state.Stage=CrewStage.Parking; state.Progress=1360;
+                    owner.Publish(state,1);
+                    Check(owner.Route(103,withdrawal,1,out _) && owner.Roles.Candidate==0 &&
+                        !owner.Roles.Agreed && owner.Roles.Ticket==0,"withdrawal received in pit lane cancels agreement");
+                    peers[3].Transfer.ToggleVote();
+                    Check(owner.Route(104,peers[3].GuestCommand(false,new byte[18],default),1,out _) &&
+                        owner.Roles.Candidate==0,"late replacement cannot start a handoff in pit lane");
+                }
                 state.Stage=CrewStage.Parking; state.Progress=1360; Sync();
                 var stop=new RaceLoop();
                 stop.Start(true); stop.Tick(3); stop.Cross(1359,1360,5,16);

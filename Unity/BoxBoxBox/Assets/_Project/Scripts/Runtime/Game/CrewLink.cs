@@ -104,10 +104,12 @@ namespace BoxBoxBox
                 seats.Room.Route(Pilot,PitCrewRoom.Drive(Epoch,++sequence,steer,throttle,brake),now,out action);
         }
 
-        internal byte[] Publish(CrewRaceState state,float now=0,DriverFrame view=default)
+        internal byte[] Publish(CrewRaceState state,float now,DriverFrame view=default)
         {
             if(!Current || Slot!=0) return null;
-            if(!state.CanCall) Box=false;
+            // The engineer repeats the current request in each heartbeat.
+            // A silent route does not always raise a Steam failure callback.
+            if(!state.CanCall || !FreshPeer(1,now)) Box=false;
             state.Epoch=Epoch; state.Sequence=State.Sequence+1; state.Box=Box;
             var data=state.Encode();
             if(Transfer!=null)

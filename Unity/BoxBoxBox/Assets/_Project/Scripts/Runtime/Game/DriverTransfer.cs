@@ -242,10 +242,12 @@ namespace BoxBoxBox
             else
             {
                 if(!seats.Room.Route(sender,data.AsSpan(Head).ToArray(),now,out action)) return false;
-                if(seat>=2 && Frame.Driver==0 && link.State.CanCall)
+                if(seat>=2 && Frame.Driver==0)
                 {
+                    // A withdrawal sent on approach can arrive after pit entry.
+                    // Honour it until Park commits, but never start a new vote in the lane.
                     if(Frame.Candidate==seat && ticket!=Frame.Ticket) Clear();
-                    if(Frame.Candidate==0 && ticket>retired[seat] && entry==DriverFrame.NextEntry(link.State))
+                    if(link.State.CanCall && Frame.Candidate==0 && ticket>retired[seat] && entry==DriverFrame.NextEntry(link.State))
                     { Frame.Candidate=(byte)seat; Frame.Ticket=ticket; Frame.EntryLap=entry; }
                 }
             }
