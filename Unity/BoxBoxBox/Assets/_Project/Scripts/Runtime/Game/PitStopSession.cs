@@ -73,6 +73,23 @@ namespace BoxBoxBox
             SeriesLength = Mathf.Max(0, length);
             ResetRound();
         }
+        // No countdown in Preparation. Update still runs recovery and tools,
+        // but only the host's successful RaceLoop.Park callback admits a car.
+        internal void PrepareCrewGarage()
+        {
+            StartPractice(null,0);
+            Phase=SessionPhase.Preparation;
+        }
+
+        internal bool AdmitCrewCar(ServicePlan order,CrewStage race)
+        {
+            if(order==null || !SeriesBay.CanAdmit(Phase,car.Phase==CarPhase.Away,car.Plan!=null,race)) return false;
+            _first=order.Copy();
+            SeriesLength=1;
+            BeginOrder(order.Copy());
+            return true;
+        }
+
         bool _exitWarning, _feedback;
         float _nextRecovery;
         const string BestKey = "bbb.best.4tires";
@@ -127,7 +144,7 @@ namespace BoxBoxBox
             if (ViewingGuestStream) return;
             if (input.PauseDown && !GetComponent("PitMenu")) SetPaused(!Paused);
             if (Paused) return;
-            if (!LocalCrewService && input.ResetDown) { ResetRound(); return; }
+            if (!LocalCrewService && Phase!=SessionPhase.Preparation && input.ResetDown) { ResetRound(); return; }
             Air.Tick(this,Time.deltaTime);
             if (Time.time >= _nextRecovery)
             {

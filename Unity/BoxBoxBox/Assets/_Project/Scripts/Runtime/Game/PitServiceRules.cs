@@ -2,7 +2,7 @@ using System;
 
 namespace BoxBoxBox
 {
-    public enum SessionPhase { WaitingForCar, Service, Leaving, Results, Paused }
+    public enum SessionPhase { WaitingForCar, Service, Leaving, Results, Paused, Preparation }
     public enum TireState { Free, Carried, Mounted, Racked, OnHelmet }
     internal enum StockAction { Keep, RefreshRack, ReturnToRack }
 
@@ -10,6 +10,8 @@ namespace BoxBoxBox
     // travel with the car. Keep usable loose stock wherever the crew staged it.
     internal static class SeriesBay
     {
+        internal static bool CanAdmit(SessionPhase phase,bool away,bool hasOrder,CrewStage race) =>
+            phase==SessionPhase.Preparation && away && !hasOrder && race==CrewStage.Service;
         internal static bool HasNext(bool planned,int length,int number) =>
             planned && (length==0 || number<length);
         internal static bool Persistent(bool planned,int length) => planned && length!=1;

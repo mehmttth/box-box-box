@@ -20,6 +20,12 @@ namespace BoxBoxBox
         internal ulong Partner => LocalRole>=2 ? seats.Member(Slot==Roles.First?Roles.Second:Roles.First) : 0;
         internal bool Current => seats.Playing && seats.Epoch==Epoch && seats.LocalSlot==Slot;
         internal bool Connected => Slot==0 ? heard[1] && heard[2] && heard[3] : heard[0];
+        // Only the fixed seats can keep both mechanic identities through park.
+        // A transfer still binds the garage after the new roles acknowledge.
+        internal bool Preparing => Current && Connected && Transfer==null && !State.Serviced && !State.Paused &&
+            (State.Stage==CrewStage.Driving || State.Stage==CrewStage.Parking);
+        internal bool GarageOpen => Current && (Preparing || State.Stage==CrewStage.Service);
+        internal bool MechanicView => LocalRole>=2 && GarageOpen;
         internal CrewRaceState State { get; private set; }
         internal bool Box { get; private set; }
         internal uint CallTicket { get; private set; }
@@ -66,12 +72,11 @@ namespace BoxBoxBox
 
         internal void GarageFrame(float now)
         {
-            if(Current && Slot!=0 && LocalRole>=2 && State.Stage==CrewStage.Service && now>=lastGarage)
+            if(Slot!=0 && MechanicView && now>=lastGarage)
                 lastGarage=now;
         }
 
-        internal bool GarageExpired(float now) => Current && Slot!=0 && LocalRole>=2 &&
-            State.Stage==CrewStage.Service && now-lastGarage>20;
+        internal bool GarageExpired(float now) => Slot!=0 && MechanicView && now-lastGarage>20;
 
         internal byte[] GuestCommand(bool call,byte[] keys,PitFocus focus,byte buttons=0)
         {
@@ -170,11 +175,13 @@ namespace BoxBoxBox
                 if(!Transfer.Observe(frame,state)) return false;
             }
             else if(!CrewRaceState.TryDecode(data,Epoch,State.Sequence,out state)) return false;
-            if(state.Stage==CrewStage.Service && State.Stage!=CrewStage.Service) lastGarage=now;
+            bool hadCamera=MechanicView;
+            var previousStage=State.Stage;
             State=state;
             seen[0]=now;
             heard[0]=true;
             interrupted[0]=false;
+            if(MechanicView && (!hadCamera || state.Stage==CrewStage.Service && state.Stage!=previousStage)) lastGarage=now;
             return true;
         }
     }

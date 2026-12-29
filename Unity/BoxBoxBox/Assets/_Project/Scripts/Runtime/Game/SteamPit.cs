@@ -790,7 +790,7 @@ namespace BoxBoxBox
             if(Playing && Voice!=null) VoiceStatus();
         }
 
-        void DrawLocalStatus()
+        void DrawLocalStatus(string preparation=null)
         {
             if(Event.current.type!=EventType.Repaint || GameInput.I.Blocked) return;
             replica.TryGet(PitLayout.Body,out var car);
@@ -800,7 +800,8 @@ namespace BoxBoxBox
                 if(replica.TryGet((ushort)(PitLayout.Hubs+i),out var hub) && (hub.Flags&7)==3) secure++;
             string job=(car.Flags&4)==0 ? "LASTİK SERVİSİ" : "KANAT VE YAKIT";
             if((car.Flags&8)!=0) job="ÇIKIŞI AÇ";
-            GUI.Box(new Rect(14,14,330,34),$"{job}   ·   {secure}/4 sıkı   ·   Yakıt %{fuel.Flags&127}");
+            GUI.Box(new Rect(14,14,preparation==null?330:Mathf.Min(630,Screen.width-280),34),
+                preparation ?? $"{job}   ·   {secure}/4 sıkı   ·   Yakıt %{fuel.Flags&127}");
             GUI.Box(new Rect(Screen.width-256,14,242,34),CrewMode?"TAKIM   ·   F9 harita   ·   F8 ayrıl":"YEREL   ·   F9 harita   ·   F10 yayın");
             float x=Screen.width*.5f,y=Screen.height*.5f;
             GUI.DrawTexture(new Rect(x-2,y-2,4,4),Texture2D.whiteTexture);

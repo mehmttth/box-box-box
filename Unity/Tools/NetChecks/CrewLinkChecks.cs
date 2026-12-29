@@ -35,6 +35,7 @@ namespace BoxBoxBox
                 Check(host.Route(ids[i],link[i].GuestCommand(false,idle,default),1,out var pulse)
                     && pulse.Slot==i,"heartbeat");
             Check(host.Connected && host.Drive(.5f,1,0,2,out var drive) && drive.Steer==.5f,"pilot role");
+            Check(!host.GarageOpen && !link[2].MechanicView,"no garage before driving telemetry");
             var race=new CrewRaceState{Stage=CrewStage.Driving,Lap=1,Position=2,Progress=920,Heat=85,Fuel=61};
             var frame=host.Publish(race,2);
             Check(!engineer.Receive(ids[2],frame,2) && engineer.Receive(ids[0],frame,2)
@@ -52,6 +53,23 @@ namespace BoxBoxBox
             Check(!engineer.Receive(ids[0],status,float.NaN) && engineer.Receive(ids[0],status,4) && engineer.Fresh(4),
                 "valid host telemetry reconnects guest");
             Check(link[2].Receive(ids[0],status,4) && link[2].State.Box,"mechanic sees call");
+            Check(host.Preparing && !host.MechanicView && !engineer.MechanicView && link[2].MechanicView,
+                "fixed seats prepare under host authority");
+            Check(!link[2].GarageExpired(24) && link[2].GarageExpired(24.1f),"prep camera first frame deadline");
+            link[2].GarageFrame(4.5f);
+            Check(!link[2].GarageExpired(24.4f),"prep camera heartbeat");
+            var key=new byte[18]; key[0]=key[1]=8;
+            var prepStream=new PitInputStream(null,ids[2]);
+            var versions=new PitVersions();
+            uint rev=versions.Observe(PitLayout.Gun,1,0,0);
+            var packet=link[2].GuestCommand(false,key,new PitFocus(PitLayout.Gun,rev));
+            Check(!host.Route(ids[1],packet,4,out _),"engineer cannot borrow prep controls");
+            var routed=host.Route(ids[2],packet,4,out var pick);
+            Check(routed && !prepStream.Stage(link[2],pick,false) && !prepStream.Stage(host,pick,true) &&
+                prepStream.Stage(host,pick,false) && !prepStream.Stage(host,pick,false),"host takes one authenticated prep edge");
+            prepStream.NextFrame();
+            Check(prepStream.Consume(PitLayout.Gun,rev),"mechanic can pick up a tool before arrival");
+            Check(!SeriesBay.CanAdmit(SessionPhase.Preparation,true,false,host.State.Stage),"no order on track");
             uint firstCall=host.CallTicket;
             Check(firstCall!=0 && host.WrittenCall(false,4)==0,"radio-first cockpit stays quiet on a shared plan");
             Check(host.WrittenCall(true,4)==firstCall && host.WrittenCall(false,4)==0,"explicit written alternative closes on release");
@@ -96,11 +114,22 @@ namespace BoxBoxBox
             frame=host.Publish(race,5.7f);
             Check(!host.Box && engineer.Receive(ids[0],frame,5.7f) && !engineer.State.CanCall,"parking closes engineer call");
             Check(host.WrittenCall(true,5.7f)==0,"parking retires optional note");
+            Check(host.Preparing && !SeriesBay.CanAdmit(SessionPhase.Preparation,true,false,host.State.Stage),
+                "pit lane retains tools without starting service");
+            Check(host.Route(ids[2],link[2].GuestCommand(false,key,new PitFocus(PitLayout.Gun,rev)),5.7f,out var delayed)
+                && prepStream.Stage(host,delayed,false),"last prep edge");
             Check(host.Route(ids[1],engineer.GuestCommand(true,null,default),5.7f,out _) && !host.Box,
                 "old call during parking cannot rearm");
             race.Stage=CrewStage.Service; race.Jobs=1;
             frame=host.Publish(race,5.8f);
             Check(!host.Box && link[2].Receive(ids[0],frame,5.8f) && link[3].Receive(ids[0],frame,5.8f),"service transfer");
+            Check(!host.Preparing && link[2].MechanicView &&
+                SeriesBay.CanAdmit(SessionPhase.Preparation,true,false,host.State.Stage),"park admits one prepared order");
+            Check(!SeriesBay.CanAdmit(SessionPhase.WaitingForCar,true,false,host.State.Stage) &&
+                  !SeriesBay.CanAdmit(SessionPhase.Preparation,false,false,host.State.Stage) &&
+                  !SeriesBay.CanAdmit(SessionPhase.Preparation,true,true,host.State.Stage),"no duplicate admission or occupied lane");
+            prepStream.NextFrame();
+            Check(!prepStream.Consume(PitLayout.Gun,versions.Observe(PitLayout.Gun,2,0,0)),"park invalidates queued prep focus");
             Check(!link[3].GarageExpired(25.8f) && link[3].GarageExpired(25.9f),"first frame timeout independent of telemetry");
             link[3].GarageFrame(6);
             Check(!link[3].GarageExpired(26) && link[3].GarageExpired(26.1f),"complete garage frame extends camera deadline");
@@ -122,6 +151,7 @@ namespace BoxBoxBox
             frame=host.Publish(race,6);
             Check(link[2].Receive(ids[0],frame,6) && link[2].State.Serviced && link[2].State.Done==1,"back to track");
             Check(!link[2].GarageExpired(100),"no camera required after service");
+            Check(!link[2].MechanicView && !host.GarageOpen,"no second garage after service");
             Check(host.Route(ids[3],link[3].GuestCommand(false,controls,default),6,out var late)
                 && !new PitInputStream(null,ids[3]).Stage(host,late,false),"late E after service ignored");
             Check(!host.State.CanCall && host.Route(ids[1],engineer.GuestCommand(true,null,default),6,out _) &&

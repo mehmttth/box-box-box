@@ -14,7 +14,7 @@ namespace BoxBoxBox
         readonly CrewDashboard dashboard=new();
         Font dashboardFont;
         float nextTelemetry,nextPulse;
-        bool requested, crewService;
+        bool requested, crewGarage, crewService;
         int crewJobs;
         float crewSeconds;
         readonly PitStateFeed[] feeds=new PitStateFeed[2];
@@ -56,6 +56,15 @@ namespace BoxBoxBox
                     pilot.Begin(RaceWeather.Dry,new Color(1,.42f,.075f),StartTeamService,
                         finished=>ReturnToRoom(finished?"Yarış tamamlandı":"Pilot yarıştan ayrıldı"),run);
                 }
+                if(!crewGarage && run.Preparing && pilot.Stage==CrewStage.Driving && crewJobs==0)
+                {
+                    try { OpenTeamGarage(null); }
+                    catch(Exception e)
+                    {
+                        Debug.LogWarning("Crew preparation unavailable: "+e.Message);
+                        ReturnToRoom("Hazırlık garajı açılamadı"); return;
+                    }
+                }
                 if(SwapMode && CrewKeys && Keyboard.current.yKey.wasPressedThisFrame)
                     pilot.ConfirmShownTransfer(Now);
                 bool reading=CrewKeys && Keyboard.current.tabKey.isPressed;
@@ -75,7 +84,7 @@ namespace BoxBoxBox
                     {
                         var plan=parkedPlan;
                         parkedPlan=null;
-                        try { OpenTeamService(plan); }
+                        try { OpenTeamGarage(plan); }
                         catch(Exception e)
                         {
                             Debug.LogWarning("Crew handoff garage unavailable: "+e.Message);
@@ -158,7 +167,7 @@ namespace BoxBoxBox
             bool call=engineer && driving && !covered && Application.isFocused &&
                 Keyboard.current?.bKey.wasPressedThisFrame==true;
             if(call) requested=!requested;
-            bool service=run.LocalRole>=2 && run.State.Stage==CrewStage.Service && !run.State.Paused && run.Fresh(Now);
+            bool service=run.MechanicView && !run.State.Paused && run.Fresh(Now);
             bool driver=run.LocalRole==0;
             byte buttons=driver ? DriverKeys() : (byte)0;
             bool cancelCharge=!service && run.LocalRole>=2 && (previous & RemoteThrowGate.Throw)!=0;
@@ -225,7 +234,7 @@ namespace BoxBoxBox
                     Marshal.Copy(msg.m_pData,bytes,0,size);
                     if(channel==CrewLink.Controls)
                     {
-                        if(run.Route(sender,bytes,Now,out var action) && crewService && action.Role==PitRole.Mechanic)
+                        if(run.Route(sender,bytes,Now,out var action) && crewGarage && action.Role==PitRole.Mechanic)
                             feeds[action.Slot-2]?.Feed(run,action);
                     }
                     else if(channel==CrewLink.Telemetry)
@@ -239,7 +248,7 @@ namespace BoxBoxBox
                             GameInput.I.Flush();
                         }
                     }
-                    else if(run.State.Stage==CrewStage.Service && (SwapMode?
+                    else if(run.MechanicView && (SwapMode?
                         run.Transfer.ApplyCamera(replica,sender,bytes):replica.Apply(sender,bytes)))
                     {
                         complete=PitLayout.Complete(replica,run.Partner,localId);
@@ -250,28 +259,40 @@ namespace BoxBoxBox
             }
         }
 
-        // Never start the garage until all guests acknowledge the parked roles.
+        // Fixed seats retain their original feeds, input sequences and inventories.
+        // A swap opens a fresh garage only once the parked roles are acknowledged.
         void StartTeamService(ServicePlan plan)
         {
+            if(!hosting || run==null || !run.Current || !pilot || pilot.Stage!=CrewStage.Service || crewService) return;
             crewJobs=plan.Jobs;
+            if(crewGarage)
+            {
+                if(SwapMode || !PitStopSession.I.AdmitCrewCar(plan,pilot.Stage))
+                { ReturnToRoom("Hazırlık garajı aracı kabul edemedi"); return; }
+                crewService=true;
+                nextTelemetry=0;
+                return;
+            }
             if(run.Roles.Driver!=0)
             {
                 parkedPlan=plan;
                 nextTelemetry=0;
                 return;
             }
-            OpenTeamService(plan);
+            OpenTeamGarage(plan);
         }
 
-        void OpenTeamService(ServicePlan plan)
+        void OpenTeamGarage(ServicePlan plan)
         {
             var s=PitStopSession.I;
-            crewService=true;
+            crewGarage=true;
+            crewService=plan!=null;
             GameInput.I.Flush();
             GameInput.I.Remote=run.Roles.Driver==0;
             GameInput.I.Blocked=false;
             GetComponent<PitMenu>().LeaveShowcase();
-            s.StartPractice(plan,1);
+            if(crewService) s.StartPractice(plan,1);
+            else s.PrepareCrewGarage();
             if(run.Roles.Driver!=0) GetComponent<PitMenu>().ShowServiceHands(true);
             rig=GetComponent<CoopRig>();
             parkedEye=new RenderTexture(16,16,0);
@@ -294,8 +315,8 @@ namespace BoxBoxBox
 
         void StopTeamService()
         {
-            if(!crewService) return;
-            crewService=false;
+            if(!crewGarage) return;
+            crewGarage=crewService=false;
             for(int i=0;i<feeds.Length;i++)
             {
                 if(feeds[i]) { feeds[i].Unbind(); Destroy(feeds[i]); }
@@ -322,7 +343,7 @@ namespace BoxBoxBox
         void PresentCrew()
         {
             if(run==null || hosting || run.LocalRole<2) return;
-            bool display=run.Current && run.Fresh(Now) && run.State.Stage==CrewStage.Service;
+            bool display=run.MechanicView && run.Fresh(Now);
             if(PitLayout.CanPresent(display,viewFailed,complete,Now-lastState))
             {
                 try
@@ -347,14 +368,24 @@ namespace BoxBoxBox
                 (hosting && (run.LocalRole==0 && pilot && pilot.Active || run.LocalRole>=2 && crewService))) return;
             if(Local)
             {
-                DrawLocalStatus();
+                string prep=null;
+                if(run.Preparing)
+                {
+                    prep="HAZIRLIK  ·  Aletleri ve lastikleri yerleştir";
+                    if(CrewServiceBrief.Available(run.State,run.LocalRole))
+                    {
+                        var brief=new CrewServiceBrief(run.State);
+                        prep=(brief.InLane?"PİTTE":"TAHMİN")+"  ·  "+brief.TireText+"  ·  Kanat "+brief.WingText+"  ·  Yakıt "+brief.FuelText;
+                    }
+                }
+                DrawLocalStatus(prep);
                 if(Keyboard.current?.f9Key.isPressed==true) DrawReplica();
             }
             else
             {
                 string radioKey=run.LocalRole==1 && VoicePrefs.CrewEnabled?VoicePrefs.Label(VoicePrefs.TeamKey(SwapMode)):null;
                 dashboard.Draw(dashboardFont,run.LocalRole,run.Fresh(Now) && run.State.Sequence!=0,run.State,requested,run,radioKey);
-                if(run.LocalRole>=2 && run.State.Stage==CrewStage.Service && !run.State.Paused)
+                if(run.MechanicView && !run.State.Paused)
                     GUI.Box(new Rect(Screen.width*.5f-180,12,360,34),"Garaj görüntüsü bekleniyor…");
             }
         }
@@ -384,7 +415,7 @@ namespace BoxBoxBox
             if(s)
             {
                 s.ViewingGuestStream=false;
-                if(hosting && crewJobs!=0 && GameInput.I) s.StartPractice(null,0);
+                if(hosting && (crewJobs!=0 || s.Phase==SessionPhase.Preparation) && GameInput.I) s.StartPractice(null,0);
                 s.SetPaused(true);
             }
             if(GameInput.I) GameInput.I.Blocked=true;

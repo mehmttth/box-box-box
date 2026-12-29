@@ -135,7 +135,7 @@ namespace BoxBoxBox
         // Four-seat commands already passed PitCrewRoom.Route on the host.
         internal bool Stage(CrewLink link,PitCrewAction action,bool paused)
         {
-            if(!link.Current || link.Slot!=0 || link.State.Stage!=CrewStage.Service || action.Epoch!=link.Epoch ||
+            if(!link.GarageOpen || link.State.Paused || link.Slot!=0 || action.Epoch!=link.Epoch ||
                 action.Sequence<=stagedSequence || action.Role!=PitRole.Mechanic || action.Sender!=remote ||
                 action.Controls==null || action.Controls.Length!=18 || paused) return false;
             stagedSequence=action.Sequence;

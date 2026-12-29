@@ -598,6 +598,20 @@ namespace BoxBoxBox
             yield return TestAir(menu);
             yield return TestJackSnap(menu);
             yield return TestSeries(menu);
+            s.PrepareCrewGarage();
+            var staged=s.SpawnedTires.ToArray();
+            uint beforePark=s.BayGeneration;
+            s.hands.TakeGun(s.gun);
+            yield return new WaitForSeconds(s.arriveDelay+1f);
+            Check(s.Phase==SessionPhase.Preparation && car.Phase==CarPhase.Away && car.Plan==null &&
+                !s.AdmitCrewCar(wear,CrewStage.Parking) && s.BayGeneration==beforePark,
+                "prep suppresses classic countdown and rolling admission");
+            Check(s.AdmitCrewCar(wear,CrewStage.Service) && !s.AdmitCrewCar(wear,CrewStage.Service),
+                "admit one parked car");
+            yield return WaitPhase(SessionPhase.Service);
+            Check(s.hands.Gun==s.gun && s.gun.IsHeld && staged.SequenceEqual(s.SpawnedTires) &&
+                s.BayGeneration==beforePark+1 && car.Plan.Jobs==3 && car.hubs[3].Tire.IsWorn &&
+                !car.hubs[0].Tire.IsWorn && !s.AnotherCar,"same inventory with actual park damage");
             menu.StartRun(null, 0);
             yield return WaitPhase(SessionPhase.Service);
             Check(!s.Board.gameObject.activeSelf && !s.Air.Active && !s.Air.Shared,"garage controls hidden for classic");

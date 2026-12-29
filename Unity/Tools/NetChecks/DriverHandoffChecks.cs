@@ -52,6 +52,8 @@ namespace BoxBoxBox
                 Check(!pilot.Receive(ids[1],initial,1) && !pilot.Receive(ids[0],new byte[55],1),"only extended host frame");
                 Check(!new CrewLink(seats[driver],0).Receive(ids[0],initial,1),"normal room rejects swap frame");
                 Deliver(initial);
+                Check(!host.GarageOpen && !pilot.MechanicView && !mech.MechanicView,
+                    "swap keeps both mechanics in the voting view until parked");
                 Check(host.Drive(0,1,0,1,out _),"owner drives");
                 links[1].Transfer.ToggleVote();
                 Check(links[1].Transfer.Vote==0 && Send(1) && host.Roles.Candidate==0,"engineer excluded");
