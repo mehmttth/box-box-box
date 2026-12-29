@@ -62,6 +62,109 @@ namespace BoxBoxBox
         }
     }
 
+    internal enum ExitTraffic { Unknown, Clear, Nearby, OtherLap, Waiting }
+    internal enum StopReason { None, Damage, Fuel, LastEntry, Tires }
+
+    // Display only. Race order always uses unwrapped, signed metres.
+    // A car one lap away can share the asphalt without being a position fight.
+    internal readonly struct EngineerWindow
+    {
+        internal const float Finish=RaceLoop.TeamLaps*RaceLoop.Length;
+        internal readonly struct Rival
+        {
+            internal readonly float Now,Gap;
+            internal readonly bool AlreadyFinished,Finished,InPit,Uncertain;
+            internal readonly ExitTraffic Traffic;
+
+            internal Rival(int index,float distance,CrewRaceState s,float release,float horizon)
+            {
+                Now=distance-s.Progress;
+                AlreadyFinished=distance>=Finish;
+                float stop=RaceLoop.BotStop(index,true);
+                // The packet has distance but no countdown. Never charge a
+                // second stop or guess how much time a stationary car has left.
+                float wait=distance<stop?-1:0;
+                Uncertain=distance==stop;
+                RaceLoop.AdvanceBot(true,index,s.Wet,horizon,ref distance,ref wait);
+                Finished=!Uncertain && distance>=Finish;
+                InPit=wait>0;
+                Gap=Uncertain?0:distance-release;
+                float margin=2*RaceLoop.BotPace(index,s.Wet);
+                Traffic=Uncertain?ExitTraffic.Waiting:
+                    Finished || InPit?ExitTraffic.Clear:
+                    Math.Abs(Gap)<=margin?ExitTraffic.Nearby:
+                    Math.Abs(CircuitMap.Gap(release,distance))<=margin?ExitTraffic.OtherLap:ExitTraffic.Clear;
+            }
+
+            internal string Label => Uncertain?"PİT ?":Finished?"FİNİŞ":InPit?"PİT":Gap.ToString("+0;-0;0")+" m";
+        }
+
+        internal readonly StopReason Reason;
+        internal readonly ExitTraffic Traffic;
+        internal readonly int Service;
+        internal readonly float Horizon,Release;
+        internal readonly Rival A,B,C;
+        internal bool Estimated => Traffic!=ExitTraffic.Unknown;
+
+        // Same 30/55/70 s reference stops as the race timing checks.
+        // Interpolate by work count, not by claims about the team's actual pace.
+        internal static int ServiceSeconds(CrewServiceBrief plan)
+        {
+            int jobs=(plan.Front?1:0)+(plan.Rear?1:0)+(plan.FuelToAdd>0?1:0);
+            for(int i=0;i<4;i++) if(plan.Replace(i)) ++jobs;
+            return jobs<=1?30:jobs<=4?30+(int)Math.Round((jobs-1)*25/3.0):55+(jobs-4)*5;
+        }
+
+        internal static EngineerWindow For(CrewRaceState s,int role) => For(s,role,out _);
+
+        internal static EngineerWindow For(CrewRaceState s,int role,out CrewServiceBrief plan)
+        {
+            plan=default;
+            if(!CrewServiceBrief.Available(s,role) || !s.Valid()) return default;
+            plan=new CrewServiceBrief(s);
+            if(role!=1 || !s.CanCall || s.BotA>Finish || s.BotB>Finish || s.BotC>Finish)
+                return default;
+            return new EngineerWindow(s,plan);
+        }
+
+        EngineerWindow(CrewRaceState s,CrewServiceBrief plan)
+        {
+            this=default;
+            Reason=s.Front || s.Rear?StopReason.Damage:
+                s.Fuel<=20?StopReason.Fuel:plan.Lap>=RaceLoop.TeamLaps?StopReason.LastEntry:
+                PitServiceRules.NeedsTire(Math.Max(Math.Max(s.LF,s.RF),Math.Max(s.LR,s.RR)))?StopReason.Tires:
+                StopReason.None;
+            if(s.Speed<36 || !plan.HasEta) return;
+            Service=ServiceSeconds(plan);
+            Horizon=plan.Seconds+(RaceLoop.Box-RaceLoop.Entry)/12f+.4f+Service;
+            Release=(plan.Lap-1)*RaceLoop.Length+RaceLoop.Box;
+            A=new Rival(0,s.BotA,s,Release,Horizon);
+            B=new Rival(1,s.BotB,s,Release,Horizon);
+            C=new Rival(2,s.BotC,s,Release,Horizon);
+            Traffic=Has(ExitTraffic.Nearby)?ExitTraffic.Nearby:
+                Has(ExitTraffic.OtherLap)?ExitTraffic.OtherLap:
+                Has(ExitTraffic.Waiting)?ExitTraffic.Waiting:ExitTraffic.Clear;
+        }
+
+        bool Has(ExitTraffic t) => A.Traffic==t || B.Traffic==t || C.Traffic==t;
+
+        internal string Advice => Reason switch
+        {
+            StopReason.Damage=>"Kanat hasarı, ilk girişte pit",
+            StopReason.Fuel=>"Yakıt kritik, ilk girişte pit",
+            StopReason.LastEntry=>"Zorunlu pit, ilk girişte dur",
+            StopReason.Tires=>"Lastik değişimini öne al",
+            _=>Traffic switch
+            {
+                ExitTraffic.Nearby=>"Yakın rakip, beklemeyi değerlendir",
+                ExitTraffic.OtherLap=>"Tur trafiğine dikkat",
+                ExitTraffic.Waiting=>"Rakibin çıkışını bekle",
+                ExitTraffic.Clear=>"Çıkış açık, piti değerlendir",
+                _=>"Hız verisi bekleniyor"
+            }
+        };
+    }
+
     // Complete host telemetry. The transport must verify the sender is the host.
     internal struct CrewRaceState
     {
@@ -83,7 +186,7 @@ namespace BoxBoxBox
         static bool Distance(float value) => value >= 0 && value <= MaxLaps * LapLength;
         static bool Seconds(float value) => value >= 0 && value <= 86400;
 
-        bool Valid()
+        internal bool Valid()
         {
             if (Epoch == 0 || Sequence == 0 || (byte)Stage > (byte)CrewStage.Finish) return false;
             if ((byte)Reply>2 || (Reply!=PitReply.Pending && (!CanCall || !Box))) return false;

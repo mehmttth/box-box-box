@@ -113,15 +113,24 @@ namespace BoxBoxBox
             return Entry-offset+(offset>=Entry?Length:0);
         }
 
-        internal void AdvanceBot(int index,bool wet,float seconds,ref float distance,ref float wait)
+        internal static float BotPace(int index,bool wet) => (wet?36:41)+index*3;
+        internal static float BotStop(int index,bool team) => Box+(team?3+index:index==1?1:0)*Length;
+        internal static float BotWait(int index) => 42-index*5;
+
+        internal void AdvanceBot(int index,bool wet,float seconds,ref float distance,ref float wait) =>
+            AdvanceBot(Team,index,wet,seconds,ref distance,ref wait);
+
+        // The engineer projects copies of the telemetry through the same
+        // stop and finish rules as the host, without touching its live bots.
+        internal static void AdvanceBot(bool team,int index,bool wet,float seconds,ref float distance,ref float wait)
         {
-            float pace=(wet?36:41)+index*3;
-            float stop=Box+(Team?3+index:index==1?1:0)*Length;
+            float pace=BotPace(index,wet);
+            float stop=BotStop(index,team);
             if(wait<0 && distance+pace*seconds>=stop)
             {
                 seconds=Math.Max(0,seconds-(stop-distance)/pace);
                 distance=stop;
-                wait=42-index*5;
+                wait=BotWait(index);
             }
             if(wait>0)
             {
@@ -129,7 +138,7 @@ namespace BoxBoxBox
                 seconds-=paid;
                 wait-=paid;
             }
-            distance=Math.Min(Length*Laps,distance+pace*seconds);
+            distance=Math.Min(Length*(team?TeamLaps:SoloLaps),distance+pace*seconds);
         }
     }
 }

@@ -165,5 +165,99 @@ namespace BoxBoxBox
             Check(!CrewServiceBrief.Available(car,1),"no second forecast after service");
             return count;
         }
+
+        public static int Window()
+        {
+            int checks=0;
+            void Check(bool ok,string label)
+            {
+                if(!ok) throw new InvalidOperationException("Pit window: "+label);
+                checks++;
+            }
+            var s=new CrewRaceState{Stage=CrewStage.Driving,Epoch=9,Sequence=1,Position=3,Lap=5,
+                Progress=7660,Speed=180,Fuel=59,BotA=6280,BotB=9200,BotC=11000};
+            EngineerWindow Read() => EngineerWindow.For(s,1);
+            bool Close(float x,float y) => Math.Abs(x-y)<.01f;
+            var start=s;
+            var w=Read();
+            Check(w.Estimated && w.Service==30 && Close(w.Release,7830) &&
+                Close(w.Horizon,2+70f/12+.4f+30),"arrival, lane and fuel-only stop");
+            Check(w.A.Now==-1380 && w.A.Gap>0 && Close(w.A.Gap,6280+41*w.Horizon-7830) &&
+                w.Traffic==ExitTraffic.Nearby,"chaser overtakes during service");
+            Check(w.B.Now==1540 && w.B.Gap>3000 && w.C.Gap>4800,"unwrapped signed gaps");
+            Check(s.Equals(start),"forecast never advances real race");
+            Check(!EngineerWindow.For(s,0).Estimated && !EngineerWindow.For(s,2).Estimated &&
+                !EngineerWindow.For(s,3).Estimated,"only engineer gets strategy");
+            var shared=s; shared.Box=true;
+            Check(!EngineerWindow.For(shared,3,out var mechanic).Estimated && mechanic.FuelToAdd==42,
+                "shared preparation reaches mechanic without strategy");
+            shared.Stage=CrewStage.Parking; shared.Progress=7760; shared.Box=false;
+            Check(!EngineerWindow.For(shared,1,out var parked).Estimated && parked.InLane &&
+                parked.FuelToAdd==41,"actual workload replaces strategy in pit lane");
+            Check(CrewRaceState.TryDecode(s.Encode(),s.Epoch,0,out var decoded) &&
+                Close(EngineerWindow.For(decoded,1).A.Gap,w.A.Gap),"production telemetry preserves advice");
+            s.BotA+=1600;
+            w=Read();
+            Check(w.A.Gap>1600 && w.Traffic==ExitTraffic.OtherLap,"same asphalt but a lap ahead");
+            s.BotA=4000;
+            Check(Read().A.Gap< -1600 && Read().Traffic==ExitTraffic.Clear,"distant chaser and open road");
+            s.BotA=RaceLoop.BotStop(0,true)-20;
+            Check(Read().A.InPit && Read().A.Label=="PİT","approaching scheduled stop waits off track");
+            s.BotA=RaceLoop.BotStop(0,true);
+            Check(Read().Traffic==ExitTraffic.Waiting && Read().A.Uncertain && Read().A.Label=="PİT ?",
+                "no fabricated countdown from stationary telemetry");
+            s.BotA+=1;
+            Check(!Read().A.InPit && !Read().A.Uncertain && Read().A.Gap<0 &&
+                Read().Traffic==ExitTraffic.Nearby,"just back on track behind us does not pit twice");
+            s=start; s.Wet=true; w=Read();
+            Check(Close(w.A.Gap,6280+36*w.Horizon-7830) && w.A.Traffic==ExitTraffic.Clear,
+                "wet pace changes rejoin risk");
+            s=start; s.LF=s.RF=s.LR=75;
+            Check(Read().Service==55 && Read().Reason==StopReason.Tires,"four-job timing and wear");
+            s.RR=75; s.Front=s.Rear=true;
+            Check(Read().Service==70 && Read().Reason==StopReason.Damage,"seven jobs and damage override");
+            s=start; s.BotA=6000; s.Front=true; w=Read();
+            float distance=s.BotA,wait=-1;
+            var simulation=new RaceLoop(); simulation.Start(true);
+            simulation.AdvanceBot(0,false,10,ref distance,ref wait);
+            simulation.AdvanceBot(0,false,w.Horizon-10,ref distance,ref wait);
+            Check(Close(distance-w.Release,w.A.Gap) && w.A.InPit==(wait>0),"bot crossing a stop agrees with live simulation");
+            s=start; s.Fuel=20;
+            Check(Read().Reason==StopReason.Fuel && Read().Traffic==ExitTraffic.Nearby,"critical fuel outweighs traffic");
+            s.Box=true; s.Reply=PitReply.StayOut;
+            Check(Read().Advice.Contains("Yakıt") && s.Reply==PitReply.StayOut,"driver decision remains independent from warning");
+            s.Speed=0;
+            Check(!Read().Estimated && Read().Reason==StopReason.Fuel,"stationary car retains fuel warning");
+            s=start; s.Speed=1;
+            Check(!Read().Estimated,"no multi-minute extrapolation at a crawl");
+            s=start; s.Progress=15660; s.Lap=10;
+            Check(Read().Reason==StopReason.LastEntry && Read().Release==15830,"last regular entry");
+            s.Progress=15761;
+            Check(Read().Release==17430 && Read().Reason==StopReason.LastEntry,"missed last entry targets extra lap");
+            s.Progress=17260; s.Lap=11;
+            s.BotA=s.BotB=s.BotC=16000;
+            Check(Read().A.Finished && Read().Traffic==ExitTraffic.Clear &&
+                Read().Reason==StopReason.LastEntry,"finished bots no longer create traffic");
+            s=start; s.BotA=15998;
+            Check(Read().A.Finished && Read().A.Label=="FİNİŞ","forecast excludes bot finishing before release");
+            s=start; s.BotA=float.NaN;
+            Check(!Read().Estimated,"nonfinite rival");
+            s=start; s.BotB=16001;
+            Check(!Read().Estimated,"bot cannot run extra lap");
+            s=start; s.Progress=float.PositiveInfinity;
+            Check(!Read().Estimated,"bad progress");
+            s=start; s.Lap=4;
+            Check(!Read().Estimated,"inconsistent telemetry");
+            s=start; s.Paused=true;
+            Check(!Read().Estimated,"paused");
+            s=start; s.Serviced=true;
+            Check(!Read().Estimated,"no second call after returning to track");
+            foreach(var stage in new[]{CrewStage.Grid,CrewStage.Parking,CrewStage.Service,CrewStage.Finish})
+            {
+                s=start; s.Stage=stage;
+                Check(!Read().Estimated,"no window in "+stage);
+            }
+            return checks;
+        }
     }
 }

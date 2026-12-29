@@ -50,5 +50,6 @@ Add-Type -Path $files -CompilerOptions '/parallel-'
 "Driver transfer PASS $([BoxBoxBox.DriverHandoffChecks]::Run())"
 "Seats PASS $([BoxBoxBox.CrewSeatChecks]::Run())"
 "Race packets PASS $([BoxBoxBox.CrewRaceChecks]::Run())"
+"Engineer window PASS $([BoxBoxBox.CrewRaceChecks]::Window())"
 "Crew link PASS $([BoxBoxBox.CrewLinkChecks]::Run())"
 "Crew radio PASS $([BoxBoxBox.CrewRadioChecks]::Run())"
