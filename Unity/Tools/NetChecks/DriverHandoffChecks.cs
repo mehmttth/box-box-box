@@ -148,6 +148,24 @@ namespace BoxBoxBox
                 var tool=mech.GuestCommand(false,keys,new PitFocus(121,1));
                 Check(host.Route(ids[other],tool,1,out var action) && action.Sender==ids[other] &&
                     new PitInputStream(null,ids[other]).Stage(host,action,false),"remaining remote mechanic owns tools");
+                GunPass pass=default;
+                int localHand=host.Roles.First==0?1:2;
+                pass.Release(localHand,true,1);
+                var stream=new PitInputStream(null,ids[other]);
+                var versions=new PitVersions();
+                uint revision=versions.Observe(PitLayout.Gun,1,0,PitLayout.GunFlying,pass.Lifetime);
+                var airborne=new PitObjectState { Id=PitLayout.Gun, Qw=1, Revision=revision,
+                    Flags=PitFocus.Highlight|PitLayout.GunFlying };
+                var delivery=swap.Camera(other,PitSnapshot.Encode(host.Epoch,2,new[]{airborne}));
+                Check(mech.Transfer.ApplyCamera(replica,30,delivery) && PitFocus.From(replica).Matches(PitLayout.Gun,revision),
+                    "swapped recipient sees current flight");
+                var press=mech.GuestCommand(false,keys,PitFocus.From(replica));
+                Check(!host.Route(ids[driver],press,1,out _) && host.Route(ids[other],press,1,out var take) &&
+                    stream.Stage(host,take,false),"new pilot cannot claim remaining mechanic catch");
+                stream.NextFrame();
+                Check(stream.Consume(PitLayout.Gun,revision) && !pass.TryClaim(localHand,1.2f,true,true) &&
+                    pass.TryClaim(3-localHand,1.2f,true,GunPass.Incoming(4,2,36,12,4.5f,true)),
+                    "physical hand identity follows role transfer");
                 var delayed=Input(other);
                 race.Stage=CrewStage.Driving; race.Serviced=true; race.Done=2;
                 var driving=Emit();

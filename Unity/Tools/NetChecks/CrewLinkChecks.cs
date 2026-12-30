@@ -74,6 +74,22 @@ namespace BoxBoxBox
                 prepStream.Stage(host,pick,false) && !prepStream.Stage(host,pick,false),"host takes one authenticated prep edge");
             prepStream.NextFrame();
             Check(prepStream.Consume(PitLayout.Gun,rev),"mechanic can pick up a tool before arrival");
+            GunPass pass=default;
+            pass.Release(1,true,4);
+            var incoming=new PitInputStream(null,ids[3]);
+            var passVersions=new PitVersions();
+            uint flight=passVersions.Observe(PitLayout.Gun,1,0,PitLayout.GunFlying,pass.Lifetime);
+            var catchPacket=link[3].GuestCommand(false,key,new PitFocus(PitLayout.Gun,flight));
+            Check(!host.Route(ids[2],catchPacket,4,out _) && host.Route(ids[3],catchPacket,4,out var catchAction) &&
+                !prepStream.Stage(host,catchAction,false) && incoming.Stage(host,catchAction,false),
+                "prep pass goes to mechanic two on their own stream");
+            incoming.NextFrame();
+            Check(incoming.Consume(PitLayout.Gun,flight) &&
+                pass.TryClaim(2,4.2f,true,GunPass.Incoming(4,2,36,12,4.5f,true)) &&
+                !host.Route(ids[3],catchPacket,4,out _) && !pass.TryClaim(1,4.2f,true,true),
+                "fixed-seat catch consumes one host action");
+            uint caught=passVersions.Observe(PitLayout.Gun,1,ids[3],0,pass.Lifetime);
+            Check(caught!=flight && !incoming.Consume(PitLayout.Gun,caught),"caught tool cannot be dropped by replay");
             Check(!SeriesBay.CanAdmit(SessionPhase.Preparation,true,false,host.State.Stage),"no order on track");
             uint firstCall=host.CallTicket;
             Check(firstCall!=0 && host.WrittenCall(false,4)==0,"radio-first cockpit stays quiet on a shared plan");
@@ -163,6 +179,8 @@ namespace BoxBoxBox
                   !SeriesBay.CanAdmit(SessionPhase.Preparation,true,true,host.State.Stage),"no duplicate admission or occupied lane");
             prepStream.NextFrame();
             Check(!prepStream.Consume(PitLayout.Gun,versions.Observe(PitLayout.Gun,2,0,0)),"park invalidates queued prep focus");
+            Check(pass.Held && passVersions.Observe(PitLayout.Gun,2,ids[3],0,pass.Lifetime)!=caught,
+                "park changes the command revision without releasing the caught gun");
             Check(!link[3].GarageExpired(25.8f) && link[3].GarageExpired(25.9f),"first frame timeout independent of telemetry");
             link[3].GarageFrame(6);
             Check(!link[3].GarageExpired(26) && link[3].GarageExpired(26.1f),"complete garage frame extends camera deadline");

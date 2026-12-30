@@ -72,6 +72,13 @@ namespace BoxBoxBox
                 Check(wire.Accept(guest,replica.Input(keys),7,false,out _),"delayed request");
                 wire.NextFrame(); wire.Interrupt();
                 Check(!wire.Consume(id,obj.Revision) && wire.PendingGun==0,"route loss cancels intent");
+                pass.Release(1,true,8);
+                obj.Revision=Observe();
+                Check(replica.Apply(host,PitSnapshot.Encode(epoch,++tick,new[]{obj})) &&
+                    wire.Accept(guest,replica.Input(keys),8,false,out _),"fresh pass after recovery");
+                wire.NextFrame();
+                Check(wire.Consume(id,Observe()) && pass.TryClaim(2,8.2f,true,Aim()) &&
+                    !wire.Consume(id,obj.Revision),"duo focus and current aim claim exactly once");
                 obj.Flags=PitLayout.GunCaught; obj.Owner=guest;
                 Check(PitLayout.GunNotice(obj,guest)!=null && PitLayout.GunNotice(obj,host)==null &&
                     PitLayout.GunPrompt(obj,host)==null,"only holder gets acknowledgement");

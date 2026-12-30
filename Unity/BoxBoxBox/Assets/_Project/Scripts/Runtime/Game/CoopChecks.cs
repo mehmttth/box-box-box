@@ -228,6 +228,52 @@ namespace BoxBoxBox
             s.ResetRound();
         }
 
+        IEnumerator CatchGun()
+        {
+            s.ResetRound();
+            Host.motor.Teleport(new Vector3(0,.04f,-3.85f),0);
+            Host.cam.SetYawPitch(0,-5);
+            Guest.motor.Teleport(new Vector3(0,.04f,-1.15f),180);
+            Guest.cam.SetYawPitch(180,5);
+            var gun=s.gun;
+            Host.TakeGun(gun);
+            yield return new WaitForSeconds(.4f);
+            sim.throwKey=true;
+            yield return new WaitForSeconds(.35f);
+            sim.throwKey=false;
+            yield return null;
+            Check(gun.Flying && !gun.IsHeld && Host.HandsFree,"Q launches the same wrench");
+            gun.Interact(Host);
+            Check(Host.HandsFree,"launcher cannot take back Q immediately");
+            float deadline=Time.time+.55f;
+            while(gun.Flying && Guest.ActionItem!=gun && Time.time<deadline) yield return null;
+            Check(gun.Flying && Guest.ActionItem==gun && Guest.PrimaryPrompt.label=="TABANCAYI YAKALA",
+                "guest E prompt on incoming wrench");
+            if(gun.Flying && Guest.ActionItem==gun)
+            {
+                var wall=new GameObject("Catch occluder").AddComponent<BoxCollider>();
+                wall.size=new Vector3(.55f,.55f,.04f);
+                wall.transform.position=(Guest.cam.cam.transform.position+gun.body.worldCenterOfMass)*.5f;
+                Physics.SyncTransforms();
+                gun.Interact(Guest);
+                Check(Guest.HandsFree && gun.Flying,"recheck obstruction at claim");
+                wall.enabled=false;
+                Destroy(wall.gameObject);
+                Feed(8);
+                yield return null;
+                Feed();
+                yield return null;
+                gun.Interact(Host);
+                Check(gun.JustCaught && Guest.Gun==gun && Host.HandsFree && gun.body.isKinematic &&
+                    gun.transform.parent==Guest.gunHold && gun.colliders.All(c=>!c.enabled),
+                    "one owner and no colliders after E catch");
+            }
+            link.EndPeer();
+            Check(!gun.IsHeld && !gun.transform.parent,"disconnect releases caught tool");
+            yield return Connect();
+            s.ResetRound();
+        }
+
         IEnumerator Start()
         {
             deadline = Time.realtimeSinceStartup + 75;
@@ -324,6 +370,7 @@ namespace BoxBoxBox
             Check(!hub.NutTight && Guest.HandsFree && Guest.cam.GetComponentsInChildren<PitHUD>().Length==1,"rejoin preserves job, one HUD");
             yield return GuestJack();
             yield return PartnerActions();
+            yield return CatchGun();
             yield return Helmet(true,false,0);
             yield return Helmet(false,true,0);
             yield return Helmet(true,true,1);
