@@ -350,6 +350,12 @@ namespace BoxBoxBox
         {
             var crew=net.Crew;
             if(crew==null) return;
+            string weather="HAVA   /   "+CircuitConditions.Name(crew.Weather);
+            if(net.Hosting && !crew.Playing)
+            {
+                if(Button(883,108,293,weather+"   ›")) net.CycleCrewWeather();
+            }
+            else Label(new Rect(883,108,293,52),weather,20,Pale);
             Label(new Rect(520,160,660,36),net.SwapMode?
                 "DEVİRLİ YARIŞ    /    H  GÖNÜLLÜ OL    /    Y  PİLOT ONAYI    /    10 TUR":
                 $"PİLOT EV SAHİBİ    /    {RaceLoop.TeamLaps} TUR    /    1 ZORUNLU PİT    /    HEDEF 5–8 DK",17,Orange);

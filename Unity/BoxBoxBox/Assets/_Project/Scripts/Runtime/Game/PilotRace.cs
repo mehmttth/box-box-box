@@ -25,7 +25,8 @@ namespace BoxBoxBox
         float progress, speed, side, drift, steering, fuel, heat, wearMax;
         float impactTime, messageTime, labelTime;
         readonly float[] wear = new float[4];
-        bool front, rear, wet;
+        bool front, rear;
+        bool wet => CircuitConditions.Wet(weather,progress);
         RaceWeather weather;
         Color paint;
         string message;
@@ -102,7 +103,7 @@ namespace BoxBoxBox
             heat=state.Heat; fuel=state.Fuel; front=state.Front; rear=state.Rear;
             wear[0]=state.LF; wear[1]=state.RF; wear[2]=state.LR; wear[3]=state.RR;
             wearMax=Mathf.Max(Mathf.Max(wear[0],wear[1]),Mathf.Max(wear[2],wear[3]));
-            wet=state.Wet; weather=wet?RaceWeather.Rain:RaceWeather.Dry;
+            weather=state.Weather;
             bots[0]=state.BotA; bots[1]=state.BotB; bots[2]=state.BotC;
             lane[0]=view.LaneA; lane[1]=view.LaneB; lane[2]=view.LaneC;
             for(int i=0;i<3;i++) pitWait[i]=(view.WaitingBots&(1<<i))!=0?1:0;
@@ -131,7 +132,7 @@ namespace BoxBoxBox
                 Lap=Lap,Position=Position,Fuel=FuelPercent,Heat=HeatC,Speed=InService?0:SpeedKph,
                 LF=WearAt(0),RF=WearAt(1),LR=WearAt(2),RR=WearAt(3),
                 Progress=progress,Elapsed=Elapsed,Jobs=jobs,Done=done,PitTime=loop.ServiceTime,
-                BotA=bots[0],BotB=bots[1],BotC=bots[2],Front=front,Rear=rear,Wet=wet,Serviced=serviced
+                BotA=bots[0],BotB=bots[1],BotC=bots[2],Front=front,Rear=rear,Weather=weather,Serviced=serviced
             };
         }
 
@@ -143,7 +144,6 @@ namespace BoxBoxBox
             enter=enterPit;
             finish=finished;
             weather=conditions;
-            wet=CircuitConditions.Wet(weather,0);
             paint=team;
             loop.Start(link!=null);
             progress=speed=side=drift=steering=impactTime=messageTime=labelTime=wearMax=0;
@@ -335,11 +335,6 @@ namespace BoxBoxBox
             impactTime-=dt; messageTime-=dt;
             steering=Mathf.MoveTowards(steering,turn,dt*6);
             bool parking=mode==Mode.Parking;
-            if(!wet && CircuitConditions.Wet(weather,progress))
-            {
-                wet=true;
-                Notify("YAĞMUR BAŞLADI    ·    ERKEN FRENLE");
-            }
             float surface=CircuitConditions.Grip(wet,progress,side,speed);
             float grip=surface*(1f-.002f*wearMax)*(rear?.88f:1f);
             float top=parking?17f:(wet?64f:72f)*(front?.88f:1)*(heat>112?.74f:1)*(fuel<=0?.45f:1);
@@ -375,6 +370,8 @@ namespace BoxBoxBox
                 }
                 float before=progress, step=speed*dt;
                 progress+=step;
+                if(team==null && weather==RaceWeather.Changing && before<CircuitConditions.RainAt && wet)
+                    Notify("YAĞMUR BAŞLADI    ·    ERKEN FRENLE");
                 float load=Mathf.Abs(Bend(progress))*speed/72;
                 fuel=Mathf.Max(0,fuel-step*loop.FuelRate(load));
                 heat=Mathf.MoveTowards(heat,throttle?85+speed*.52f:75,dt*(throttle?1.1f:5));

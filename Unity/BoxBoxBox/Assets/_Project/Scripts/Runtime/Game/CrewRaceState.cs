@@ -168,7 +168,7 @@ namespace BoxBoxBox
     // Complete host telemetry. The transport must verify the sender is the host.
     internal struct CrewRaceState
     {
-        const uint Magic = 0x01524242; // BBR, version 1, little endian
+        const uint Magic = 0x02524242; // BBR v2, weather occupies the high nibble of stage.
         internal const int Bytes = 55;
         const float LapLength = CircuitConditions.LapLength;
         const int MaxLaps = 4096;
@@ -178,7 +178,9 @@ namespace BoxBoxBox
         internal CrewStage Stage;
         internal int Lap, Position, Fuel, Heat, Speed, LF, RF, LR, RR, Jobs, Done;
         internal float Progress, Elapsed, PitTime, BotA, BotB, BotC;
-        internal bool Front, Rear, Wet, Box, Serviced, Paused;
+        internal bool Front, Rear, Box, Serviced, Paused;
+        internal RaceWeather Weather;
+        internal bool Wet => CircuitConditions.Wet(Weather,Progress);
         internal PitReply Reply;
         internal bool CanCall => Stage==CrewStage.Driving && !Serviced && !Paused;
 
@@ -188,7 +190,7 @@ namespace BoxBoxBox
 
         internal bool Valid()
         {
-            if (Epoch == 0 || Sequence == 0 || (byte)Stage > (byte)CrewStage.Finish) return false;
+            if (Epoch == 0 || Sequence == 0 || (byte)Stage > (byte)CrewStage.Finish || (uint)Weather>2) return false;
             if ((byte)Reply>2 || (Reply!=PitReply.Pending && (!CanCall || !Box))) return false;
             if (!Distance(Progress) || !Distance(BotA) || !Distance(BotB) || !Distance(BotC)
                 || !Seconds(Elapsed) || !Seconds(PitTime)) return false;
@@ -211,7 +213,7 @@ namespace BoxBoxBox
             writer.Write(Magic);
             writer.Write(Epoch);
             writer.Write(Sequence);
-            writer.Write((byte)Stage);
+            writer.Write((byte)((int)Stage | ((int)Weather<<4)));
             writer.Write((byte)((Front ? 1 : 0) | (Rear ? 2 : 0) | (Wet ? 4 : 0) |
                 (Box ? 8 : 0) | (Serviced ? 16 : 0) | (Paused ? 32 : 0) | ((int)Reply << 6)));
             writer.Write((ushort)Lap);
@@ -235,12 +237,12 @@ namespace BoxBoxBox
             if (reader.ReadUInt32() != Magic || reader.ReadUInt64() != expectedEpoch) return false;
             uint sequence = reader.ReadUInt32();
             if (sequence <= previous) return false;
-            var stage = (CrewStage)reader.ReadByte();
+            byte stage = reader.ReadByte();
             byte flags = reader.ReadByte();
             var value = new CrewRaceState
             {
-                Epoch = expectedEpoch, Sequence = sequence, Stage = stage,
-                Front = (flags & 1) != 0, Rear = (flags & 2) != 0, Wet = (flags & 4) != 0,
+                Epoch = expectedEpoch, Sequence = sequence, Stage = (CrewStage)(stage&15), Weather=(RaceWeather)(stage>>4),
+                Front = (flags & 1) != 0, Rear = (flags & 2) != 0,
                 Box = (flags & 8) != 0, Serviced = (flags & 16) != 0, Paused = (flags & 32) != 0,
                 Reply = (PitReply)(flags >> 6),
                 Lap = reader.ReadUInt16(), Position = reader.ReadByte(), Fuel = reader.ReadByte(),
@@ -250,7 +252,7 @@ namespace BoxBoxBox
                 Progress = reader.ReadSingle(), Elapsed = reader.ReadSingle(), PitTime = reader.ReadSingle(),
                 BotA = reader.ReadSingle(), BotB = reader.ReadSingle(), BotC = reader.ReadSingle()
             };
-            if (!value.Valid()) return false;
+            if (!value.Valid() || value.Wet!=((flags&4)!=0)) return false;
             state = value;
             return true;
         }

@@ -53,7 +53,7 @@ namespace BoxBoxBox
                 if(!pilot)
                 {
                     pilot=GetComponent<PilotRace>();
-                    pilot.Begin(RaceWeather.Dry,new Color(1,.42f,.075f),StartTeamService,
+                    pilot.Begin(run.Weather,new Color(1,.42f,.075f),StartTeamService,
                         finished=>ReturnToRoom(finished?"Yarış tamamlandı":"Pilot yarıştan ayrıldı"),run);
                 }
                 if(!crewGarage && run.Preparing && pilot.Stage==CrewStage.Driving && crewJobs==0)

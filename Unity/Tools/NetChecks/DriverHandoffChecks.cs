@@ -22,6 +22,8 @@ namespace BoxBoxBox
                 bool Poll() => seats[0].Poll(ids,id=>seats[(int)id-30].LocalData,null);
                 bool Join(int i) => seats[i].Poll(ids,null,seats[0].Roster);
                 Check(Poll(),"membership");
+                var weather=driver==2 ? RaceWeather.Changing : RaceWeather.Rain;
+                Check(seats[0].SelectWeather(weather),"host sets swap weather");
                 for(int i=1;i<4;i++) Check(Join(i) && seats[i].ToggleReady(),"ready");
                 Check(Poll() && seats[0].Start(),"start");
                 var links=new CrewLink[4];
@@ -45,6 +47,9 @@ namespace BoxBoxBox
                 }
                 Check(Send(1) && Send(2) && Send(3),"pulses");
                 var initial=Emit();
+                var wrongMode=(byte[])initial.Clone();
+                wrongMode[16]=(byte)((int)(driver==2?RaceWeather.Rain:RaceWeather.Changing)<<4 | (int)race.Stage);
+                Check(!pilot.Receive(30,wrongMode,1),"reject wrong weather before transfer state advances");
                 var withdrawn=new CrewLink(seats[driver],0,true);
                 Check(withdrawn.Receive(30,initial,1),"withdrawal endpoint");
                 withdrawn.Transfer.ToggleVote();
@@ -151,6 +156,8 @@ namespace BoxBoxBox
                 BitConverter.TryWriteBytes(broken.AsSpan(CrewRaceState.Bytes+12),float.NaN);
                 Check(!pilot.Receive(30,broken,1) && !pilot.Receive(30,stopped,1),"reject invalid view and replay");
                 Deliver(driving);
+                Check(pilot.State.Wet && pilot.State.Weather==weather && mech.State.Weather==weather &&
+                    host.State.Weather==weather,"new pilot inherits weather across park and restart");
                 Check(pilot.Roles.Steering==-.7f && pilot.Roles.Side==5 && pilot.Roles.WaitingBots==2 &&
                     pilot.Roles.LaneA==-3 && pilot.Roles.LaneC==3,"cockpit snapshot");
                 Check(!host.Route(ids[other],delayed,1,out _) && !swap.Driving(1,out _,out _),"late garage keys");

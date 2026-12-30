@@ -14,6 +14,7 @@ namespace BoxBoxBox
         internal readonly ulong Epoch;
         internal readonly int Slot;
         internal readonly ulong Pilot;
+        internal readonly RaceWeather Weather;
         internal readonly DriverTransfer Transfer;
         internal DriverFrame Roles => Transfer?.Frame??default;
         internal int LocalRole => Roles.Role(Slot);
@@ -37,6 +38,7 @@ namespace BoxBoxBox
             if(seats==null || !seats.Playing || seats.LocalSlot<0) throw new ArgumentException();
             this.seats=seats;
             Epoch=seats.Epoch; Slot=seats.LocalSlot; Pilot=seats.Member(0);
+            Weather=seats.Weather;
             if(transfers) Transfer=new DriverTransfer(this,seats);
             for(int i=0;i<4;i++) seen[i]=now;
         }
@@ -154,6 +156,7 @@ namespace BoxBoxBox
                 reply=PitReply.Pending;
             }
             state.Epoch=Epoch; state.Sequence=State.Sequence+1; state.Box=Box;
+            state.Weather=Weather;
             state.Reply=reply;
             var data=state.Encode();
             if(Transfer!=null)
@@ -172,9 +175,9 @@ namespace BoxBoxBox
             if(Transfer!=null)
             {
                 if(!DriverFrame.Decode(data,Epoch,State.Sequence,Roles,out state,out var frame)) return false;
-                if(!Transfer.Observe(frame,state)) return false;
+                if(state.Weather!=Weather || !Transfer.Observe(frame,state)) return false;
             }
-            else if(!CrewRaceState.TryDecode(data,Epoch,State.Sequence,out state)) return false;
+            else if(!CrewRaceState.TryDecode(data,Epoch,State.Sequence,out state) || state.Weather!=Weather) return false;
             bool hadCamera=MechanicView;
             var previousStage=State.Stage;
             State=state;

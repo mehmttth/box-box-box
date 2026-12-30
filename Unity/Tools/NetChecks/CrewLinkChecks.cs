@@ -19,6 +19,7 @@ namespace BoxBoxBox
             bool HostPoll() => seats[0].Poll(ids,Read,null);
             bool Join(int i) => seats[i].Poll(ids,null,seats[0].Roster);
             Check(HostPoll(),"collect four from Steam membership");
+            Check(seats[0].SelectWeather(RaceWeather.Changing),"fixed seats select changing weather");
             for(int i=1;i<4;i++) Check(Join(i) && seats[i].ToggleReady(),"seat "+i);
             Check(HostPoll() && seats[0].Start(),"start");
             var link=new CrewLink[4];
@@ -38,6 +39,10 @@ namespace BoxBoxBox
             Check(!host.GarageOpen && !link[2].MechanicView,"no garage before driving telemetry");
             var race=new CrewRaceState{Stage=CrewStage.Driving,Lap=1,Position=2,Progress=920,Heat=85,Fuel=61};
             var frame=host.Publish(race,2);
+            var wrongWeather=(byte[])frame.Clone();
+            wrongWeather[16]=(byte)CrewStage.Driving;
+            Check(!engineer.Receive(ids[0],wrongWeather,2) && !host.State.Wet &&
+                host.State.Weather==RaceWeather.Changing,"same dry surface does not permit wrong forecast");
             Check(!engineer.Receive(ids[2],frame,2) && engineer.Receive(ids[0],frame,2)
                 && !engineer.Receive(ids[0],frame,3),"only current pilot packets");
             var call=engineer.GuestCommand(true,null,default);

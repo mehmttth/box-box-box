@@ -44,7 +44,8 @@ namespace BoxBoxBox
             state.Speed = 259;
             state.Elapsed = 36.375f;
             state.LF = 100; state.RF = 79; state.LR = 23; state.RR = 8;
-            state.Front = state.Wet = state.Box = true;
+            state.Front = state.Box = true;
+            state.Weather=RaceWeather.Rain;
             RoundTrip(state, "new lap at speed");
             state.Reply=PitReply.BoxThisLap;
             RoundTrip(state,"driver accepts on 55-byte telemetry");
@@ -69,11 +70,12 @@ namespace BoxBoxBox
             state.Jobs = 7;
             state.Done = 4;
             state.PitTime = 8.5f;
-            state.Front = state.Wet = state.Box = false;
+            state.Front = state.Box = false;
+            state.Weather=RaceWeather.Dry;
             state.Rear = state.Paused = true;
             RoundTrip(state, "paused service");
             var packet = state.Encode();
-            Check(packet.Length == 55 && packet[3] == 1 && packet[4] == 0x10 && packet[17] == 34,
+            Check(packet.Length == 55 && packet[3] == 2 && packet[4] == 0x10 && packet[17] == 34,
                 "fixed layout and flags");
             Check(CrewRaceState.TryDecode(packet, epoch, 1, out _), "missing intermediate frames");
             Check(!CrewRaceState.TryDecode(packet, epoch + 1, 0, out _), "wrong session");
@@ -91,7 +93,9 @@ namespace BoxBoxBox
                 Reject(damaged, label);
             }
             Corrupt(0, 0, "magic");
-            Corrupt(3, 2, "version");
+            Corrupt(3, 1, "legacy telemetry");
+            Corrupt(16, 51, "unknown weather");
+            Corrupt(17, 38, "wet flag on dry track");
             Corrupt(12, 0, "zero sequence");
             Corrupt(16, 5, "stage");
             Corrupt(17, 0x80, "no driver reply in service");
@@ -209,7 +213,7 @@ namespace BoxBoxBox
             s.BotA+=1;
             Check(!Read().A.InPit && !Read().A.Uncertain && Read().A.Gap<0 &&
                 Read().Traffic==ExitTraffic.Nearby,"just back on track behind us does not pit twice");
-            s=start; s.Wet=true; w=Read();
+            s=start; s.Weather=RaceWeather.Rain; w=Read();
             Check(Close(w.A.Gap,6280+36*w.Horizon-7830) && w.A.Traffic==ExitTraffic.Clear,
                 "wet pace changes rejoin risk");
             s=start; s.LF=s.RF=s.LR=75;

@@ -13,7 +13,7 @@ namespace BoxBoxBox
         internal CrewSeats Crew { get; private set; }
         internal int CrewCount { get; private set; }
         internal int Capacity => CrewMode ? 4 : 2;
-        string RoomProtocol => SwapMode ? "pit-crew-swap-01" : CrewMode ? "pit-crew-01" : Protocol;
+        string RoomProtocol => SwapMode ? "pit-crew-swap-02" : CrewMode ? "pit-crew-02" : Protocol;
         float nextCrewPoll;
         string lastPublished, openState;
         readonly string[] crewNames=new string[4];
@@ -93,6 +93,12 @@ namespace BoxBoxBox
             PublishCrew();
             if(!ok) Tell("Koltuklar eşitleniyor…");
             else if(!Playing) Tell(CanStart?"Takım hazır":count<4?"Takım arkadaşları bekleniyor":"Hazır onayları bekleniyor");
+        }
+
+        internal void CycleCrewWeather()
+        {
+            if(hosting && InRoom && Crew!=null && Crew.SelectWeather((RaceWeather)(((int)Crew.Weather+1)%3)))
+                PublishCrew();
         }
 
         void StartCrew()

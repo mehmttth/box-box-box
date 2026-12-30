@@ -18,6 +18,14 @@ namespace BoxBoxBox
         internal bool Hosting => host==self;
         internal ulong Epoch { get; private set; }
         internal bool Playing => Epoch!=0;
+        internal RaceWeather Weather { get; private set; }
+        internal bool SelectWeather(RaceWeather mode)
+        {
+            if(!Hosting || Playing || (uint)mode>2 || mode==Weather) return false;
+            Weather=mode;
+            ResetRun(); // All three peers must acknowledge the new conditions.
+            return true;
+        }
         internal int LocalSlot => Array.IndexOf(ids,self);
         internal bool LocalReady { get; private set; }
         internal string Roster { get; private set; }
@@ -128,13 +136,13 @@ namespace BoxBoxBox
             return true;
         }
 
-        // 236 ASCII bytes. Unoccupied and not-yet-acknowledged seats are unready.
+        // C2 publishes conditions, membership and start in one Steam value.
         string Encode()
         {
-            string value="C1|"+generation.ToString("X16")+"|"+Epoch.ToString("X16");
+            string value="C2|"+generation.ToString("X16")+"|"+Epoch.ToString("X16");
             for(int i=0;i<Count;i++)
                 value+="|"+ids[i].ToString("X16")+tokens[i].ToString("N")+(ready[i]?"1":"0");
-            return value;
+            return value+"|"+(char)('0'+(int)Weather);
         }
 
         static bool Number(string text,out ulong value) =>
@@ -151,10 +159,12 @@ namespace BoxBoxBox
 
         bool Observe(ulong[] members,string roster)
         {
-            if(roster==null || roster.Length!=236) return false;
+            if(roster==null || roster.Length!=238) return false;
             var fields=roster.Split('|');
-            if(fields.Length!=7 || fields[0]!="C1" || !Number(fields[1],out ulong gen) ||
+            if(fields.Length!=8 || fields[0]!="C2" || fields[7].Length!=1 || !Number(fields[1],out ulong gen) ||
                 gen==0 || gen<generation || !Number(fields[2],out ulong run)) return false;
+            var weather=(RaceWeather)(fields[7][0]-'0');
+            if((uint)weather>2 || gen==generation && weather!=Weather) return false;
             var next=new ulong[Count];
             var flags=new bool[Count];
             Guid ownerToken=Guid.Empty;
@@ -182,6 +192,7 @@ namespace BoxBoxBox
                 ticket=Guid.NewGuid();
             }
             generation=gen;
+            Weather=weather;
             Epoch=run;
             tokens[0]=ownerToken;
             Array.Copy(next,ids,Count);

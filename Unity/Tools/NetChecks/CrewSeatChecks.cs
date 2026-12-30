@@ -32,6 +32,19 @@ namespace BoxBoxBox
                 h.Roster.Length<1024 && h.Member(-1)==0 && !h.Ready(4),"stable host slots");
             Check(!a.Start() && !e.CanStart && !e.Hosting && e.Room==null && h.Room!=null,"only owner can start");
             Check(AllReady() && h.Ready(1) && h.Ready(2) && h.Ready(3),"all member acknowledgements");
+            Check(h.Weather==RaceWeather.Dry && !h.SelectWeather(RaceWeather.Dry) &&
+                !e.SelectWeather(RaceWeather.Rain) && !h.SelectWeather((RaceWeather)3) && h.CanStart,
+                "only host can select supported weather");
+            string oldRoster=h.Roster;
+            Check(h.SelectWeather(RaceWeather.Rain) && !h.CanStart && h.Poll(all,Read,null) && !h.CanStart,
+                "weather changes invalidate ready and delayed old tickets");
+            Check(PollGuests() && !a.LocalReady && e.Weather==RaceWeather.Rain &&
+                a.Weather==h.Weather && b.Weather==h.Weather,"new conditions visible to all seats");
+            Check(!a.Poll(all,null,oldRoster) && !b.Poll(all,null,h.Roster.Replace("C2|","C1|")),
+                "old roster and old schema rejected");
+            Check(!e.Poll(all,null,h.Roster.Substring(0,237)+"2") &&
+                !b.Poll(all,null,h.Roster.Substring(0,237)+"3"),"weather locked to valid generation");
+            Check(AllReady(),"reconfirm rain");
             string staleSeat=a.LocalData;
             Check(a.ToggleReady() && a.ToggleReady() && a.LocalData!=staleSeat,"fresh nonce on withdrawal");
             Check(h.Poll(all,id=>id==left ? "bad" : Read(id),null) && !h.Start(),"invalid member data blocks start");
@@ -44,6 +57,8 @@ namespace BoxBoxBox
             Check(PollGuests() && a.Epoch==h.Epoch && b.Epoch==h.Epoch && e.Epoch==h.Epoch
                 && !e.ToggleReady() && !a.Start(),"same epoch on all peers");
             Check(h.Poll(sorted,Read,null) && PollGuests() && h.Roster==published,"repeated poll preserves play");
+            Check(!h.SelectWeather(RaceWeather.Dry) && h.Roster==published && h.Weather==RaceWeather.Rain,
+                "no mid-race override");
             var old=h.Room;
             ulong first=h.Epoch;
             Check(old.Route(engineer,PitCrewRoom.Call(first,1,true),2,out var call) && call.Box,"host routing");
