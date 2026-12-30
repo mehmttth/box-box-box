@@ -117,7 +117,9 @@ namespace BoxBoxBox
             Stat(242,173,s.Lap>Laps?"EK TUR":"TUR",s.Lap>Laps?$"{s.Lap}":$"{s.Lap} / {Laps}",White);
             Stat(425,194,"YARIŞ SÜRESİ",Clock(s.Elapsed),White);
             Stat(631,155,"HIZ   /   km/sa",s.Speed.ToString(),White);
-            Stat(800,150,"ZEMİN",s.Wet?"ISLAK":"KURU",s.Wet?Blue:White);
+            if(s.Weather==RaceWeather.Changing && !s.Wet)
+                Stat(800,150,"YAĞMURA",$"{Mathf.CeilToInt(s.RainIn)} m",Blue);
+            else Stat(800,150,"ZEMİN",s.Surface,s.Wet?Blue:White);
             Stat(961,262,"DURUM",phase,s.Paused?Orange:Mint);
         }
 
@@ -306,6 +308,7 @@ namespace BoxBoxBox
                 :"İş sayısını takip et. Çıkış için krikolar inmeli ve araç önü boşalmalı.";
             else if(s.Serviced) text="Zorunlu servis tamamlandı. Kalan turlarda pilotun sırasını takip et.";
             else if(slot==1) text="Planı ekrandan takip et. Pilota telsizle anlat. B ile garaj hazırlığını ve yazılı notu paylaş.";
+            else if(run.Transfer==null) text="Yarış başlayınca garajda hazırlık yap. Pilot park edince gerçek servis listesi açılır.";
             else if(slot==2) text="Pilot durunca garaja geçeceksin. Krikoyu E ile tut, hizala ve sol tuşu basılı tutarak kaldır.";
             else text="Pilot durunca garaja geçeceksin. E ile ekipman al. Bijon ve yakıt için sol tuşu basılı tut.";
             Fill(48,578,1184,108,Panel);
@@ -315,7 +318,8 @@ namespace BoxBoxBox
                 string title=plan.InLane?"PİT YOLU":!s.Box?"ÖNİZLEME":
                     s.Reply==PitReply.StayOut?"ERTELENDİ":s.Reply==PitReply.BoxThisLap?"ONAYLANDI":"HAZIRLIK";
                 string eta=plan.HasEta?$"~{plan.Seconds:0.0} sn":"—";
-                Text(70,584,290,28,$"{title}   /   TUR {plan.Lap}",16,Orange);
+                string change=run.PlanChange(Time.realtimeSinceStartup);
+                Text(70,584,290,28,change ?? $"{title}   /   TUR {plan.Lap}",16,Orange);
                 Text(368,584,376,28,plan.InLane?"LASTİK":"LASTİK TAHMİNİ",16,Pale);
                 Text(756,584,203,28,"KANAT",16,Pale);
                 Text(976,584,232,28,plan.InLane?"YAKIT":"YAKIT TAHMİNİ",16,Pale);
@@ -326,7 +330,7 @@ namespace BoxBoxBox
                 string channel=radioKey==null?"Telsiz kapalı. B ile paylaş, pilot Tab ile okur.":
                     $"[{radioKey}] basılı tut, pilota telsizle anlat.";
                 string note=slot==1 && !plan.InLane
-                    ?$"{window.Advice}    ·    Sabit hız tahmini    ·    {channel}"
+                    ?$"{window.Advice}    ·    {s.Surface}    ·    {channel}"
                     :plan.InLane?"Pilot durunca servis başlayacak. İş listesini araçta doğrulayın."
                     :run.Transfer!=null?text:"Tahmin hız ve hasarla değişir. Pilot sağ şeride girip kutuda durmalı.";
                 Text(70,646,1140,32,note,17,Pale);

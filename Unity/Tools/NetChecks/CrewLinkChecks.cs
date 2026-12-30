@@ -93,9 +93,37 @@ namespace BoxBoxBox
             var accepted=host.Publish(race,4);
             Check(link[3].Receive(ids[0],accepted,4) && link[3].State.Reply==PitReply.BoxThisLap &&
                 !link[3].Receive(ids[0],defer,4),"heartbeat preserves decision and replay cannot change it");
+            bool UpdatePlan(float t)
+            {
+                var snapshot=host.Publish(race,4);
+                return engineer.Receive(ids[0],snapshot,t) && link[3].Receive(ids[0],snapshot,4);
+            }
+            race.Progress=1049; race.Speed=216;
+            Check(UpdatePlan(4) && !engineer.State.Wet && engineer.State.RainIn==1 && link[3].Preparing,
+                "one metre left, tools active");
+            race.Progress=1050;
+            Check(UpdatePlan(4) && engineer.State.Wet && engineer.PlanChange(4)=="YAĞMUR BAŞLADI" &&
+                link[3].PlanChange(4)==engineer.PlanChange(4) && link[3].MechanicView,"single rain transition shared with prep");
+            Check(host.WrittenCall(false,4)==0 && host.PlanChange(4)==null && host.State.Reply==PitReply.BoxThisLap &&
+                !SeriesBay.CanAdmit(SessionPhase.Preparation,true,false,host.State.Stage),"weather cannot instruct driver or open service");
+            Check(UpdatePlan(7.9f) && engineer.PlanChange(7.9f)!=null && UpdatePlan(8) && engineer.PlanChange(8)==null,
+                "identical updates do not extend notice");
+            race.LF=75; race.Progress=1300;
+            Check(UpdatePlan(8) && engineer.PlanChange(8)=="LASTİK AŞINDI" &&
+                EngineerWindow.For(engineer.State,1).Reason==StopReason.Tires,"actual wear crossing refreshes advice");
+            race.Fuel=59;
+            Check(UpdatePlan(8) && engineer.PlanChange(8)=="YAKIT GEREKİYOR","fuel service threshold");
+            race.Fuel=20;
+            Check(UpdatePlan(8) && engineer.PlanChange(8)=="YAKIT KRİTİK" &&
+                EngineerWindow.For(engineer.State,1).Reason==StopReason.Fuel,"critical fuel supersedes wear");
+            race.Front=true;
+            Check(UpdatePlan(8) && engineer.PlanChange(8)=="KANAT HASARI" &&
+                EngineerWindow.For(engineer.State,1,out var revised).Reason==StopReason.Damage &&
+                new CrewServiceBrief(link[3].State).Equals(revised) && revised.Front && revised.Replace(0) &&
+                link[3].Preparing && host.State.Jobs==0 && host.State.PitTime==0,"live shared plan without service clock");
             var missed=race; missed.Progress=1370;
             var retry=host.Publish(missed,4);
-            Check(link[3].Receive(ids[0],retry,4) && link[3].State.Box &&
+            Check(link[3].Receive(ids[0],retry,4) && link[3].State.Box && link[3].PlanChange(4)==null &&
                 link[3].State.Reply==PitReply.Pending && !host.AnswerPit(firstCall,2,PitReply.BoxThisLap,4),
                 "miss keeps advice but clears the prior commitment");
             Check(host.AnswerPit(host.CallTicket,2,PitReply.BoxThisLap,4),"new entry can be approved");
@@ -117,7 +145,7 @@ namespace BoxBoxBox
                 "new engineer packet restores current request");
             race.Stage=CrewStage.Parking; race.Progress=2960;
             frame=host.Publish(race,5.7f);
-            Check(!host.Box && engineer.Receive(ids[0],frame,5.7f) && !engineer.State.CanCall,"parking closes engineer call");
+            Check(!host.Box && engineer.Receive(ids[0],frame,9) && !engineer.State.CanCall,"parking closes engineer call");
             Check(host.WrittenCall(true,5.7f)==0,"parking retires optional note");
             Check(host.Preparing && !SeriesBay.CanAdmit(SessionPhase.Preparation,true,false,host.State.Stage),
                 "pit lane retains tools without starting service");
@@ -163,7 +191,7 @@ namespace BoxBoxBox
                 !host.Box,"already serviced");
             race.Stage=CrewStage.Finish; race.Lap=RaceLoop.TeamLaps; race.Progress=RaceLoop.TeamLaps*RaceLoop.Length;
             frame=host.Publish(race,6);
-            Check(engineer.Receive(ids[0],frame,6) && engineer.State.Stage==CrewStage.Finish,"engineer sees finish");
+            Check(engineer.Receive(ids[0],frame,10) && engineer.State.Stage==CrewStage.Finish,"engineer sees finish");
             // Last valid heartbeat is at t=6 even though its late box request was ignored.
             Check(!host.Expired(26) && host.Expired(26.1f) && link[3].Fresh(7.29f) && !link[3].Fresh(7.3f),"per-peer timeouts");
             seats[0].ResetRun();

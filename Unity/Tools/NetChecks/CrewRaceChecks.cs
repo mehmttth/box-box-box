@@ -216,6 +216,41 @@ namespace BoxBoxBox
             s=start; s.Weather=RaceWeather.Rain; w=Read();
             Check(Close(w.A.Gap,6280+36*w.Horizon-7830) && w.A.Traffic==ExitTraffic.Clear,
                 "wet pace changes rejoin risk");
+            s=start; s.Lap=1; s.Progress=978; s.Speed=259; s.BotA=800; s.BotB=1220; s.BotC=1200;
+            s.Weather=RaceWeather.Changing;
+            float dryTime=72*3.6f/259;
+            w=EngineerWindow.For(s,1,out var forecast);
+            Check(!s.Wet && s.RainIn==72 && s.Surface.Contains("72") &&
+                Close(forecast.Seconds,dryTime+310f/64),"metres before rain, wet speed ceiling after it");
+            Check(Close(w.A.Gap,800+41*dryTime+36*(w.Horizon-dryTime)-w.Release) &&
+                Close(w.B.Gap,1220+44*dryTime+39*(w.Horizon-dryTime)-w.Release),
+                "both sides of rain marker follow the same host weather clock");
+            Check(CircuitConditions.Grip(s.Wet,s.Progress,0,50)==1 &&
+                CircuitConditions.TopSpeed(s.Wet)==72,"dry surface while rain is forecast");
+            s.Progress=1050;
+            Check(s.Wet && s.RainIn==0 && CircuitConditions.Grip(s.Wet,s.Progress,0,50)==.8f &&
+                CircuitConditions.TopSpeed(s.Wet)==64,"first lap rain is active at the trigger");
+            s.Progress=2000; s.Lap=2;
+            Check(s.Wet && CircuitConditions.Grip(s.Wet,s.Progress,-4,50)<.8f &&
+                CircuitConditions.Grip(s.Wet,s.Progress,0,50)==.8f,"next lap puddle versus dry line");
+            s.Speed=0;
+            Check(!Read().Estimated && !new CrewServiceBrief(s).HasEta,"rain does not create ETA when stopped");
+            s=start; s.Progress=1260; s.Lap=1; s.Fuel=60; s.LF=74;
+            var estimated=new CrewServiceBrief(s);
+            Check(estimated.Replace(0) && estimated.FuelToAdd>0,"preview could differ from actual service");
+            s.Stage=CrewStage.Parking; s.Progress=1430; s.Speed=0; s.Rear=true; s.RR=75;
+            var actual=new CrewServiceBrief(s);
+            Check(actual.InLane && actual.Tires==8 && actual.FuelToAdd==0 && actual.Rear,
+                "approach switches to exact readings with last minute rear damage");
+            s.Stage=CrewStage.Service;
+            var order=ServicePlan.FromVehicle(s);
+            var garage=order.Copy();
+            Check(order.Jobs==2 && order.Replace(3) && !order.Replace(0) && order.Rear &&
+                !order.Refuel && !CrewServiceBrief.Available(s,1),"park uses physical state not projected service");
+            s.Weather=RaceWeather.Rain; s.Front=true; s.Fuel=15; s.LF=100; s.RR=0;
+            order.Wear[3]=0;
+            Check(garage.Jobs==2 && garage.Wear[3]==75 && garage.Wear[0]==74 && garage.Rear &&
+                !garage.Front && garage.Fuel==60,"parked order copy survives later weather and mutable readings");
             s=start; s.LF=s.RF=s.LR=75;
             Check(Read().Service==55 && Read().Reason==StopReason.Tires,"four-job timing and wear");
             s.RR=75; s.Front=s.Rear=true;

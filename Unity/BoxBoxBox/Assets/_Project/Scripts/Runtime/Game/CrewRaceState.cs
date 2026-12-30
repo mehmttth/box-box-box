@@ -33,10 +33,14 @@ namespace BoxBoxBox
             Front=s.Front;
             Rear=s.Rear;
             float remaining=InLane?RaceLoop.Box-CircuitMap.Wrap(s.Progress):RaceLoop.ToEntry(s.Progress);
+            float dry=Math.Min(s.RainIn,remaining);
+            float pace=s.Speed/3.6f;
+            float dampPace=Math.Min(pace,CircuitConditions.TopSpeed(true));
             Seconds=InLane && Math.Abs(remaining)<=RaceLoop.StopTolerance ? 0 :
-                remaining*s.Speed>0 ? remaining*3.6f/s.Speed : -1;
+                remaining*s.Speed<=0 ? -1 : InLane ? remaining/pace :
+                dry/pace+(remaining-dry)/dampPace;
 
-            // Integrate the remaining bends at the current speed. The sender
+            // Keep the observed pace, capped at wet top speed after the front. The sender
             // floors percentages. Use the midpoint for estimates, never at park.
             float fuel=s.Fuel, left=0, right=0;
             if(!InLane)
@@ -47,7 +51,7 @@ namespace BoxBoxBox
                 {
                     float step=Math.Min(CircuitMap.Step,remaining-d);
                     float bend=CircuitMap.Bend(s.Progress+d+.5f*step);
-                    float load=Math.Abs(bend)*s.Speed/(3.6f*72);
+                    float load=Math.Abs(bend)*(d+.5f*step<dry?pace:dampPace)/72;
                     fuel-=step*RaceLoop.FuelRate(true,load);
                     left+=step*RaceLoop.TeamWearScale*RaceLoop.WearRate(load,bend);
                     right+=step*RaceLoop.TeamWearScale*RaceLoop.WearRate(load,-bend);
@@ -85,11 +89,15 @@ namespace BoxBoxBox
                 // second stop or guess how much time a stationary car has left.
                 float wait=distance<stop?-1:0;
                 Uncertain=distance==stop;
-                RaceLoop.AdvanceBot(true,index,s.Wet,horizon,ref distance,ref wait);
+                // Weather is global and follows the player's race distance.
+                // The rival's own odometer must never start rain independently.
+                float dry=Math.Min(horizon,s.RainIn*3.6f/s.Speed);
+                if(dry>0) RaceLoop.AdvanceBot(true,index,false,dry,ref distance,ref wait);
+                if(dry<horizon) RaceLoop.AdvanceBot(true,index,true,horizon-dry,ref distance,ref wait);
                 Finished=!Uncertain && distance>=Finish;
                 InPit=wait>0;
                 Gap=Uncertain?0:distance-release;
-                float margin=2*RaceLoop.BotPace(index,s.Wet);
+                float margin=2*RaceLoop.BotPace(index,dry<horizon);
                 Traffic=Uncertain?ExitTraffic.Waiting:
                     Finished || InPit?ExitTraffic.Clear:
                     Math.Abs(Gap)<=margin?ExitTraffic.Nearby:
@@ -181,6 +189,20 @@ namespace BoxBoxBox
         internal bool Front, Rear, Box, Serviced, Paused;
         internal RaceWeather Weather;
         internal bool Wet => CircuitConditions.Wet(Weather,Progress);
+        internal float RainIn => CircuitConditions.RainIn(Weather,Progress);
+        internal string Surface => Wet?"ISLAK":Weather==RaceWeather.Changing?$"YAĞMUR {Math.Ceiling(RainIn):0} m":"KURU";
+        internal string ChangeFrom(CrewRaceState previous)
+        {
+            if(previous.Sequence==0 || Epoch!=previous.Epoch || Serviced || Paused ||
+                (Stage!=CrewStage.Driving && Stage!=CrewStage.Parking)) return null;
+            if((Front && !previous.Front) || (Rear && !previous.Rear)) return "KANAT HASARI";
+            if(Fuel<=20 && previous.Fuel>20) return "YAKIT KRİTİK";
+            bool NewTire(int now,int old) => PitServiceRules.NeedsTire(now) && !PitServiceRules.NeedsTire(old);
+            if(NewTire(LF,previous.LF) || NewTire(RF,previous.RF) ||
+                NewTire(LR,previous.LR) || NewTire(RR,previous.RR)) return "LASTİK AŞINDI";
+            if(PitServiceRules.NeedsFuel(Fuel) && !PitServiceRules.NeedsFuel(previous.Fuel)) return "YAKIT GEREKİYOR";
+            return Wet && !previous.Wet ? "YAĞMUR BAŞLADI" : null;
+        }
         internal PitReply Reply;
         internal bool CanCall => Stage==CrewStage.Driving && !Serviced && !Paused;
 

@@ -149,7 +149,8 @@ namespace BoxBoxBox
             bool transition=run.State.Sequence==0 || run.State.Stage!=state.Stage || run.State.Paused!=state.Paused;
             var previousState=run.State;
             var bytes=run.Publish(state,Now,SwapMode?pilot.View:default);
-            transition|=previousState.Box!=run.State.Box || previousState.Reply!=run.State.Reply;
+            transition|=previousState.Box!=run.State.Box || previousState.Reply!=run.State.Reply ||
+                run.State.ChangeFrom(previousState)!=null;
             for(int i=1;i<4;i++) SendCrew(Crew.Member(i),CrewLink.Telemetry,bytes,transition);
             nextTelemetry=Now+(run.Roles.Phase==2?1f/30:.1f);
         }
@@ -371,11 +372,12 @@ namespace BoxBoxBox
                 string prep=null;
                 if(run.Preparing)
                 {
-                    prep="HAZIRLIK  ·  Aletleri ve lastikleri yerleştir";
+                    prep=run.State.Surface+"  ·  Aletleri ve lastikleri yerleştir";
                     if(CrewServiceBrief.Available(run.State,run.LocalRole))
                     {
                         var brief=new CrewServiceBrief(run.State);
-                        prep=(brief.InLane?"PİTTE":"TAHMİN")+"  ·  "+brief.TireText+"  ·  Kanat "+brief.WingText+"  ·  Yakıt "+brief.FuelText;
+                        prep=(run.PlanChange(Now) ?? (brief.InLane?"PİTTE":run.State.Surface+"  ·  TAHMİN"))+
+                            "  ·  "+brief.TireText+"  ·  Kanat "+brief.WingText+"  ·  Yakıt "+brief.FuelText;
                     }
                 }
                 DrawLocalStatus(prep);

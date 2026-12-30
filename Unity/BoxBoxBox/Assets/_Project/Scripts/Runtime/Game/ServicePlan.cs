@@ -1,5 +1,4 @@
 using System.Text;
-using UnityEngine;
 
 namespace BoxBoxBox
 {
@@ -7,7 +6,7 @@ namespace BoxBoxBox
     internal enum BayOptions { None = 0, Heater = 1, Gauge = 2, Inspect = 4, SharedAir = 8, Breaker = 16 }
 
     // Values at pit entry. Drafts in the menu are copied before a run begins.
-    internal sealed class ServicePlan
+    internal sealed partial class ServicePlan
     {
         internal const int WearLimit = PitServiceRules.WearLimit, FuelLimit = PitServiceRules.FuelLimit;
         internal static readonly string[] Corners = { "SOL ÖN", "SAĞ ÖN", "SOL ARKA", "SAĞ ARKA" };
@@ -15,7 +14,7 @@ namespace BoxBoxBox
         internal bool Front, Rear;
         internal BayOptions Options;
         internal bool Has(BayOptions option) => (Options & option) != 0;
-        internal bool Diagnosed;
+        internal bool Diagnosed { get; set; }
         internal bool NeedsInspection => Has(BayOptions.Inspect) && !Diagnosed;
         internal bool PrepareTires => TireCount > 0 && Has(BayOptions.Heater | BayOptions.Gauge);
         internal int Fuel = 100;
@@ -38,40 +37,14 @@ namespace BoxBoxBox
             return copy;
         }
 
-        // Never follow a car with the same checklist, even with a repeated RNG seed.
-        internal static ServicePlan Shuffle(ServicePlan previous)
+        // Always copy the actual readings, never the projection or the most
+        // recently delivered packet. Weather and subsequent hits cannot edit it.
+        internal static ServicePlan FromVehicle(CrewRaceState vehicle)
         {
-            var plan = new ServicePlan {
-                Options = previous?.Options ?? BayOptions.None,
-                Front = Random.value < .33f, Rear = Random.value < .25f,
-                Fuel = Random.Range(1, 6) * 20
-            };
-            for (int i = 0; i < 4; i++) plan.Wear[i] = Random.Range(0, 6) * 20;
-            if (plan.Jobs == 0) plan.Wear[Random.Range(0, 4)] = 100;
-            if (previous != null && previous.SameJobs(plan))
-            {
-                if (plan.Jobs == 1 && plan.Front) plan.Rear = true;
-                else plan.Front = !plan.Front;
-            }
+            var plan=new ServicePlan { Fuel=vehicle.Fuel, Front=vehicle.Front, Rear=vehicle.Rear };
+            plan.Wear[0]=vehicle.LF; plan.Wear[1]=vehicle.RF;
+            plan.Wear[2]=vehicle.LR; plan.Wear[3]=vehicle.RR;
             return plan;
-        }
-
-        bool SameJobs(ServicePlan other)
-        {
-            if (Front != other.Front || Rear != other.Rear || Refuel != other.Refuel) return false;
-            for (int i = 0; i < 4; i++) if (Replace(i) != other.Replace(i)) return false;
-            return true;
-        }
-
-        internal bool TireDone(WheelHub hub) => hub.Tire && !hub.Tire.IsWorn && hub.NutTight && !hub.Fitting;
-        internal int Completed(PitCar car)
-        {
-            int n = 0;
-            for (int i = 0; i < 4; i++) if (Replace(i) && TireDone(car.hubs[i])) ++n;
-            if (Front && car.FrontWing.Ready) ++n;
-            if (Rear && car.RearWing.Ready) ++n;
-            if (Refuel && car.Fuel.Full && !car.Fuel.Connected) ++n;
-            return n;
         }
 
         internal string Summary()

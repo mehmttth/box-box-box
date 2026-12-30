@@ -124,16 +124,21 @@ namespace BoxBoxBox
             _=>CrewStage.Driving
         };
 
+        CrewRaceState VehicleReadings() => new CrewRaceState {
+            Fuel=FuelPercent, Front=front, Rear=rear,
+            LF=WearAt(0),RF=WearAt(1),LR=WearAt(2),RR=WearAt(3)
+        };
+
         internal CrewRaceState Telemetry(int jobs,int done,float seconds)
         {
             if(InService) AdvanceService(seconds);
-            return new CrewRaceState {
-                Stage=Stage,
-                Lap=Lap,Position=Position,Fuel=FuelPercent,Heat=HeatC,Speed=InService?0:SpeedKph,
-                LF=WearAt(0),RF=WearAt(1),LR=WearAt(2),RR=WearAt(3),
-                Progress=progress,Elapsed=Elapsed,Jobs=jobs,Done=done,PitTime=loop.ServiceTime,
-                BotA=bots[0],BotB=bots[1],BotC=bots[2],Front=front,Rear=rear,Weather=weather,Serviced=serviced
-            };
+            var state=VehicleReadings();
+            state.Stage=Stage; state.Lap=Lap; state.Position=Position;
+            state.Heat=HeatC; state.Speed=InService?0:SpeedKph;
+            state.Progress=progress; state.Elapsed=Elapsed; state.PitTime=loop.ServiceTime;
+            state.Jobs=jobs; state.Done=done; state.Serviced=serviced;
+            state.BotA=bots[0]; state.BotB=bots[1]; state.BotC=bots[2]; state.Weather=weather;
+            return state;
         }
 
         internal void Begin(RaceWeather conditions, Color team, Action<ServicePlan> enterPit, Action<bool> finished,
@@ -337,7 +342,7 @@ namespace BoxBoxBox
             bool parking=mode==Mode.Parking;
             float surface=CircuitConditions.Grip(wet,progress,side,speed);
             float grip=surface*(1f-.002f*wearMax)*(rear?.88f:1f);
-            float top=parking?17f:(wet?64f:72f)*(front?.88f:1)*(heat>112?.74f:1)*(fuel<=0?.45f:1);
+            float top=parking?17f:CircuitConditions.TopSpeed(wet)*(front?.88f:1)*(heat>112?.74f:1)*(fuel<=0?.45f:1);
             float desired=handbrake?0:brake?(parking?-5:0):throttle?top:0;
             float rate=handbrake || brake && speed>0 ? 32*grip : throttle || brake ? 14 : parking?12:4;
             speed=Mathf.MoveTowards(speed,desired,dt*rate);
@@ -426,12 +431,7 @@ namespace BoxBoxBox
             }
         }
 
-        ServicePlan WorkOrder()
-        {
-            var plan=new ServicePlan { Fuel=FuelPercent, Front=front, Rear=rear };
-            for(int i=0;i<4;i++) plan.Wear[i]=WearAt(i);
-            return plan;
-        }
+        ServicePlan WorkOrder() => ServicePlan.FromVehicle(VehicleReadings());
 
         void EngineerReport()
         {

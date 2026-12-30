@@ -30,6 +30,11 @@ namespace BoxBoxBox
         internal CrewRaceState State { get; private set; }
         internal bool Box { get; private set; }
         internal uint CallTicket { get; private set; }
+        string change;
+        float changedAt;
+        internal string PlanChange(float now) =>
+            Fresh(now) && CrewServiceBrief.Available(State,LocalRole) &&
+            now>=changedAt && now-changedAt<4 ? change : null;
         PitReply reply;
         uint sequence;
 
@@ -180,6 +185,10 @@ namespace BoxBoxBox
             else if(!CrewRaceState.TryDecode(data,Epoch,State.Sequence,out state) || state.Weather!=Weather) return false;
             bool hadCamera=MechanicView;
             var previousStage=State.Stage;
+            string reason=state.ChangeFrom(State);
+            if(!CrewServiceBrief.Available(state,LocalRole) ||
+                (state.CanCall && State.CanCall && DriverFrame.NextEntry(state)!=DriverFrame.NextEntry(State))) change=null;
+            else if(reason!=null) { change=reason; changedAt=now; }
             State=state;
             seen[0]=now;
             heard[0]=true;

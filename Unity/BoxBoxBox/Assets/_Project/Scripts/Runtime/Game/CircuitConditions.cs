@@ -13,6 +13,9 @@ namespace BoxBoxBox
         internal static string Name(RaceWeather mode) => mode==RaceWeather.Changing ? "DEĞİŞKEN" : mode==RaceWeather.Rain ? "YAĞMUR" : "KURU";
         internal static bool Wet(RaceWeather mode,float metres) =>
             mode==RaceWeather.Rain || mode==RaceWeather.Changing && metres>=RainAt;
+        internal static float TopSpeed(bool wet) => wet?64f:72f;
+        internal static float RainIn(RaceWeather mode,float metres) =>
+            Wet(mode,metres) ? 0 : mode==RaceWeather.Changing ? RainAt-metres : float.PositiveInfinity;
 
         // Centre in metres, negative left. The same bands drive both drawing
         // and tyre grip, leaving the pit entry and braking zone clear.

@@ -19,6 +19,7 @@ $files = @(
     "$game/../Player/PlacementContact.cs"
     "$PSScriptRoot/PlacementChecks.cs"
     "$game/PitServiceRules.cs"
+    "$game/ServicePlan.cs"
     "$PSScriptRoot/ServiceChecks.cs"
     "$PSScriptRoot/RaceLoopChecks.cs"
     "$PSScriptRoot/DriverHandoffChecks.cs"
