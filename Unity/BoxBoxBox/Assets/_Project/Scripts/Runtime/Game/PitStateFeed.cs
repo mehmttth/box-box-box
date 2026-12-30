@@ -21,6 +21,8 @@ namespace BoxBoxBox
         float next;
         uint tick;
         PitInputStream stream;
+        ushort missedGun;
+        float missedUntil;
 
         internal void Bind(PitStopSession pit,PitAuthority seats,ulong run,ulong owner,ulong other,Action<byte[]> send)
         {
@@ -65,7 +67,18 @@ namespace BoxBoxBox
         {
             var item=FocusItem(out var action);
             ushort id=ItemId(item);
-            return stream.Consume(id,id==0?0:Sample(item,id,false,action:action).Revision);
+            ushort requested=stream.PendingGun;
+            bool ok=stream.Consume(id,id==0?0:Sample(item,id,false,action:action).Revision);
+            if(ok) missedGun=0;
+            else RejectGun(requested);
+            return ok;
+        }
+
+        void RejectGun(ushort id)
+        {
+            if(id==0) return;
+            missedGun=id;
+            missedUntil=Time.time+1f;
         }
 
         // A rescue must never turn into a push after automatic recovery.
@@ -75,6 +88,10 @@ namespace BoxBoxBox
         {
             var item=guest.ActionItem;
             action=MechanicAction.None;
+            // The other hands can pick up or release this tool earlier in
+            // the same frame. Do not advertise a stale catch or ground pickup.
+            if(item is WheelGun gun && gun!=guest.Gun &&
+                (gun.IsHeld || gun.Flying && !gun.CatchTarget(guest,out _))) return null;
             if(item is Teammate mate)
             {
                 action=mate.ActionFor(guest);
@@ -126,7 +143,7 @@ namespace BoxBoxBox
                 Tire t => (int)t.State | (t.IsWorn?8:0) |
                     (t.MountedOn && t.MountedOn.NutTight?16:0) | (t.MountedOn && t.MountedOn.Fitting?32:0),
                 FloorJack j => (j.DockedAt?1:0) | (j.Down?2:0),
-                WheelGun g => g.Working?1:0,
+                WheelGun g => (g.Working?1:0) | (g.Flying?GunFlying:0),
                 PlayerHands player => MechanicFlags(player.VisibleMode,action),
                 PitWing w => (!w.gameObject.activeInHierarchy?Hidden:0) | (w.Damaged?1:0) |
                     (w.Moving?2:0) | (session.car.WingStop && (w.Damaged ||
@@ -137,7 +154,12 @@ namespace BoxBoxBox
                 Camera c => Mathf.Clamp(Mathf.RoundToInt(c.fieldOfView),20,120),
                 _ => extra
             };
-            uint revision=versions.Observe(id,session.BayGeneration,owner,(byte)flags);
+            // A complete pickup and rethrow can happen between publications.
+            // Transient HUD acknowledgement must not invalidate the next E.
+            uint revision=versions.Observe(id,session.BayGeneration,owner,(byte)flags,
+                item is WheelGun tool ? tool.Lifetime : 0);
+            if(item is WheelGun caught && caught.JustCaught) flags|=GunCaught;
+            if(id==missedGun && Time.time<missedUntil) flags|=GunMissed;
             var node=item is PitWing part ? part.Model.transform : item.transform;
             var p=node.position;
             var q=node.rotation;
@@ -150,6 +172,8 @@ namespace BoxBoxBox
         {
             // GameInput (-100) samples before SteamPit (-80). Pair the next
             // frame's E edge with this frame's accepted input.
+            // No E target left when the press arrived, e.g. a pass went by.
+            RejectGun(stream.PendingGun);
             stream.NextFrame();
             if(stream.Negotiated && guest && guest.CheckRemoteAction==null) guest.CheckRemoteAction=AllowAction;
             if(!session || !session.Guest || (crew!=null ? !crew.Current : !roster.Playing) || Time.realtimeSinceStartup<next) return;

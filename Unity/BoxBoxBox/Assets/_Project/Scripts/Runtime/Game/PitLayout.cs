@@ -16,6 +16,15 @@ namespace BoxBoxBox
             Body=30, Can=31, Port=32, Wings=40, Arms=50, JackParts=60, Hubs=70, Tires=100, Nuts=140;
         internal const int TireCount=14, JackCount=2, Hidden=64;
         internal const int Records=60;
+        internal const int GunFlying=2, GunCaught=4, GunMissed=8;
+        internal static string GunNotice(PitObjectState gun,ulong viewer)
+        {
+            if((gun.Flags&GunMissed)!=0) return "TABANCA HEDEFİ DEĞİŞTİ";
+            return viewer!=0 && gun.Owner==viewer && (gun.Flags&GunCaught)!=0 ? "TABANCA YAKALANDI" : null;
+        }
+        internal static string GunPrompt(PitObjectState gun,ulong viewer) =>
+            gun.Owner!=0 ? (gun.Owner==viewer ? "TABANCAYI BIRAK" : null) :
+            (gun.Flags&GunFlying)!=0 ? "TABANCAYI YAKALA" : "TABANCAYI AL";
 
         internal static byte MechanicFlags(HoldMode mode, MechanicAction action) =>
             (byte)((int)mode | (int)action << 3);

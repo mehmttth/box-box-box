@@ -18,7 +18,12 @@ namespace BoxBoxBox
         public Transform socketTip;
         public ParticleSystem sparks;
 
-        public bool IsHeld { get; private set; }
+        GunPass pass;
+        float caughtUntil;
+        public bool IsHeld => pass.Held;
+        internal bool Flying => pass.Flying;
+        internal uint Lifetime => pass.Lifetime;
+        internal bool JustCaught => IsHeld && Time.time<caughtUntil;
         public Highlight Highlight => highlight;
         public Transform PromptAnchor => transform;
 
@@ -160,14 +165,42 @@ namespace BoxBoxBox
             if (Sfx.I) _voice = Sfx.AttachWheelGun(gameObject);
         }
 
-        public void SetHeld(Transform holder)
+        static int Hand(PlayerHands hands)
         {
-            IsHeld = true;
+            var game=PitStopSession.I;
+            return !game || !hands ? 0 : game.hands==hands ? 1 : game.Guest==hands ? 2 : 0;
+        }
+
+        internal bool CatchTarget(PlayerHands hands,out float distanceSquared)
+        {
+            distanceSquared=float.PositiveInfinity;
+            if(!Flying || !hands || !hands.CanCatchGun || !pass.Offered(Hand(hands),Time.time)) return false;
+            var game=PitStopSession.I;
+            if(!game || game.Paused || !game.Guest || game.ViewingGuestStream ||
+                (this!=game.gun && !(game.Air.Shared && this==game.Air.Spare))) return false;
+            var eye=hands.cam.cam.transform;
+            Vector3 point=body.worldCenterOfMass, delta=point-eye.position, v=body.linearVelocity;
+            distanceSquared=delta.sqrMagnitude;
+            bool clear=!Physics.Linecast(eye.position,point,out var hit,Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore) || hit.rigidbody==body;
+            return GunPass.Incoming(distanceSquared,Vector3.Dot(eye.forward,delta),v.sqrMagnitude,
+                -Vector3.Dot(v,delta),hands.catchReach,clear);
+        }
+
+        internal void CancelPass() => pass.End(false);
+
+        internal bool TryHold(PlayerHands hands)
+        {
+            bool caught=Flying;
+            if(!hands || !isActiveAndEnabled ||
+                !pass.TryClaim(Hand(hands),Time.time,hands.HandsFree,caught && CatchTarget(hands,out _))) return false;
+            caughtUntil=caught ? Time.time+1f : 0f;
             body.collisionDetectionMode = CollisionDetectionMode.Discrete;
             body.isKinematic = true;
             body.interpolation = RigidbodyInterpolation.None;
             foreach (var c in colliders) c.enabled = false;
-            transform.SetParent(holder, true);
+            transform.SetParent(hands.gunHold, true);
+            return true;
         }
 
         public bool TryPrepareThrow(Transform player)
@@ -208,9 +241,11 @@ namespace BoxBoxBox
             return true;
         }
 
-        public void SetFree(Vector3 velocity, Vector3 angular)
+        public void SetFree(Vector3 velocity, Vector3 angular,PlayerHands thrower=null)
         {
-            IsHeld = false;
+            var game=PitStopSession.I;
+            pass.Release(Hand(thrower),game && game.Guest,Time.time);
+            caughtUntil=0;
             transform.SetParent(null, true);
             body.position = transform.position;
             body.rotation = transform.rotation;
@@ -262,6 +297,7 @@ namespace BoxBoxBox
         {
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
+            if(Flying && body.IsSleeping()) pass.End(true);
             TickHeat(dt);
             _triggerPull = Mathf.MoveTowards(_triggerPull, Running ? 1f : 0f, dt * 14f);
             float load = Working ? Load(Direction, Progress) : 0f;
@@ -301,6 +337,8 @@ namespace BoxBoxBox
         {
             if (IsHeld) return Prompt.None;
             if (!hands.HandsFree) return new Prompt("E", "ELLERİN DOLU", false);
+            if(Flying) return CatchTarget(hands,out _) ? new Prompt("E","TABANCAYI YAKALA") : Prompt.None;
+            if(!pass.CanClaim(Hand(hands),Time.time,true,false)) return Prompt.None;
             return new Prompt("E", "BİJON TABANCASINI AL");
         }
 
@@ -309,9 +347,21 @@ namespace BoxBoxBox
             if (!IsHeld && hands.HandsFree) hands.TakeGun(this);
         }
 
+        void Contact(Collision c)
+        {
+            if(!Flying) return;
+            bool supported=false;
+            for(int i=0;i<c.contactCount;i++)
+                if(c.GetContact(i).normal.y>.5f) { supported=true; break; }
+            pass.End(supported && body.linearVelocity.y<.7f);
+        }
+
+        void OnCollisionStay(Collision c) => Contact(c);
+
         void OnCollisionEnter(Collision c)
         {
             if (IsHeld) return;
+            Contact(c);
             if (c.contactCount == 0) return;
             float v = Mathf.Abs(Vector3.Dot(c.relativeVelocity, c.GetContact(0).normal));
             if (v > 1f && Time.time - _lastImpact > 0.1f)

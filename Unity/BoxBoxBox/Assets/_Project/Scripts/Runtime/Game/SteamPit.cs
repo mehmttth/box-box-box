@@ -806,6 +806,16 @@ namespace BoxBoxBox
             float x=Screen.width*.5f,y=Screen.height*.5f;
             GUI.DrawTexture(new Rect(x-2,y-2,4,4),Texture2D.whiteTexture);
             var focus=PitFocus.From(replica);
+            for(ushort id=PitLayout.Gun;id<=PitLayout.Spare;id++)
+            {
+                if(!replica.TryGet(id,out var tool)) continue;
+                string notice=PitLayout.GunNotice(tool,localId);
+                if(notice!=null) GUI.Box(new Rect(x-132,y-72,264,32),notice);
+                if(focus.Id!=id) continue;
+                string prompt=PitLayout.GunPrompt(tool,localId);
+                if(prompt!=null) GUI.Box(new Rect(x-118,y+26,236,32),"E    /    "+prompt);
+                return;
+            }
             if(focus.Id==PitLayout.Players || focus.Id==PitLayout.Players+1)
             {
                 if(replica.TryGet(focus.Id,out var mechanic))

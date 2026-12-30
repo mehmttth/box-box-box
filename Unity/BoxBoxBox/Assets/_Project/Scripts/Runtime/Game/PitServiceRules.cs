@@ -114,6 +114,67 @@ namespace BoxBoxBox
         internal static bool CanThrowWheel(int carried, bool placing) => carried == 1 && !placing;
     }
 
+    // Physical hands 1 and 2, not Steam seats. The host binds them after
+    // driver transfer. Only Q offers a catch, never a drop or a reset.
+    internal struct GunPass
+    {
+        internal bool Held { get; private set; }
+        internal bool Flying { get; private set; }
+        internal uint Lifetime { get; private set; }
+        int sender, receiver;
+        float released;
+
+        internal void Release(int from,bool paired,float now)
+        {
+            Held=false;
+            Flying=from==1 || from==2;
+            sender=Flying?from:0;
+            receiver=Flying && paired ? 3-from : 0;
+            released=now;
+            Lifetime++;
+        }
+
+        // A bounce or disconnect ends the pass. A deflected gun cannot
+        // become a normal aimed pickup until it lands.
+        internal void End(bool landed)
+        {
+            if(!Flying || (!landed && receiver==0)) return;
+            receiver=0;
+            Flying=!landed;
+            Lifetime++;
+        }
+
+        internal bool Offered(int hand,float now) =>
+            Flying && receiver!=0 && receiver==hand && now-released>=.035f && now-released<=1.6f;
+
+        internal static bool Incoming(float rangeSquared,float forward,float speedSquared,float closing,
+                                      float reach,bool clear)
+        {
+            // Dot products use the unit gaze and the vector from eye to tool.
+            // Limit both angular error and lateral reach at the far end.
+            float limit=Math.Min(3.75f,reach);
+            return clear && float.IsFinite(reach) && float.IsFinite(speedSquared) && float.IsFinite(closing) &&
+                limit>0 && forward>.12f && rangeSquared>=forward*forward-.0001f &&
+                rangeSquared<=limit*limit && forward*forward>=.90f*rangeSquared &&
+                rangeSquared-forward*forward<=.56f*.56f && speedSquared>=1 &&
+                closing>0 && closing*closing>=.09f*speedSquared*rangeSquared;
+        }
+
+        internal bool CanClaim(int hand,float now,bool empty,bool aimed) =>
+            !Held && empty && (Flying ? Offered(hand,now) && aimed :
+                sender==0 || hand!=sender || now-released>=.30f);
+
+        internal bool TryClaim(int hand,float now,bool empty,bool aimed)
+        {
+            if(!CanClaim(hand,now,empty,aimed)) return false;
+            Held=true;
+            Flying=false;
+            receiver=sender=0;
+            Lifetime++;
+            return true;
+        }
+    }
+
     // Host and guest HUDs share the session but each has its own hands.
     internal struct PlacementWarning
     {

@@ -114,6 +114,8 @@ namespace BoxBoxBox
         public void Disconnect()
         {
             if (!_session || !_session.Guest) return;
+            if(_session.gun) _session.gun.CancelPass();
+            if(_session.Air.Shared) _session.Air.Spare.CancelPass();
             _session.hands.GetComponent<Teammate>().Clear();
             _guest.GetComponent<Teammate>().Clear();
             _hostTire.Release();

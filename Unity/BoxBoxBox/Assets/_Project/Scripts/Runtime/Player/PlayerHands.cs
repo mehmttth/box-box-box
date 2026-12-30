@@ -26,6 +26,7 @@ namespace BoxBoxBox
         public PlayerCamera Cam => cam;
         public HoldMode Mode => HeldPressure ? HoldMode.Pressure : HeldFuel ? HoldMode.Fuel : HeldWing ? HoldMode.Wing : GrabbedJack ? HoldMode.Jack : Gun ? HoldMode.Gun : stack.Count > 0 ? HoldMode.Tires : HoldMode.Empty;
         public bool HandsFree => Mode == HoldMode.Empty;
+        internal bool CanCatchGun => HandsFree && !_contact.Busy && !Placement && !motor.Fallen;
         public bool HoldsGun => Gun != null;
         public int TireCount => stack.Count;
         public bool CanTakeTire => !HeldPressure && !HeldFuel && !HeldWing && !GrabbedJack && !Gun && stack.Count < TireStack.MaxTires;
@@ -327,19 +328,37 @@ namespace BoxBoxBox
                 }
             }
 
+            // Existing tire priority first. Only the two registered tools
+            // can be offered, independently of collider order in a busy bay.
+            var game=PitStopSession.I;
+            if(found==null && game && game.Guest && CanCatchGun)
+            {
+                float best=float.PositiveInfinity;
+                if(game.gun && game.gun.CatchTarget(this,out best)) found=game.gun;
+                if(game.Air.Shared && game.Air.Spare.CatchTarget(this,out float other) && (found==null || other<best))
+                    found=game.Air.Spare;
+            }
             if (found == null && Physics.SphereCast(origin, 0.04f, dir, out var hit, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
+            {
                 found = hit.collider.GetComponentInParent<IInteractable>();
+                if(found is WheelGun { Flying:true }) found=null; // no fallback through the short pickup ray
+            }
 
             if (HandsFree && !(found is Tire airborne && airborne.IsAirborne))
             {
                 var partner = Teammate.Aim(this,origin,dir,reach);
-                if (partner && partner.GetInteractPrompt(this).enabled) found = partner;
+                if (partner)
+                {
+                    var action=partner.ActionFor(this);
+                    if(action!=MechanicAction.None && !(action==MechanicAction.Push && found is WheelGun { Flying:true }))
+                        found=partner;
+                }
             }
 
             // Keep still targets briefly through camera bob. A flying wheel or
             // teammate needs a fresh visibility check, even during that grace.
             if (found != null) { _lastFound = found; _lastFoundTime = Time.time; }
-            else if (_lastFound is Component lc && lc && _lastFound is not Teammate &&
+            else if (_lastFound is Component lc && lc && _lastFound is not Teammate && _lastFound is not WheelGun &&
                      _lastFound is not Tire { IsAirborne: true } && Time.time - _lastFoundTime < 0.18f
                      && Vector3.Angle(dir, lc.transform.position - origin) < 14f && Vector3.Distance(origin, lc.transform.position) < reach + 0.6f)
                 found = _lastFound;
@@ -670,7 +689,7 @@ namespace BoxBoxBox
             else if (Gun)
             {
                 var g = Gun; Gun = null;
-                g.SetFree(motor.Velocity + dir * speed * 0.8f, Random.insideUnitSphere * 8f);
+                g.SetFree(motor.Velocity + dir * speed * 0.8f, Random.insideUnitSphere * 8f,this);
                 Sfx.Play(SfxId.Whoosh, g.transform.position, 0.5f, 1.2f);
             }
             else if (HeldFuel)
@@ -685,10 +704,10 @@ namespace BoxBoxBox
         // ------------------------------------------------------------ gun
         public void TakeGun(WheelGun g)
         {
-            if (!HandsFree || g.IsHeld) return;
+            if (!g || !g.TryHold(this)) return;
             Gun = g;
-            g.SetHeld(gunHold);
-            BeginPickup(g.transform.position);
+            BeginPickup(g.transform.position,!g.JustCaught);
+            if(g.JustCaught) PitStopSession.I.Feedback("TABANCA YAKALANDI");
             _gunFromPos = gunHold.InverseTransformPoint(g.transform.position);
             _gunFromRot = Quaternion.Inverse(gunHold.rotation) * g.transform.rotation;
             _gunPickT = 0f; _gunLatched = motor.Controls && motor.Controls.UseHeld; _gunJob = null;

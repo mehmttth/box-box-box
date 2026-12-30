@@ -86,14 +86,14 @@ namespace BoxBoxBox
     // docking or fitting do. The same slot may hold an entirely new wheel.
     internal sealed class PitVersions
     {
-        readonly Dictionary<ushort,(uint bay,ulong owner,byte flags,uint revision)> states=new();
-        internal uint Observe(ushort id,uint bay,ulong owner,byte flags)
+        readonly Dictionary<ushort,(uint bay,ulong owner,byte flags,uint lifetime,uint revision)> states=new();
+        internal uint Observe(ushort id,uint bay,ulong owner,byte flags,uint lifetime=0)
         {
             flags=(byte)(flags & ~PitFocus.Highlight);
-            if(states.TryGetValue(id,out var s) && s.bay==bay && s.owner==owner && s.flags==flags)
+            if(states.TryGetValue(id,out var s) && s.bay==bay && s.owner==owner && s.flags==flags && s.lifetime==lifetime)
                 return s.revision;
             uint revision=checked(s.revision+1);
-            states[id]=(bay,owner,flags,revision);
+            states[id]=(bay,owner,flags,lifetime,revision);
             return revision;
         }
     }
@@ -157,6 +157,8 @@ namespace BoxBoxBox
 
         // Discard pending interactions without reopening the replay window.
         internal void Interrupt() { sampled=queued=null; }
+        internal ushort PendingGun => sampled is PitFocus f && (f.Id==PitLayout.Gun || f.Id==PitLayout.Spare)
+            ? f.Id : (ushort)0;
         internal void NextFrame() { sampled=queued; queued=null; }
         internal bool Consume(ushort id,uint revision)
         {

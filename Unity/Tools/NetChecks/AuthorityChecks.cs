@@ -4,6 +4,83 @@ namespace BoxBoxBox
 {
     public static class AuthorityChecks
     {
+        public static int GunPasses()
+        {
+            int n=0;
+            void Check(bool ok,string name)
+            {
+                if(!ok) throw new InvalidOperationException("Gun pass: "+name);
+                n++;
+            }
+            bool Aim(float square=4,float ahead=2,float speed=36,float closing=12,float reach=4.5f,bool clear=true)
+                => GunPass.Incoming(square,ahead,speed,closing,reach,clear);
+            Check(Aim() && Aim(14.0625f,3.75f,36,22.5f),"incoming and outer limit");
+            Check(!Aim(14.44f,3.8f) && !Aim(reach:1.95f),"cap and shorter scene reach");
+            Check(!Aim(1,.9f) && !Aim(9,2.94f),"narrow near cone and far lateral cap");
+            Check(!Aim(ahead:-2) && !Aim(.01f,.1f),"behind or inside eye");
+            Check(!Aim(clear:false),"occluded");
+            Check(!Aim(closing:-12) && !Aim(closing:2) && !Aim(speed:.81f),"outgoing, glancing and stalled");
+            Check(!Aim(speed:float.NaN) && !Aim(closing:float.PositiveInfinity) && !Aim(reach:float.NaN),"invalid flight");
+            GunPass pass=default;
+            Check(pass.TryClaim(1,0,true,false) && !pass.TryClaim(2,0,true,true),"one ordinary pickup");
+            pass.Release(1,true,1);
+            Check(!pass.Offered(2,1.01f) && !pass.Offered(2,2.7f),"no launch-frame or expired catch");
+            Check(!pass.TryClaim(1,1.5f,true,true) && !pass.TryClaim(0,1.5f,true,true),"no self or stranger");
+            Check(!pass.TryClaim(2,1.2f,false,true) && !pass.TryClaim(2,1.2f,true,false),"empty hands and live aim");
+            Check(pass.TryClaim(2,1.2f,true,Aim()) && pass.Held && !pass.Flying &&
+                !pass.TryClaim(1,1.2f,true,true),"atomic catch");
+            pass.Release(2,true,2);
+            Check(pass.TryClaim(1,2.2f,true,Aim()),"return pass");
+            pass.Release(1,true,3);
+            pass.End(false);
+            Check(pass.Flying && !pass.TryClaim(2,3.1f,true,true),"no catch or pickup after wall or disconnect");
+            pass.End(true);
+            Check(!pass.TryClaim(1,3.15f,true,true) && pass.TryClaim(1,3.31f,true,false),"short bounce self lock then normal pickup");
+            pass.Release(1,false,4);
+            Check(!pass.TryClaim(2,4.3f,true,true),"joining guest cannot inherit old offer");
+            pass.Release(0,false,4.4f);
+            Check(!pass.Flying && pass.TryClaim(2,4.4f,true,false),"recovery or reset returns ordinary pickup");
+
+            const ulong host=60,guest=61,epoch=123;
+            var seats=new PitAuthority(host,2,PitRole.Mechanic);
+            Check(seats.Assign(host,guest,1,PitRole.Mechanic) && seats.SetReady(guest,true) && seats.Start(host,epoch),"duo");
+            var wire=new PitInputStream(seats,guest);
+            var replica=new PitReplica(host,epoch);
+            var versions=new PitVersions();
+            uint tick=0;
+            var keys=new byte[18]; keys[0]=keys[1]=8;
+            foreach(ushort id in new[]{PitLayout.Gun,PitLayout.Spare})
+            {
+                pass.Release(1,true,5);
+                uint Observe() => versions.Observe(id,1,0,PitLayout.GunFlying,pass.Lifetime);
+                var obj=new PitObjectState{Id=id,Qw=1,Flags=PitFocus.Highlight|PitLayout.GunFlying,Revision=Observe()};
+                Check(replica.Apply(host,PitSnapshot.Encode(epoch,++tick,new[]{obj})) &&
+                    replica.TryGet(id,out var live) && PitLayout.GunPrompt(live,guest)=="TABANCAYI YAKALA","focused snapshot");
+                var input=replica.Input(keys);
+                Check(wire.Accept(guest,input,5,false,out _) && !wire.Accept(guest,input,5,false,out _),"single E packet");
+                wire.NextFrame();
+                Check(wire.PendingGun==id && pass.TryClaim(2,5.2f,true,Aim()),"live receiver");
+                // The feed observed neither the intervening pickup nor the rethrow.
+                pass.Release(2,true,5.3f);
+                Check(Observe()!=obj.Revision && !wire.Consume(id,Observe()) && wire.PendingGun==0,"reject identical-looking later flight");
+                obj.Revision=Observe();
+                Check(replica.Apply(host,PitSnapshot.Encode(epoch,++tick,new[]{obj})) &&
+                    wire.Accept(guest,replica.Input(keys),6,false,out _),"new focus");
+                wire.NextFrame();
+                pass.End(false);
+                Check(!wire.Consume(id,Observe()),"disarm invalidates flight before landing");
+                Check(wire.Accept(guest,replica.Input(keys),7,false,out _),"delayed request");
+                wire.NextFrame(); wire.Interrupt();
+                Check(!wire.Consume(id,obj.Revision) && wire.PendingGun==0,"route loss cancels intent");
+                obj.Flags=PitLayout.GunCaught; obj.Owner=guest;
+                Check(PitLayout.GunNotice(obj,guest)!=null && PitLayout.GunNotice(obj,host)==null &&
+                    PitLayout.GunPrompt(obj,host)==null,"only holder gets acknowledgement");
+                obj.Flags=PitLayout.GunMissed;
+                Check(PitLayout.GunNotice(obj,guest)=="TABANCA HEDEFİ DEĞİŞTİ","stale feedback");
+            }
+            return n;
+        }
+
         public static int Run()
         {
             int n=0;
